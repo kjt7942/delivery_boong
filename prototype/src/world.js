@@ -96,8 +96,8 @@ export async function buildWorld(scene, camera, sun, theme, low, touch) {
   terrain(scene);
   const water = createWater(scene, camera, uTime, sun, theme, low, touch), [p0, , , p1] = STAGE.pond, mid = (p0 + p1) / 2;
   water.add(pathX(mid), -mid, WATER_Y, 26, p1 - p0 + 10);
-  for (const p of STAGE.puddles ?? []) water.add(pathX(p), -p, puddleY(p), 9, 9);
-  for (const c of STAGE.canals) { const m = (c.a + c.b) / 2; water.add(pathX(m), -m, canalWater(c), 72, c.b - c.a - 0.6); }
+  for (const p of STAGE.puddles ?? []) water.add(pathX(p), -p, puddleY(p), 9, 9, low || touch); // 휴대폰은 큰 웅덩이만 거울 반사
+  for (const c of STAGE.canals) { const m = (c.a + c.b) / 2; water.add(pathX(m), -m, canalWater(c), 72, c.b - c.a - 0.6, low || touch); }
   bridges(scene);
   (isPumpkin() ? pumpkinField : vegetables)(scene, sun);
   smallPlants(scene, sun, low || touch ? 1 : 1.7); litter(scene, theme.autumn ? 3.2 : 1); if (theme.oak) oaks(scene); if (!theme.snow) flowers(scene, sun);

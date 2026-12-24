@@ -13,12 +13,12 @@ export function createWater(scene, camera, uTime, sunDir, theme, low, touch) {
   }
   const nm = new THREE.DataTexture(data, N, N); nm.wrapS = nm.wrapT = THREE.RepeatWrapping; nm.magFilter = THREE.LinearFilter; nm.minFilter = THREE.LinearMipmapLinearFilter; nm.generateMipmaps = true; nm.needsUpdate = true;
   const pools = [];
-  const add = (x, z, y, w, d) => {
+  const add = (x, z, y, w, d, plain = low) => { // plain: 거울 반사 없이 그린다. 반사 물 하나마다 화면을 한 번 더 그리고 메모리를 쓴다
     const geo = new THREE.PlaneGeometry(w, d, Math.ceil(w * 1.6), Math.ceil(d * 1.6)), p = geo.attributes.position, depth = new Float32Array(p.count);
     for (let i = 0; i < p.count; i++) depth[i] = y - ground(x + p.getX(i), z - p.getY(i));
     geo.setAttribute('depth', new THREE.BufferAttribute(depth, 1));
     let m;
-    if (low) m = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ color: STAGE.frozen ? 0xbcd6e4 : 0x3d3424, roughness: 0.2, normalMap: nm, normalScale: new THREE.Vector2(0.15, 0.15), transparent: true, opacity: STAGE.frozen ? 0.97 : 0.75, envMapIntensity: 2 }));
+    if (plain) m = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ color: STAGE.frozen ? 0xbcd6e4 : 0x3d3424, roughness: 0.2, normalMap: nm, normalScale: new THREE.Vector2(0.15, 0.15), transparent: true, opacity: STAGE.frozen ? 0.97 : 0.75, envMapIntensity: 2 }));
     else {
       m = new Reflector(geo, { textureWidth: touch ? 512 : 1024, textureHeight: touch ? 288 : 576, clipBias: 0.003, multisample: 0, shader: {
         name: 'Pond', uniforms: { color: { value: null }, tDiffuse: { value: null }, textureMatrix: { value: null }, tN: { value: null }, uTime: { value: 0 }, sun: { value: null }, sunC: { value: null }, fogC: { value: null }, fogD: { value: 0 } },

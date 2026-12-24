@@ -235,6 +235,16 @@
 <div id="rest" class="sheet" hidden><div><h2>잠깐 쉬는 중</h2><button id="resume" class="btn go">계속 달리기</button><div class="duo"><button id="undo" class="btn">가까운 길로</button><button id="retry" class="btn">처음부터</button><button id="menu" class="btn">농장 지도</button><button id="mute" class="btn" aria-pressed="false">소리 끄기</button></div><button id="full" class="btn">전체 화면</button></div></div>
 <div id="card" class="sheet" hidden><div><div id="stars" class="stars"></div><h2 id="result"></h2><div id="dots"></div><p id="pay"></p><p id="time"></p><a id="next" class="btn go" hidden>다음 코스</a><div class="duo"><button id="again" class="btn">다시 하기</button><button id="card-map" class="btn">농장 지도</button></div></div></div>
 <div id="load"><img src="/logo/load-1x.png" srcset="/logo/load-1x.png 1x, /logo/load-2x.png 2x, /logo/load-3x.png 3x" width="132" height="132" alt=""><span>채소를 싣고 있어요</span></div>
+<script>
+  // 불러오다가 멈추면 이유를 보여 주고, 누르면 다시 시도한다
+  (() => {
+    const fail = why => { if (document.body.classList.contains('ready')) return; const l = document.getElementById('load'); l.querySelector('span').textContent = `불러오지 못했어요. 눌러서 다시 시도 (${why})`; l.style.pointerEvents = 'auto'; l.onclick = () => location.reload(); };
+    addEventListener('error', e => fail(e.message || '오류'));
+    addEventListener('unhandledrejection', e => fail(e.reason?.message ?? e.reason));
+    document.addEventListener('webglcontextlost', () => fail('그래픽 메모리 부족'), true);
+    setTimeout(() => fail('시간 초과'), 45000);
+  })();
+</script>
 <pre id="debug" hidden></pre>
 <script type="module" src="/src/main.js"></script>
 </body>
