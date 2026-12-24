@@ -5,7 +5,9 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#2f5a2b">
 <title>꿀송이농장</title>
-<link rel="icon" href="data:,">
+<link rel="icon" href="/icon-192.png">
+<link rel="apple-touch-icon" href="/icon-192.png">
+<link rel="manifest" href="/manifest.webmanifest">
 <style>
   :root {
     --cream: #fffaec; --cream-2: #f6ecd0; --ink: #33402a; --soft: #6b7358;
@@ -47,7 +49,9 @@
   @keyframes vroom { from { transform: scale(1.03,.97); } to { transform: translateY(-.045em) scale(.985,1.02); } }
   #title .btn { pointer-events: auto; min-width: min(380px, 100%); min-height: 92px; padding: 6px 56px 0; border-radius: 32px; font-size: 38px; box-shadow: 0 8px 0 var(--honey-deep), 0 16px 32px #14200e80; }
   #title .btn:active { transform: translateY(6px); box-shadow: 0 2px 0 var(--honey-deep), 0 4px 10px #14200e80; }
+  #title .extra { display: flex; gap: 12px; margin-top: -8px; } #title .extra .btn { min-width: 0; min-height: 48px; padding: 0 20px; font-size: 18px; border-radius: 18px; box-shadow: 0 4px 0 #cdbf97, 0 8px 18px #14200e66; }
   .playing #title, .menu #title { display: none; }
+  #install p { font-size: 17px; line-height: 1.6; word-break: keep-all; }
 
   /* 차고와 지도 공통 */
   .screen { position: fixed; inset: 0; pointer-events: none; }
@@ -197,11 +201,14 @@
 <div id="title">
   <h1 aria-label="농장배달 붕붕"><span class="top" aria-hidden="true"><b>농</b><b>장</b><b>배</b><b>달</b></span><span class="big" aria-hidden="true"><b>붕</b><b>붕</b></span></h1>
   <button id="open-map" class="btn go">시작하기</button>
+  <div class="extra"><button id="open-install" class="btn" hidden>앱 설치</button><button id="title-full" class="btn" hidden>전체화면</button></div>
 </div>
+
+<div id="install" class="sheet" role="dialog" aria-label="앱 설치" hidden><div><h2>앱으로 설치하기</h2><p id="install-how"></p><button id="install-go" class="btn go">설치하기</button><button id="install-close" class="btn">나중에</button></div></div>
 
 <div id="garage" class="screen" hidden>
   <div class="drag" title="끌면 차가 돌아요"></div>
-  <div class="bar"><button class="btn round home" aria-label="처음으로"><svg class="i"><use href="#i-back"/></svg></button><h2>차고</h2><span class="coin" aria-label="모은 돈"></span><button id="to-map" class="btn swap" aria-label="농장 지도"><svg class="i"><use href="#i-map"/></svg><span>농장 지도</span></button></div>
+  <div class="bar"><h2>차고</h2><span class="coin" aria-label="모은 돈"></span><button id="to-map" class="btn swap" aria-label="농장 지도"><svg class="i"><use href="#i-map"/></svg><span>농장 지도</span></button></div>
   <button id="prev-car" class="btn round arrow" aria-label="이전 차"><svg class="i"><use href="#i-back"/></svg></button><button id="next-car" class="btn round arrow" aria-label="다음 차"><svg class="i"><use href="#i-next"/></svg></button>
   <section id="car-info" aria-live="polite"><h3 id="car-name"></h3><p id="car-desc"></p><ul id="specs"></ul><button id="car-go" class="btn go"></button></section>
   <section id="parts" aria-label="꾸미기"></section>
@@ -210,7 +217,7 @@
 <div id="map" class="screen" hidden>
   <div class="drag"></div><div id="pins"></div>
   <button id="prev-course" class="btn round arrow" aria-label="이전 코스"><svg class="i"><use href="#i-back"/></svg></button><button id="next-course" class="btn round arrow" aria-label="다음 코스"><svg class="i"><use href="#i-next"/></svg></button>
-  <div class="bar"><button class="btn round home" aria-label="처음으로"><svg class="i"><use href="#i-back"/></svg></button><h2>농장 지도</h2><span class="coin" aria-label="모은 돈"></span><button id="to-garage" class="btn swap" aria-label="차고"><svg class="i"><use href="#i-car"/></svg><span>차고</span></button></div>
+  <div class="bar"><h2>농장 지도</h2><span class="coin" aria-label="모은 돈"></span><button id="to-garage" class="btn swap" aria-label="차고"><svg class="i"><use href="#i-car"/></svg><span>차고</span></button></div>
   <section id="ticket" aria-live="polite"><div><h3 id="course-name"></h3><p id="course-intro"></p></div><ul id="facts"></ul><button id="start-course" class="btn go">출발</button></section>
 </div>
 
