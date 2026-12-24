@@ -4,6 +4,8 @@ import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.j
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { BED } from './sim.js';
 import { buildCub } from './cub.js';
+import { NEW_BODIES } from './newcars.js';
+import { loft } from './loft.js';
 import { STAGE } from './track.js';
 import { CARGO_R } from './stages.js';
 import { buildVeg, sole, settle, strawBed, STRAW } from './veggies.js';
@@ -26,24 +28,9 @@ function decal(w, h, draw) {
   return new THREE.MeshStandardMaterial({ map, transparent: true, roughness: 0.6, polygonOffset: true, polygonOffsetFactor: -2 });
 }
 
-// 단면을 이어 만든 매끈한 차체. 단면 = [위치, 반폭, 시작, 끝, 모서리 각짐], alongZ면 앞뒤로, 아니면 위아래로 쌓는다
-function loft(sec, alongZ = false, sub = 8, seg = 96) {
-  const pos = [], idx = [], n = (sec.length - 1) * sub, at = i => sec[Math.min(sec.length - 1, Math.max(0, i))];
-  const pw = (v, e) => Math.sign(v) * Math.abs(v) ** (2 / e);
-  for (let i = 0; i <= n; i++) {
-    const k = Math.min(sec.length - 2, Math.floor(i / sub)), t = i / sub - k;
-    const [p, w, a, b, e] = at(k).map((p1, c) => { const p0 = at(k - 1)[c], p2 = at(k + 1)[c], p3 = at(k + 2)[c]; return p1 + 0.5 * t * (p2 - p0 + t * (2 * p0 - 5 * p1 + 4 * p2 - p3 + t * (3 * (p1 - p2) + p3 - p0))); });
-    for (let j = 0; j < seg; j++) {
-      const q = j / seg * Math.PI * 2, x = Math.max(0.001, w) * pw(Math.cos(q), e), v = (a + b) / 2 + (b - a) / 2 * pw(Math.sin(q), e);
-      pos.push(x, alongZ ? v : p, alongZ ? p : v);
-      if (i < n) { const c = i * seg + j, d = i * seg + (j + 1) % seg; idx.push(c, c + seg, d, d, c + seg, d + seg); }
-    }
-  }
-  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setIndex(idx); g.computeVertexNormals(); return g;
-}
-
 export function buildPickup(scene, look = { car: 'classic', color: 0x74b3c6, opts: [], wall: BED.wall }, K = 1) {
   const cub = look.car === 'cub', mini = look.car === 'mini', has = id => look.opts.includes(id);
+  const fresh = NEW_BODIES[look.car], own = cub || !!fresh; // own: 차체를 따로 짓는 차. fresh: 새 차
   const root = new THREE.Group(); root.rotation.order = 'YXZ'; scene.add(root);
   const size = (cub ? 0.8 : mini ? 0.9 : 1) * K, load = (cub ? 0.78 : mini ? 0.9 : 1) * K; root.scale.set((cub ? 0.74 : mini ? 0.86 : 1) * K, size, size); // 싼 차일수록 작고 홀쭉하게. 물리는 그대로
   const uMud = { value: 0 }, uWet = { value: 0 }, uInv = { value: new THREE.Matrix4() };
@@ -63,12 +50,12 @@ export function buildPickup(scene, look = { car: 'classic', color: 0x74b3c6, opt
         ` + sh.fragmentShader
         .replace('#include <color_fragment>', `#include <color_fragment>
           float spl = n3(vL*7.)*.5 + n3(vL*19.)*.35 + n3(vL*47.)*.15;
-          float mudK = smoothstep(.0,.12, spl - .62 + (.25+.75*uMud)*(.42 - vL.y*.55) - .07*(1.-uMud));
+          float mudK = smoothstep(.0,.12, spl - .62 + (${fresh ? '.75*uMud' : '.25+.75*uMud'})*(.42 - vL.y*.55) - ${fresh ? '.2' : '.07'}*(1.-uMud)); // 새 차는 달리기 전에는 깨끗하다
           diffuseColor.rgb = mix(diffuseColor.rgb*(.86+.2*spl), vec3(.13,.075,.04), mudK*.92) * (1.-.2*uWet);
           ${extra}`)
         .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\n roughnessFactor = mix(mix(roughnessFactor,.9,mudK), .15, uWet*.7);');
     };
-    m.customProgramCacheKey = () => 'paint' + wheel + extra;
+    m.customProgramCacheKey = () => 'paint' + wheel + extra + !!fresh;
     return m;
   };
   const BLUE = look.color, stripe = mini ? 'vec3(.95,.9,.78)' : 'vec3(.88,.76,.52)', body = `if (abs(vL.y-.93)<.016) diffuseColor.rgb = mix(diffuseColor.rgb, ${stripe}, 1.-mudK*.8);
@@ -90,7 +77,7 @@ export function buildPickup(scene, look = { car: 'classic', color: 0x74b3c6, opt
   const pipe = (pts, r) => new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts.map(p => new THREE.Vector3(...p))), 40, r, 12);
 
   const cap = new THREE.Group(); cap.position.set(0, 1.02, -1.2); root.add(cap); // 보닛 장식
-  if (!cub) {
+  if (!own) {
   // 차체: 보닛, 캐빈 아래, 캐빈 위(크림색 지붕), 유리
   add(loft(mini ? [[-0.38, 0.54, 0.45, 1.07, 8], [-0.8, 0.54, 0.45, 1.04, 8], [-1.2, 0.53, 0.46, 1.0, 8], [-1.38, 0.51, 0.48, 0.96, 7], [-1.43, 0.46, 0.53, 0.9, 6], [-1.445, 0.001, 0.7, 0.71, 2]] : [[-0.38, 0.48, 0.45, 1.08, 3.6], [-0.7, 0.44, 0.45, 1.075, 3.4], [-1.0, 0.39, 0.45, 1.05, 3.2], [-1.25, 0.34, 0.45, 1.0, 3], [-1.38, 0.3, 0.47, 0.94, 2.8], [-1.44, 0.22, 0.53, 0.85, 2.6], [-1.455, 0.001, 0.68, 0.69, 2]], true), coach);
   add(loft([[0.4, 0.5, -0.44, 0.33, 5], [0.46, 0.55, -0.47, 0.35, 5], [0.75, 0.585, -0.48, 0.36, 5], [0.98, 0.575, -0.47, 0.36, 5], [1.05, 0.55, -0.458, 0.348, 5], [1.075, 0.5, -0.42, 0.31, 5]]), coach);
@@ -103,9 +90,9 @@ export function buildPickup(scene, look = { car: 'classic', color: 0x74b3c6, opt
   for (const z of [-0.95, 0.98]) add(new THREE.CylinderGeometry(0.05, 0.05, 1.2, 12).rotateZ(Math.PI / 2), dark, 0, 0.36, z);
 
   // 앞모습: 그릴, 범퍼, 떡잎 장식
-  if (cub) {
+  if (own) {
     const { hl, y, z } = BED, body = paint(look.color, { clearcoat: 1, clearcoatRoughness: 0.12 });
-    buildCub({ add, box, body, roof: body, dark, chrome, glass, head, tail, wall: look.wall, hl, y, z });
+    (fresh ?? buildCub)({ add, box, body, roof: body, dark, chrome, glass, head, tail, wall: look.wall, hl, y, z });
   } else if (mini) {
     add(box(0.98, 0.24, 0.06, 0.03), dark, 0, 0.74, -1.43);
     for (let i = 0; i < 3; i++) add(box(0.5, 0.018, 0.02, 0.006), chrome, 0, 0.68 + i * 0.06, -1.465);
@@ -121,7 +108,7 @@ export function buildPickup(scene, look = { car: 'classic', color: 0x74b3c6, opt
   bumper(-1.6, -1, 0.42); bumper(1.84, 1, 0.42);
   for (const s of [-1, 1]) { add(box(0.07, 0.17, 0.07, 0.03), chrome, s * 0.3, 0.44, -1.66); add(box(0.07, 0.17, 0.07, 0.03), chrome, s * 0.3, 0.44, 1.9); }
   }
-  if (!cub) {
+  if (!own) {
   add(new THREE.CylinderGeometry(0.035, 0.05, 0.05, 16), brass, 0, 0, 0, cap);
   for (const s of [-1, 1]) { const l = add(new THREE.SphereGeometry(0.06, 16, 12), brass, s * 0.05, 0.075, 0, cap); l.scale.set(1.1, 0.35, 0.6); l.rotation.z = s * 0.6; }
   }
@@ -140,7 +127,7 @@ export function buildPickup(scene, look = { car: 'classic', color: 0x74b3c6, opt
   // 꼬마 픽업의 흙받이는 각진 아치와 평평한 옆판
   const arch = new THREE.CylinderGeometry(0.42, 0.42, 0.26, 3, 1, true, 0, Math.PI).rotateZ(Math.PI / 2);
   const trim = new THREE.TorusGeometry(0.42, 0.024, 6, 3, Math.PI).rotateY(Math.PI / 2);
-  if (!cub) for (const s of [-1, 1]) {
+  if (!own) for (const s of [-1, 1]) {
     if (mini) {
       for (const [x, wz] of [[0.64, -0.95], [0.7, 0.98]]) { add(arch, fenderMat, s * x, 0.32, wz); add(trim, dark, s * (x + 0.13), 0.32, wz); }
       add(box(0.1, 0.24, 1.0, 0.03), coach, s * 0.62, 0.46, 0.02);
@@ -162,7 +149,7 @@ export function buildPickup(scene, look = { car: 'classic', color: 0x74b3c6, opt
   add(box(hw * 2 + 0.1, 0.08, hl * 2 + 0.1, 0.02), dark, 0, y - 0.07, z);
   for (let i = 0; i < 6; i++) add(box(hw / 3 - 0.012, 0.04, hl * 2, 0.008), wood, (i - 2.5) * hw / 3, y - 0.02, z);
   const lip = new THREE.CylinderGeometry(0.035, 0.035, 1, 14), top = wall - 0.07;
-  if (!cub) for (const s of [-1, 1]) {
+  if (!own) for (const s of [-1, 1]) {
     add(box(0.05, top + 0.12, hl * 2 + 0.12, 0.02), blue, s * (hw + 0.03), y + top / 2 - 0.06, z);
     const l = add(lip, blue, s * (hw + 0.04), y + top, z); l.rotation.x = Math.PI / 2; l.scale.y = hl * 2 + 0.14;
     add(box(0.045, 0.05, hl * 2 + 0.06, 0.015), wood, s * (hw + 0.035), y + wall - 0.005, z);
@@ -172,19 +159,19 @@ export function buildPickup(scene, look = { car: 'classic', color: 0x74b3c6, opt
   }
   // 첫 차는 옛 심볼, 나머지는 새 심볼(문)과 새 가로형 로고(뒷문)
   const badge = decal(512, 512, g => g.drawImage(cub ? OLD : NEW, 0, 0, 512, 512));
-  const wide = cub ? badge : decal(1152, 384, g => {
+  const wide = own ? badge : decal(1152, 384, g => {
     // 선이 가늘어서 겹쳐 그려 굵히고, 차 색에 맞춰 칠한다
     for (let i = 0; i < 9; i++) g.drawImage(WIDE, i % 3 * 2 - 2, Math.floor(i / 3) * 2 - 2, 1152, 384);
     g.globalCompositeOperation = 'source-in'; g.fillStyle = mini ? '#24451f' : '#fff6de'; g.fillRect(0, 0, 1152, 384);
   });
-  add(cub ? new THREE.CircleGeometry(0.2, 48) : new THREE.PlaneGeometry(0.93, 0.31), wide, 0, y + (cub ? 0.14 : 0.13), z + hl + (cub ? 0.11 : 0.058)).castShadow = false;
-  for (const s of [-1, 1]) { const d = add(new THREE.CircleGeometry(cub ? 0.17 : 0.19, 48), badge, s * (cub ? 0.743 : 0.588), cub ? 0.88 : 0.7, -0.06); d.rotation.y = s * Math.PI / 2; d.castShadow = false; }
-  add(box(0.34, 0.12, 0.02, 0.01), chrome, 0, cub ? 0.47 : 0.5, z + hl + (cub ? 0.19 : 0.08));
+  add(own ? new THREE.CircleGeometry(0.2, 48) : new THREE.PlaneGeometry(0.93, 0.31), wide, 0, y + (own ? 0.14 : 0.13), z + hl + (own ? 0.11 : 0.058)).castShadow = false;
+  for (const s of [-1, 1]) { const d = add(new THREE.CircleGeometry(own ? 0.17 : 0.19, 48), badge, s * (own ? 0.743 : 0.588), own ? 0.88 : 0.7, -0.06); d.rotation.y = s * Math.PI / 2; d.castShadow = false; }
+  add(box(0.34, 0.12, 0.02, 0.01), chrome, 0, own ? 0.47 : 0.5, z + hl + (own ? 0.19 : 0.08));
 
   // 옵션 외형: 높은 난간의 덧대
   if (has('rails')) for (const s of [-1, 1]) for (const k of [-1, 0, 1]) add(box(0.04, 0.16, 0.04, 0.012), chrome, s * (hw + 0.035), y + wall - 0.07, z + k * hl);
   // 캐빈 뒤 구리 굴뚝
-  const pipeZ = cub ? 0.6 : 0.42;
+  const pipeZ = own ? 0.6 : 0.42;
   if (has('boiler')) add(new THREE.CylinderGeometry(0.12, 0.12, 0.55, 20), copper, 0.44, 0.9, pipeZ);
   add(new THREE.CylinderGeometry(0.038, 0.038, 1.15, 18), copper, 0.44, 1.05, pipeZ); add(new THREE.CylinderGeometry(0.058, 0.039, 0.1, 20), brass, 0.44, 1.66, pipeZ);
   add(new THREE.TorusGeometry(0.042, 0.011, 8, 20).rotateX(Math.PI / 2), brass, 0.44, 1.3, pipeZ);
@@ -197,11 +184,11 @@ export function buildPickup(scene, look = { car: 'classic', color: 0x74b3c6, opt
   const rubber = paint(0x2b2724, { roughness: 0.9, clearcoat: 0, metalness: 0 }, true), white = paint(0xe9dfca, { roughness: 0.8, clearcoat: 0 }, true);
   const steel = new THREE.MeshStandardMaterial({ color: 0xc9cbc8, metalness: 0.7, roughness: 0.4 });
   const wheel = (x, wz) => {
-    const r = cub ? 0.27 : mini ? 0.32 : 0.36, w = has('tires') ? 0.3 : 0.23, thin = cub ? (has('tires') ? 0.75 : 0.55) : mini ? (has('tires') ? 0.95 : 0.78) : 1, side = Math.sign(x), pivot = new THREE.Group(); pivot.position.set(x, r, wz); root.add(pivot);
+    const r = cub ? 0.27 : mini ? 0.32 : fresh ? 0.39 : 0.36, w = has('tires') || fresh ? 0.3 : 0.23, thin = cub ? (has('tires') ? 0.75 : 0.55) : mini ? (has('tires') ? 0.95 : 0.78) : 1, side = Math.sign(x), pivot = new THREE.Group(); pivot.position.set(x, r, wz); root.add(pivot);
     const g = new THREE.Group(); g.scale.set(thin, r / 0.36, r / 0.36); pivot.add(g);
     const tread = [[0.2, -0.1], [0.27, -0.115], [0.32, -0.11], [0.345, -0.085], [0.35, 0], [0.345, 0.085], [0.32, 0.11], [0.27, 0.115], [0.2, 0.1]].map(p => new THREE.Vector2(...p));
     add(new THREE.LatheGeometry(tread, 48).rotateZ(Math.PI / 2), rubber, 0, 0, 0, g);
-    if (!cub) add(new THREE.TorusGeometry(0.245, 0.024, 8, 48).rotateY(Math.PI / 2), white, side * 0.1, 0, 0, g).scale.x = 0.8; // 백테 타이어
+    if (!own) add(new THREE.TorusGeometry(0.245, 0.024, 8, 48).rotateY(Math.PI / 2), white, side * 0.1, 0, 0, g).scale.x = 0.8; // 백테 타이어
     add(new THREE.CylinderGeometry(0.21, 0.21, 0.17, 36).rotateZ(Math.PI / 2), cub ? steel : cream, 0, 0, 0, g);
     add(new THREE.TorusGeometry(0.205, 0.014, 8, 40).rotateY(Math.PI / 2), chrome, side * 0.095, 0, 0, g);
     add(new THREE.SphereGeometry(cub ? 0.075 : 0.11, 28, 18), chrome, side * 0.08, 0, 0, g).scale.x = 0.5;
@@ -209,7 +196,11 @@ export function buildPickup(scene, look = { car: 'classic', color: 0x74b3c6, opt
     const lugs = [];
     for (let i = 0; i < 44; i++) lugs.push(new THREE.BoxGeometry(w * 0.4, has('tires') ? 0.06 : 0.025, has('tires') ? 0.045 : 0.026).rotateY((i % 2 ? 1 : -1) * 0.4).translate((i % 2 ? 1 : -1) * 0.052, 0.35, 0).rotateX(i / 44 * Math.PI * 2));
     add(mergeGeometries(lugs), rubber, 0, 0, 0, g);
-    return { pivot, g, r };
+    if (look.car !== 'porter' || wz < 0) return { pivot, g, r };
+    // 포터는 실차처럼 뒷바퀴가 두 겹이다. 좁힌 타이어 둘을 한 축에 묶어 함께 돌린다
+    const axle = new THREE.Group(), inner = g.clone(); pivot.add(axle); axle.add(g, inner);
+    g.scale.x = inner.scale.x = 0.65; g.position.x = side * 0.075; inner.position.x = -side * 0.105;
+    return { pivot, g: axle, r };
   };
   const front = [wheel(-0.64, -0.95), wheel(0.64, -0.95)], rear = [wheel(-0.7, 0.98), wheel(0.7, 0.98)];
 

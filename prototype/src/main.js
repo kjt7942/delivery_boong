@@ -12,7 +12,7 @@ import { buildPickup } from './pickup.js';
 import { createPost } from './post.js';
 import { createAudio } from './audio.js';
 import { createAdapt } from './adapt.js';
-import { load, store, specOf, lookOf, reward, record, starsOf } from './garage.js';
+import { load, store, specOf, lookOf, reward, record, starsOf, tierOf, carName } from './garage.js';
 import { createMenu, $, el, won, stars } from './menu.js';
 
 const params = new URLSearchParams(location.search), BASE = import.meta.env.BASE_URL;
@@ -150,11 +150,11 @@ const openMenu = m => { leave(); menu.open(m); audio.start(); };
 const goTo = i => { if (i === stageNo) return start(); document.body.classList.add('leaving'); location.search = `?stage=${i + 1}&go`; };
 const menu = createMenu({ save, stageNo, hdr, phone, start: goTo, home: leave, bought: () => audio.arrive() });
 $('open-map').onclick = $('menu').onclick = $('card-map').onclick = () => openMenu('map');
-$('again').onclick = $('retry').onclick = restart; $('pause').onclick = () => rest(true); $('resume').onclick = () => rest(false); $('next').onclick = () => goTo(stageNo + 1);
+$('again').onclick = $('retry').onclick = restart; $('pause').onclick = () => rest(true); $('resume').onclick = () => rest(false); $('next').onclick = () => (STAGES[stageNo + 1].need > tierOf(save.car) ? openMenu('map') : goTo(stageNo + 1));
 $('full').hidden = !document.fullscreenEnabled; $('full').onclick = () => (document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen()).catch(() => {});
 // 새 코스로 넘어온 직후에는 소리가 막혀 있어서 첫 입력에 켠다
 for (const t of ['pointerdown', 'keydown']) addEventListener(t, () => { if (started && !paused) audio.start(); });
-$('track').append(...STAGE.canals.map(c => { const i = el('i'); i.style.cssText = `left:${c.a / GOAL_S * 100}%;width:${(c.b - c.a) / GOAL_S * 100}%`; return i; }), ...[...(STAGE.ice ?? []), ...(STAGE.frozen ? [STAGE.pond] : [])].map(q => { const i = el('i', { className: 'ice' }); i.style.cssText = `left:${q[0] / GOAL_S * 100}%;width:${(q[3] - q[0]) / GOAL_S * 100}%`; return i; }), el('i', { className: 'done' }), ...(STAGE.movers ?? []).map(o => { const i = el('i', { className: 'mv' }); i.style.left = `${o.s / GOAL_S * 100}%`; return i; }), el('b'));
+$('track').append(...STAGE.canals.map(c => { const i = el('i'); i.style.cssText = `left:${c.a / GOAL_S * 100}%;width:${(c.b - c.a) / GOAL_S * 100}%`; return i; }), ...[...(STAGE.ice ?? []), ...(STAGE.frozen ? [STAGE.pond] : [])].map(q => { const i = el('i', { className: 'ice' }); i.style.cssText = `left:${q[0] / GOAL_S * 100}%;width:${(q[3] - q[0]) / GOAL_S * 100}%`; return i; }), ...[['bog', STAGE.bogs ?? []], ['fork', (STAGE.forks ?? []).map(q => [q.a, q.b])]].flatMap(([cls, list]) => list.map(([a, b]) => { const i = el('i', { className: cls }); i.style.cssText = `left:${a / GOAL_S * 100}%;width:${(b - a) / GOAL_S * 100}%`; return i; })), el('i', { className: 'done' }), ...(STAGE.movers ?? []).map(o => { const i = el('i', { className: 'mv' }); i.style.left = `${o.s / GOAL_S * 100}%`; return i; }), el('b'));
 const result = () => { vegs('dots'); [...$('dots').children].forEach((d, i) => d.classList.toggle('lost', sim.cargo[i].state === 'lost')); };
 function showFail() {
   result(); $('stars').replaceChildren(...stars(0));
@@ -231,7 +231,9 @@ function tickHud(dt) {
     else if (Math.abs(sim.gust) > 2) h = '옆바람이 세요. 가운데를 지키세요';
     else if (sim.falls === 0 && Math.abs(sim.speed) > 4.5 && STAGE.canals.some(c => c.a + sim.z > 1 && c.a + sim.z < 14)) h = '널다리예요. 속도를 줄이세요';
     else if (sim.steam < 20 && (sim.surface === 'water' || sim.surface === 'frozen' || sim.steam < 6)) h = STAGE.frozen ? (t ? '멈추고 물 채우기로 눈을 녹이세요' : '멈추고 Space로 눈을 녹여 물을 채우세요') : t ? '멈추고 물 채우기를 누르세요' : '멈추고 Space로 물을 채우세요';
-    else if (sim.surface === 'mud' && !readInput().low) h = t ? '진흙에서는 저속 기어' : '진흙에서는 Shift로 저속 기어';
+    else if (sim.surface === 'bog' && tierOf(save.car) < STAGE.need) h = `${carName(STAGE.need)} 이상이어야 지나가요. 차고에서 바꿔 오세요`;
+    else if (next = STAGE.forks?.find(q => q.a + sim.z > 0 && q.a + sim.z < 14)) h = next.water > 0 ? '갈림길! 오른쪽은 물웅덩이, 왼쪽은 진흙길' : '갈림길! 왼쪽은 물웅덩이, 오른쪽은 진흙길';
+    else if ((sim.surface === 'mud' || sim.surface === 'bog') && !readInput().low) h = t ? '진흙에서는 저속 기어' : '진흙에서는 Shift로 저속 기어';
     else if (hintT > 1 && !sim.filling) h = t ? '왼쪽을 끌어 조향, 오른쪽을 눌러 출발' : 'W로 출발, A와 D로 조향';
   }
   if ($('hint').textContent !== h && h) $('hint').textContent = h; $('hint').style.opacity = h ? 1 : 0;
@@ -251,7 +253,7 @@ function tick(dt) {
   while (emitAcc > 1) {
     emitAcc--;
     if (Math.random() < 0.12 + 0.45 * Math.abs(input.throttle) + (sim.filling ? 0.4 : 0)) emit('steam', truck.spout(), sim.vx * 0.35, 0.9, sim.vz * 0.35, 0.3);
-    const k = { water: 'water', mud: 'mud', slush: 'mud', dry: theme.snow ? 'snow' : 'dust', gravel: theme.snow ? 'snow' : 'dust', ice: 'snow', frozen: 'snow' }[sim.surface];
+    const k = { water: 'water', mud: 'mud', bog: 'mud', slush: 'mud', dry: theme.snow ? 'snow' : 'dust', gravel: theme.snow ? 'snow' : 'dust', ice: 'snow', frozen: 'snow' }[sim.surface];
     if (k && v > 1.5 && Math.random() < v / (k === 'dust' || k === 'snow' ? 16 : 7)) emit(k, truck.wheelAt(Math.random() < 0.5 ? 0 : 1), -sim.vx * 0.1, k === 'dust' ? 0.3 : 2, -sim.vz * 0.1, k === 'dust' ? 0.5 : 1.8);
   }
   tickParts(dt);

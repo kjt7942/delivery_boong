@@ -2,7 +2,7 @@ import { CARGO_R, CARGO_NAME } from './stages.js';
 import assert from 'node:assert';
 import { createSim, autopilot } from './sim.js';
 import { createAdapt } from './adapt.js';
-import { newSave, load, pickCar, buyOption, specOf, reward, record } from './garage.js';
+import { newSave, load, pickCar, buyOption, specOf, reward, record, lockedBy, isOpen, CARS } from './garage.js';
 import { height, moverAt, surfaceAt, pathX, setStage, inCanal, STAGE, WATER_Y } from './track.js';
 const DT = 1 / 120;
 const run = (sim, input, sec, until = () => false) => { for (let t = 0; t < sec && !until(); t += DT) sim.step(input(sim), DT); };
@@ -140,10 +140,12 @@ setStage(8); { const stop = s => { const m = createSim(); m.place(s); m.vz = -5;
 setStage(0); const late = createSim(); late.time = STAGE.limit; late.step({ throttle: 0, steer: 0 }, DT); assert.equal(late.phase, 'fail');
 late.reset(); assert.equal(late.phase, 'drive'); late.cargo.forEach(c => { c.state = 'lost'; }); late.step({ throttle: 0, steer: 0 }, DT); assert.equal(late.phase, 'fail');
 // 지갑: 돈이 모자라면 못 사고, 사면 한 번만 빠진다
-assert.equal(reward(2, 5, 5), 1050); assert.equal(reward(19, 5, 5), 3150);
+assert.equal(reward(2, 5, 5), 1050); assert.equal(reward(19, 5, 5), 4900);
 assert(!pickCar(save, 'classic') && !buyOption(save, 'rails'));
 save.money = 3500;
 assert(buyOption(save, 'rails') && !buyOption(save, 'rails') && specOf(save).wall > 0.45);
+assert(!pickCar(save, 'classic') && lockedBy(save, 'classic') === 'mini'); // 앞 차부터
+save.cars.push('mini');
 assert(pickCar(save, 'classic') && save.money === 600 && specOf(save).wall === 0.4);
 assert(pickCar(save, 'cub') && save.money === 600);
 assert.deepEqual(load({ getItem: () => '{깨짐' }), newSave());
@@ -164,4 +166,18 @@ assert.equal(ratio, 2);
 ratio = 2; const bound = createAdapt(() => ratio, r => { ratio = r; });
 for (let i = 0; i < 200; i++) bound(60 / (ratio * ratio), false);
 assert(ratio < 1.3);
+// 코스는 앞 코스에서 별을 받아야 열린다
+{ const p = newSave(); assert(isOpen(p, 0) && !isOpen(p, 1)); record(p, 0, 1, 5, 80); assert(isOpen(p, 1) && !isOpen(p, 2)); }
+// 10~14코스: 앞 차는 진창에 박히고, 그 코스의 차는 빠지지 않고 제한 시간 안에 끝낸다. 코스는 점점 길어진다
+const ids = Object.keys(CARS);
+for (let i = 9; i < 14; i++) {
+  setStage(i); assert(STAGE.goal > 280 + (i - 10) * 30);
+  const drive = car => { const m = createSim(specOf({ ...newSave(), car })); let far = 0; run(m, q => { far = Math.max(far, -q.z); return autopilot(q, 5.5); }, STAGE.limit + 5, () => m.phase !== 'drive'); return { m, far }; };
+  const weak = drive(ids[STAGE.need - 1]); assert.equal(weak.m.phase, 'fail'); assert(weak.far < STAGE.bogs[0][0] + 6, `${i + 1}단계 약한 차가 ${weak.far.toFixed(0)}까지 감`);
+  for (let k = STAGE.need; k < ids.length; k++) { const { m } = drive(ids[k]);
+    console.log(`${ids[k]} ${i + 1}단계: ${m.phase} ${m.time.toFixed(1)}s/${STAGE.limit}, s ${(-m.z).toFixed(0)}/${STAGE.goal}, 화물 ${m.kept()}/${m.cargo.length}, 빠짐 ${m.falls}, 부딪힘 ${m.hits}`);
+    assert.equal(m.phase, 'arrive'); assert(m.kept() >= 3); assert(m.time < STAGE.limit * 0.85); }
+  for (const o of STAGE.movers) for (const s of STAGE.checkpoints) assert(Math.abs(o.s - s) > 3, `${i + 1}단계 체크포인트 ${s} 위에 장애물`);
+  for (const f of STAGE.forks) { const s = (f.a + f.b) / 2; assert.equal(surfaceAt(pathX(s) + f.water * 3.1, -s), 'water', `${i + 1}단계 갈림길 웅덩이 ${s}`); assert.equal(surfaceAt(pathX(s) - f.water * 3.1, -s), 'mud'); }
+}
 console.log('sim 테스트 통과');

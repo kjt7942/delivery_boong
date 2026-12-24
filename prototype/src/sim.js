@@ -1,5 +1,5 @@
 // 게임 규칙과 물리. three.js에 의존하지 않아 node에서 그대로 테스트한다.
-import { height, surfaceAt, SURFACES, pathX, pathYaw, pathDist, pathDx, inCanal, roughAt, partsAt, clamp, ss, GOAL_S, STAGE } from './track.js';
+import { height, surfaceAt, SURFACES, pathX, pathYaw, pathDist, pathDx, inCanal, forkAt, forkK, LANE, roughAt, partsAt, clamp, ss, GOAL_S, STAGE } from './track.js';
 import { CARGO_R } from './stages.js';
 
 export const TUNE = {
@@ -52,15 +52,16 @@ function step(m, input, dt) {
   m.surface = surfaceAt(m.x, m.z);
   const surf = SURFACES[m.surface], sp = m.spec;
   let grip = low ? surf.lowGrip : surf.grip;
-  if (m.surface === 'mud') grip += (1 - grip) * sp.mud;
+  if (m.surface === 'mud' || m.surface === 'bog') grip += (1 - grip) * sp.mud;
+  const stuck = m.surface === 'bog' && (sp.tier ?? 0) < STAGE.need; // 힘이 모자란 차는 진창에 박힌다 (후진은 된다)
 
   // 증기가 떨어져도 최저 출력은 남긴다. 저속 기어는 진흙 오르막을 넘을 만큼 (막다른 상태 방지)
   const idle = low ? 0.85 : 0.3, fuel = Math.min(1, m.steam / 25), power = idle + (1 - idle) * fuel;
   const tired = T.emptyTop + (1 - T.emptyTop) * fuel; // 증기가 25 아래로 떨어지면 최고 속도도 줄어든다
   const e = 0.6, slope = (height(m.x + fx * e, m.z + fz * e) - height(m.x - fx * e, m.z - fz * e)) / (2 * e);
   const top = (low ? T.topLow : T.topHigh) * sp.top;
-  let a = -slope * T.gravity - surf.drag * vF;
-  if (throttle > 0) a += T.accel * sp.power * throttle * power * grip * (m.surface === 'mud' && !low ? Math.min(sp.slip, STAGE.climbSlip ?? 1) : 1) * Math.max(0, Math.min(1 - vF / top, (top * tired - vF) * 2)); // 상한만 낮추고 저속에서 언덕 오르는 힘은 그대로
+  let a = -slope * T.gravity - (stuck && vF > 0 ? 8 : surf.drag) * vF;
+  if (throttle > 0) a += T.accel * sp.power * throttle * power * grip * (stuck ? 0.03 : 1) * (m.surface === 'mud' && !low ? Math.min(sp.slip, STAGE.climbSlip ?? 1) : 1) * Math.max(0, Math.min(1 - vF / top, (top * tired - vF) * 2)); // 상한만 낮추고 저속에서 언덕 오르는 힘은 그대로
   else if (throttle < 0) a += vF > 0.3 ? T.brake * grip * throttle : T.accel * 0.6 * throttle * grip * Math.max(0, 1 + vF / T.reverse);
   vF += a * dt;
   const hold = brake ? T.brake * grip : throttle === 0 ? 1.6 : 0;       // 제동 또는 구름 저항
@@ -75,6 +76,9 @@ function step(m, input, dt) {
   m.vx = fx * vF + rx * vR; m.vz = fz * vF + rz * vR;
   m.x += m.vx * dt; m.z += m.vz * dt;
   hitMovers(m, { fx, fz, rx, rz }, dt);
+  // 갈림길 가운데 둔덕은 넘어갈 수 없다
+  const isle = 1.5 * forkK(-m.z) ** 2, off = isle && pathDist(m.x, -m.z);
+  if (isle && Math.abs(off) < isle) { m.x += (off < 0 ? -1 : 1) * (isle - Math.abs(off)) * Math.hypot(1, pathDx(-m.z)); m.vx *= 0.96; }
   // 코스 경계
   const s = -m.z, side = pathDist(m.x, s);
   if (Math.abs(side) > 9) { m.x -= Math.sign(side) * (Math.abs(side) - 9); m.vx *= 0.9; m.vz *= 0.9; }
@@ -104,7 +108,7 @@ function step(m, input, dt) {
 
   const wash = m.surface === 'water', move = Math.min(1, Math.abs(vF) / 4);
   m.wet = clamp(m.wet + (wash ? 1.2 : -0.06) * dt, 0, 1);
-  m.mud = clamp(m.mud + (wash ? -0.5 : m.surface === 'mud' ? 0.22 : m.surface === 'slush' ? 0.05 : 0.012) * move * dt, 0, 1);
+  m.mud = clamp(m.mud + (wash ? -0.5 : m.surface === 'mud' || m.surface === 'bog' ? 0.22 : m.surface === 'slush' ? 0.05 : 0.012) * move * dt, 0, 1);
 
   stepCargo(m, ay, dt, { fx, fz, rx, rz, aP: (m.vPitch - wasP) / dt, aQ: (m.vRoll - wasR) / dt });
 
@@ -193,13 +197,13 @@ function dodge(s) {
 }
 // 자동 주행: 테스트와 ?auto 데모용
 export function autopilot(m, cruise = 7, careful = true) { // careful: 울퉁불퉁한 길에서 속도를 줄인다
-  const s = -m.z, zig = [0, 3, 6].some(d => dodge(s + d)), look = s + (zig ? 1.6 + Math.abs(m.speed) * 0.3 : 4 + Math.abs(m.speed) * 0.5), off = dodge(look) / Math.hypot(1, pathDx(look));
+  const s = -m.z, zig = [0, 3, 6].some(d => dodge(s + d)), look = s + (zig ? 1.6 + Math.abs(m.speed) * 0.3 : 4 + Math.abs(m.speed) * 0.5), lane = forkAt(look + 3), off = (dodge(look) + (lane ? lane.water * LANE * Math.min(1, forkK(look + 3) * 1.5) : 0)) / Math.hypot(1, pathDx(look)); // 갈림길에서는 물 있는 쪽
   const dx = pathX(look) + off - m.x, dz = -look + off * pathDx(look) - m.z;
   let err = Math.atan2(-dx, -dz) - m.yaw; err = Math.atan2(Math.sin(err), Math.cos(err));
-  const low = m.surface === 'mud' || m.surface === 'ice' || m.surface === 'frozen' || (STAGE.soggy && m.steam < 20 && m.speed < 2);
+  const low = m.surface === 'mud' || m.surface === 'bog' || m.surface === 'ice' || m.surface === 'frozen' || (STAGE.soggy && m.steam < 20 && m.speed < 2);
   const wet = m.surface === 'water';
-  const lane = (STAGE.movers ?? []).some(o => o.kind !== 'rock' && o.s - s > -2 && o.s - s < 9); // 건너다니는 것 앞에서는 멈춰 채우지 않는다
-  if (!lane && m.steam < (wet ? 60 : 3)) m.refill = true; else if (m.steam > (wet ? 95 : 60)) m.refill = false;
+  const busyLane = (STAGE.movers ?? []).some(o => o.kind !== 'rock' && o.s - s > -2 && o.s - s < 9); // 건너다니는 것 앞에서는 멈춰 채우지 않는다
+  if (!busyLane && m.steam < (wet ? 60 : 3)) m.refill = true; else if (m.steam > (wet ? 95 : 60)) m.refill = false;
   if (m.refill) return { throttle: 0, steer: clamp(-err * 2.2, -1, 1), low, brake: true }; // 웅덩이에서 채우고, 바닥나면 그 자리에서 채운다
   // 앞의 장애물이 지나갈 때쯤 길 가운데 있을 것 같으면 멈춰 기다린다
   for (const o of STAGE.movers ?? []) {

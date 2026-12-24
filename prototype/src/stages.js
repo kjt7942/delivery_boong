@@ -81,7 +81,34 @@ export const STAGES = [
     checkpoints: [0, 32, 58, 92, 130, 153, 191, 216],
     cargo: [['cabbage', 0, -0.17], ['pear', -0.3, 0.29], ['radish', 0.3, 0.29], ['apple', 0, 0.3], ['pepper', -0.3, -0.35], ['grape', 0.3, -0.35]],
   },
+  // 여기부터 새 차 코스. need: 진창(bogs)을 지나갈 수 있는 차 순번, forks: 가운데 둔덕으로 갈라지는 길 (water: 웅덩이가 있는 쪽 1 오른쪽, -1 왼쪽. 반대쪽은 진흙)
+  long({ title: '진창 마을길', intro: '길이 둘로 갈라지고 깊은 진창이 가로막아요.<br>갈림길에서는 물이 있는 쪽을 고를 수 있어요.', theme: 'meadow', need: 3, goal: 300, limit: 150,
+    forks: [{ a: 126, b: 164, water: 1 }], bogs: [[176, 196]], canals: [[212, 224]], movers: [['chestnut', 250], ['chestnut', 264]], puddles: [278],
+    cargo: ['grape', 'apple', 'pear', 'tomato', 'cucumber'] }),
+  long({ title: '별빛 돌밭길', intro: '갈림길 두 번과 돌밭이 기다려요.<br>진창은 더 센 차만 지나갈 수 있어요.', theme: 'night', need: 4, goal: 340, limit: 170,
+    forks: [{ a: 126, b: 164, water: -1 }, { a: 282, b: 318, water: 1 }], bogs: [[174, 196]], canals: [[252, 266]], rocks: [[210, 1], [224, -1], [238, 1]], puddles: [],
+    cargo: ['squash', 'zucchini', 'pepper', 'grape', 'eggplant'] }),
+  long({ title: '비바람 고갯길', intro: '비바람 속에 진창이 두 곳이에요.<br>옆바람을 버티며 천천히 다리를 건너세요.', theme: 'storm', need: 5, goal: 380, limit: 190, wind: 2.4,
+    forks: [{ a: 184, b: 222, water: 1 }, { a: 330, b: 366, water: -1 }], bogs: [[128, 150], [272, 294]], canals: [[160, 173], [308, 320]], movers: [['snail', 236], ['snail', 248]], puddles: [261],
+    cargo: ['cabbage', 'radish', 'apple', 'pear', 'pepper', 'grape'] }),
+  long({ title: '단풍 험한 골', intro: '긴 산길에 다람쥐, 다리, 진창이 번갈아 나와요.<br>물을 만나면 꼭 채워 두세요.', theme: 'autumn', need: 6, goal: 420, limit: 210,
+    forks: [{ a: 126, b: 162, water: -1 }, { a: 272, b: 310, water: 1 }], bogs: [[172, 194], [350, 374]], canals: [[204, 217], [322, 336]], movers: [['squirrel', 232], ['squirrel', 246]], puddles: [260, 392],
+    cargo: ['squash', 'apple', 'pear', 'grape', 'eggplant', 'zucchini'] }),
+  long({ title: '꿀송이 대장정', intro: '농장에서 가장 멀고 험한 배달이에요.<br>샤인머스캣을 끝까지 지켜 주세요.', theme: 'oak', need: 7, goal: 460, limit: 230, wind: 1.6,
+    forks: [{ a: 126, b: 162, water: 1 }, { a: 272, b: 310, water: -1 }, { a: 408, b: 440, water: 1 }], bogs: [[172, 196], [322, 346]], canals: [[206, 220], [388, 400]], movers: [['acorn', 232], ['acorn', 246]], rocks: [[360, 1], [374, -1]], puddles: [260],
+    cargo: ['grape', 'grape', 'squash', 'apple', 'pear', 'grape'] }),
 ];
+// 새 차 코스의 앞부분(자갈, 큰 웅덩이, 진흙 언덕)은 같고, 뒤쪽 구성만 코스마다 다르다
+function long({ goal, canals, movers = [], rocks = [], cargo, ...o }) {
+  const spots = [[-0.27, -0.3], [0.27, -0.3], [-0.27, 0.02], [0.27, 0.02], [-0.27, 0.31], [0.27, 0.31]];
+  const checkpoints = [0, 54, 86, 118, ...o.bogs.map(([, b]) => b + 2), ...canals.map(([a]) => a - 7), ...o.forks.map(f => f.a - 4)].sort((a, b) => a - b);
+  return {
+    ...o, goal, climbSlip: 0.2, wave: [7, 0.042, 2.4, 0.1, goal / 100], climb: [88, 112, 3], mud: [84, 90, 112, 118], gravel: [22, 28, 44, 50], pond: [57, 64, 73, 80],
+    canals: canals.map(([a, b], i) => ({ a, b, half: 1.55, arch: 0.6, bank: i % 2 ? -0.06 : 0.05 })),
+    movers: [...movers.map(([kind, s], i) => ({ kind, s, t: kind === 'snail' ? 13 : kind === 'squirrel' ? 8 : 4.8, p: i * 0.45, dir: i % 2 ? -1 : 1, stop: i % 2 ? -1.5 : 0.6 })), ...rocks.map(([s, open]) => ({ kind: 'rock', s, open }))],
+    checkpoints, cargo: cargo.map((k, i) => [k, ...spots[i]]),
+  };
+}
 // 짐의 반지름. 큰 것과 작은 것 두 가지뿐이라 종류를 바꿔도 난이도는 같다
 export const CARGO_R = { squash: 0.31, cabbage: 0.31, tomato: 0.2, zucchini: 0.2, eggplant: 0.2, radish: 0.2, cucumber: 0.2, pea: 0.2, pepper: 0.2, grape: 0.2, apple: 0.2, pear: 0.2 };
 export const CARGO_NAME = { squash: '호박', cabbage: '배추', tomato: '토마토', zucchini: '애호박', eggplant: '가지', radish: '무', cucumber: '오이', pea: '콩깍지', pepper: '고추', grape: '샤인머스캣', apple: '사과', pear: '배' };

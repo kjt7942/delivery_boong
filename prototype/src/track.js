@@ -30,6 +30,14 @@ const canalK = (c, s) => ss(c.a, c.a + 1.6, s) * (1 - ss(c.b - 1.6, c.b, s));
 export const canalWater = c => base((c.a + c.b) / 2) - CANAL_WATER;
 // 뒤쪽 구간의 작은 물웅덩이 (STAGE.puddles: 중심 거리들). 수면은 그 자리 길 높이를 따라간다
 export const puddleY = p => base(p) - 0.1;
+// 물웅덩이 자리: 길 가운데의 작은 것과, 갈림길 한쪽에 있는 것. off: 길 가운데에서 옆으로(오른쪽 +)
+export const LANE = 3.1;
+export const pools = () => [...(STAGE.puddles ?? []).map(s => ({ s, off: 0 })), ...(STAGE.forks ?? []).map(f => ({ s: (f.a + f.b) / 2, off: f.water * LANE }))];
+export const forkAt = s => STAGE.forks?.find(f => s > f.a && s < f.b);
+export const forkK = s => { const f = forkAt(s); return f ? ss(f.a, f.a + 8, s) * (1 - ss(f.b - 8, f.b, s)) : 0; }; // 갈라진 정도(0~1)
+// 지나온 길 가운데에서 가까운 '길'까지의 거리. 갈림길에서는 두 갈래의 가운데가 길이다
+const laneDist = (d, k) => d + (Math.abs(d - LANE) - d) * k;
+const bogK = s => Math.max(0, ...(STAGE.bogs ?? []).map(([a, b]) => zone([a - 2, a + 1, b - 1, b + 2], s)));
 const houseDist = (x, z) => Math.hypot(x - HOUSE.x, z - HOUSE.z);
 
 // 울퉁불퉁한 구간에 들어온 정도(0~1)
@@ -38,14 +46,17 @@ export const roughAt = s => { let k = 0; for (const [a, b] of STAGE.rough ?? [])
 export function ground(x, z) {
   const s = -z, side = pathDist(x, s), d = Math.abs(side), b = base(s);
   const plaza = ss(8, 17, houseDist(x, z));
-  let y = b + ss(2.6, 9, d) * (2 + 1.8 * noise(x * 0.09, z * 0.09)) * plaza;
+  const k = forkK(s), e = laneDist(d, k);
+  let y = b + ss(2.6, 9, d - LANE * k) * (2 + 1.8 * noise(x * 0.09, z * 0.09)) * plaza;
   y += (noise(x * 0.4, z * 0.4) - 0.5) * 0.36 * (0.3 + 0.7 * plaza);
-  y -= (STAGE.soggy ? 0.15 : 0.1) * Math.exp(-(((d - 0.8) / 0.26) ** 2)) * plaza;               // 바퀴 자국
+  y -= (STAGE.soggy ? 0.15 : 0.1) * Math.exp(-(((e - 0.8) / 0.26) ** 2)) * plaza;               // 바퀴 자국
   y += zone(STAGE.gravel, s) * noise(x * 1.7, z * 1.7) * 0.17;            // 자갈 요철
   y += zone(STAGE.mud, s) * noise(x * 0.8 + 9, z * 0.8) * 0.26;           // 진흙 덩어리
   if (STAGE.rough) y += STAGE.ridge * roughAt(s) * (1 - ss(3, 4.4, d)) * Math.sin(s * 2.15 + side * 0.9 + 2 * noise(x * 0.35, z * 0.35)); // 빨래판처럼 골이 진 길. 비스듬해서 좌우로도 흔들린다
+  y += 2 * k * k * (1 - ss(0.7 * k, 1.8 * k + 0.01, d)); // 갈림길 가운데 둔덕
+  y -= (0.22 + 0.3 * (noise(x * 1.1, z * 1.1) - 0.5)) * bogK(s) * (1 - ss(3, 6, d)); // 깊은 진창
   y -= 0.85 * zone(STAGE.pond, s) * (1 - ss(3.5, 8, d));                  // 웅덩이
-  for (const p of STAGE.puddles ?? []) y += (b - 0.3 - y) * zone([p - 4, p - 2, p + 2, p + 4], s) * (1 - ss(1.8, 3.2, d));
+  for (const p of pools()) y += (b - 0.3 - y) * zone([p.s - 4, p.s - 2, p.s + 2, p.s + 4], s) * (1 - (p.off ? ss(1.3, 2.1, Math.abs(side - p.off)) : ss(1.8, 3.2, d)));
   for (const c of STAGE.canals) {
     const near = ss(c.a - 4, c.a - 1, s) * (1 - ss(c.b + 1, c.b + 4, s)) * (1 - ss(2.5, 5, d));
     y += (b - y) * near;                                                  // 다리 앞뒤는 평평하게
@@ -116,14 +127,18 @@ export const SURFACES = {
   grass:  { grip: 0.75, lowGrip: 0.9,  drag: 0.9 },
   ice:    { grip: 0.11, lowGrip: 0.26, drag: 0.03 },
   frozen: { grip: 0.07, lowGrip: 0.24, drag: 0.02 }, // 꽁꽁 언 웅덩이
+  bog:    { grip: 0.45, lowGrip: 0.85, drag: 0.5 }, // 깊은 진창. 힘이 모자란 차는 못 지나간다
   wood:   { grip: 0.9,  lowGrip: 1.0,  drag: 0.1 },
 };
 export function surfaceAt(x, z) {
   const s = -z, [p0, , , p1] = STAGE.pond;
   if (STAGE.canals.length && deck(x, z) !== null) return 'wood';
   if ((s > p0 - 4 && s < p1 + 4 && ground(x, z) < WATER_Y - 0.03) || inCanal(x, z)) return STAGE.frozen ? 'frozen' : 'water';
-  if (STAGE.puddles?.some(p => Math.abs(s - p) < 4 && ground(x, z) < puddleY(p) - 0.03)) return 'water';
-  if (Math.abs(pathDist(x, s)) > 4.2 && houseDist(x, z) > 13) return 'grass';
+  if (STAGE.bogs?.some(([a, b]) => s > a && s < b)) return 'bog';
+  if (pools().some(p => Math.abs(s - p.s) < 4 && (!p.off || Math.abs(pathDist(x, s) - p.off) < 2.2) && ground(x, z) < puddleY(p.s) - 0.03)) return 'water';
+  const fork = forkAt(s);
+  if (fork && forkK(s) > 0.6 && Math.sign(pathDist(x, s)) !== fork.water) return 'mud'; // 물이 없는 갈래는 진흙길
+  if (Math.abs(pathDist(x, s)) > 4.2 + LANE * forkK(s) && houseDist(x, z) > 13) return 'grass';
   if (STAGE.ice && iceAt(x, s) > 0.5) return 'ice';
   if (zone(STAGE.mud, s) > 0.4) return 'mud';
   if (zone(STAGE.gravel, s) > 0.4) return 'gravel';
@@ -134,12 +149,13 @@ export function blendAt(x, z) {
   const s = -z, d = Math.abs(pathDist(x, s)), y = ground(x, z), [p0, , , p1] = STAGE.pond;
   let shore = s > p0 - 7 && s < p1 + 6 ? 1 - ss(WATER_Y, WATER_Y + 0.35, y) : 0;
   for (const c of STAGE.canals) if (s > c.a - 1 && s < c.b + 1) shore = Math.max(shore, 1 - ss(canalWater(c), canalWater(c) + 0.7, y));
-  for (const p of STAGE.puddles ?? []) if (Math.abs(s - p) < 5) shore = Math.max(shore, 1 - ss(puddleY(p), puddleY(p) + 0.25, y));
+  for (const p of pools()) if (Math.abs(s - p.s) < 5) shore = Math.max(shore, 1 - ss(puddleY(p.s), puddleY(p.s) + 0.25, y));
   if (STAGE.frozen) shore *= 0.3; // 언 물가는 질척이지 않고 눈이 쌓인다
   // 질퍽한 길: 바퀴 자국과 움푹한 곳에 진흙과 빗물이 고인다
   const soak = STAGE.soggy ? (1 - ss(3.2, 5.5, d)) * Math.min(1, 0.45 + 0.5 * ss(0.3, 0.7, noise(x * 0.55 + 4, z * 0.4)) + 0.4 * Math.exp(-(((d - 0.8) / 0.4) ** 2))) : 0;
-  const mud = Math.max(zone(STAGE.mud, s) * (1 - ss(3, 6, d)), shore, soak);
-  const moss = ss(2.2, 5, d + noise(x * 0.6, z * 0.6) * 2 - 1) * ss(8, 15, houseDist(x, z)) * (1 - shore);
+  const k = forkK(s), e = laneDist(d, k), f = forkAt(s), branch = f && Math.sign(pathDist(x, s)) !== f.water ? k * (1 - ss(1.2, 2.2, e)) : 0;
+  const mud = Math.max(zone(STAGE.mud, s) * (1 - ss(3, 6, d)), shore, soak, branch, bogK(s) * (1 - ss(3.5, 6, d)));
+  const moss = ss(2.2, 5, e * (1 + k * 0.6) + noise(x * 0.6, z * 0.6) * 2 - 1) * ss(8, 15, houseDist(x, z)) * (1 - shore);
   return [mud, zone(STAGE.gravel, s) * (1 - ss(3, 5, d)), moss, Math.max(shore, mud * (0.55 + 0.45 * noise(x * 0.7, z * 0.7)))];
 }
 setStage(0);

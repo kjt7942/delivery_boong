@@ -4,6 +4,12 @@ export const CARS = {
   cub: { name: '크림 꼬마 픽업', desc: '힘이 약해요. 진흙 오르막은 저속 기어', price: 0, color: 0xeedfb8, alt: 0xd9432f, spec: { power: 0.65, top: 0.72, steamUse: 1, wall: 0.4, slip: 0.2 } },
   mini: { name: '귤색 동글 픽업', desc: '힘이 조금 더 좋아요', price: 1000, color: 0xf29b26, alt: 0x8fcdb4, spec: { power: 0.82, top: 0.86, steamUse: 0.9, wall: 0.4 } },
   classic: { name: '하늘색 클래식 픽업', desc: '빠르고 증기를 아껴요', price: 2500, color: 0x74b3c6, alt: 0xc9574a, spec: { power: 1.08, top: 1.08, steamUse: 0.8, wall: 0.4 } },
+  // 여기부터 새 차. 뒤로 갈수록 세다
+  trail: { name: '올리브 모험 픽업', desc: '새 차! 깊은 진창을 헤쳐 가요', price: 4000, color: 0x8a9a4b, alt: 0xd96a32, spec: { power: 1.15, top: 1.1, steamUse: 0.72, wall: 0.42 } },
+  prism: { name: '은빛 각진 픽업', desc: '새 차! 더 깊은 진창도 문제없어요', price: 6000, color: 0xc4ccd2, alt: 0x6d5fa8, spec: { power: 1.22, top: 1.14, steamUse: 0.66, wall: 0.43 } },
+  bigboy: { name: '파랑 왕발 픽업', desc: '새 차! 큰 덩치로 밀고 가요', price: 8000, color: 0x2f6fc4, alt: 0xc23b3b, spec: { power: 1.3, top: 1.18, steamUse: 0.6, wall: 0.45 } },
+  hiker: { name: '주황 탐험 픽업', desc: '새 차! 험한 길에 강해요', price: 10000, color: 0xe8762c, alt: 0x2f8f7f, spec: { power: 1.4, top: 1.22, steamUse: 0.52, wall: 0.47 } },
+  porter: { name: '하얀 일꾼 트럭', desc: '최강의 일꾼. 못 가는 길이 없어요', price: 13000, color: 0xf4f6f4, alt: 0x3a7bd5, spec: { power: 1.5, top: 1.26, steamUse: 0.42, wall: 0.52 } },
 };
 export const OPTIONS = {
   rails: { name: '높은 난간', desc: '짐이 덜 떨어져요', price: 400 },
@@ -12,7 +18,7 @@ export const OPTIONS = {
   springs: { name: '튼튼한 서스펜션', desc: '짐이 덜 출렁여요', price: 600 },
   paint: { name: '새 색칠', desc: '색만 바꿔요', price: 200 },
 };
-export const STAGE_RATE = [1, 1.2, 1.5, 2, 2.5, 3, 3.5, 4, 4.5];
+export const STAGE_RATE = [1, 1.2, 1.5, 2, 2.5, 3, 3.5, 4, 4.5, 5, 5.5, 6, 6.5, 7];
 export const reward = (stage, kept, all) => Math.round((kept * 100 + (kept === all ? 200 : 0)) * (STAGE_RATE[stage] ?? STAGE_RATE.at(-1))); // 새 코스는 마지막 배율
 
 // v2: 8코스 자리에 도토리길이 들어와 첫눈 온 텃밭 기록을 한 칸 뒤로 옮긴다
@@ -27,9 +33,15 @@ export function load(storage) {
 }
 export const store = (storage, s) => { try { storage.setItem('kkulsong-garage', JSON.stringify(s)); } catch { /* 저장 불가(사생활 모드 등): 이번 판에서만 유지 */ } };
 
-// 차를 사거나 갈아탄다. 돈이 모자라면 false
+// 새로 사려면 바로 앞 차가 있어야 한다
+export const lockedBy = (s, id) => { const ids = Object.keys(CARS), prev = ids[ids.indexOf(id) - 1]; return !s.cars.includes(id) && prev && !s.cars.includes(prev) ? prev : null; };
+export const tierOf = id => Object.keys(CARS).indexOf(id);
+// 첫 코스 말고는 앞 코스에서 별을 하나라도 받아야 열린다 (이미 깬 코스는 그대로 열려 있다)
+export const carName = i => Object.values(CARS)[i].name;
+export const isOpen = (s, i) => i === 0 || !!s.best[i] || s.best[i - 1]?.stars > 0;
+// 차를 사거나 갈아탄다. 잠겨 있거나 돈이 모자라면 false
 export function pickCar(s, id) {
-  if (!s.cars.includes(id)) { if (s.money < CARS[id].price) return false; s.money -= CARS[id].price; s.cars.push(id); }
+  if (!s.cars.includes(id)) { if (lockedBy(s, id) || s.money < CARS[id].price) return false; s.money -= CARS[id].price; s.cars.push(id); }
   s.car = id; return true;
 }
 export function buyOption(s, id, car = s.car) {
@@ -40,7 +52,7 @@ export function buyOption(s, id, car = s.car) {
 }
 export function specOf(s) {
   const has = id => s.opts[s.car].includes(id), c = CARS[s.car].spec;
-  return { ...c, wall: c.wall + (has('rails') ? 0.1 : 0), steamUse: c.steamUse * (has('boiler') ? 0.7 : 1), mud: has('tires') ? 0.6 : 0, soft: has('springs') ? 0.75 : 1 };
+  return { ...c, tier: tierOf(s.car), wall: c.wall + (has('rails') ? 0.1 : 0), steamUse: c.steamUse * (has('boiler') ? 0.7 : 1), mud: has('tires') ? 0.6 : 0, soft: has('springs') ? 0.75 : 1 };
 }
 export const lookOf = s => ({ car: s.car, color: s.opts[s.car].includes('paint') ? CARS[s.car].alt : CARS[s.car].color, opts: s.opts[s.car], wall: specOf(s).wall });
 
