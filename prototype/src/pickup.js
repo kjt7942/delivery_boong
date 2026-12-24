@@ -1,0 +1,266 @@
+// 구리 굴뚝이 달린 하늘색 클래식 픽업트럭. 앞이 -z, 원점은 바퀴가 닿는 바닥
+import * as THREE from 'three';
+import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { BED } from './sim.js';
+import { buildCub } from './cub.js';
+import { STAGE } from './track.js';
+import { CARGO_R } from './stages.js';
+import { buildVeg, sole, settle, strawBed, STRAW } from './veggies.js';
+
+// 골이 진 호박: 화물, 밭의 호박, 호박 집이 함께 쓴다
+export function pumpkinGeometry(r, ribs = 10, seg = 60, rings = 28) {
+  const g = new THREE.SphereGeometry(r, seg, rings), p = g.attributes.position;
+  for (let i = 0; i < p.count; i++) {
+    const x = p.getX(i), y = p.getY(i), z = p.getZ(i), h = Math.hypot(x, z) / r, k = 1 - 0.13 * h * (1 - Math.abs(Math.cos(Math.atan2(z, x) * ribs / 2)) ** 0.6);
+    p.setXYZ(i, x * k, (y * 0.78 - Math.sign(y) * 0.16 * r * Math.exp(-h * h * 9)), z * k);
+  }
+  g.computeVertexNormals(); return g;
+}
+
+// 꿀송이농장 로고 원본 (docs/꿀송이로고모음에서 잘라 옴)
+const [OLD, NEW, WIDE] = await Promise.all(['old', 'new', 'wide'].map(async n => { const im = new Image(); im.src = `${import.meta.env.BASE_URL}logo/${n}.png`; await im.decode(); return im; }));
+function decal(w, h, draw) {
+  const c = document.createElement('canvas'); c.width = w; c.height = h; draw(c.getContext('2d'));
+  const map = new THREE.CanvasTexture(c); map.colorSpace = THREE.SRGBColorSpace; map.anisotropy = 8;
+  return new THREE.MeshStandardMaterial({ map, transparent: true, roughness: 0.6, polygonOffset: true, polygonOffsetFactor: -2 });
+}
+
+// 단면을 이어 만든 매끈한 차체. 단면 = [위치, 반폭, 시작, 끝, 모서리 각짐], alongZ면 앞뒤로, 아니면 위아래로 쌓는다
+function loft(sec, alongZ = false, sub = 8, seg = 96) {
+  const pos = [], idx = [], n = (sec.length - 1) * sub, at = i => sec[Math.min(sec.length - 1, Math.max(0, i))];
+  const pw = (v, e) => Math.sign(v) * Math.abs(v) ** (2 / e);
+  for (let i = 0; i <= n; i++) {
+    const k = Math.min(sec.length - 2, Math.floor(i / sub)), t = i / sub - k;
+    const [p, w, a, b, e] = at(k).map((p1, c) => { const p0 = at(k - 1)[c], p2 = at(k + 1)[c], p3 = at(k + 2)[c]; return p1 + 0.5 * t * (p2 - p0 + t * (2 * p0 - 5 * p1 + 4 * p2 - p3 + t * (3 * (p1 - p2) + p3 - p0))); });
+    for (let j = 0; j < seg; j++) {
+      const q = j / seg * Math.PI * 2, x = Math.max(0.001, w) * pw(Math.cos(q), e), v = (a + b) / 2 + (b - a) / 2 * pw(Math.sin(q), e);
+      pos.push(x, alongZ ? v : p, alongZ ? p : v);
+      if (i < n) { const c = i * seg + j, d = i * seg + (j + 1) % seg; idx.push(c, c + seg, d, d, c + seg, d + seg); }
+    }
+  }
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setIndex(idx); g.computeVertexNormals(); return g;
+}
+
+export function buildPickup(scene, look = { car: 'classic', color: 0x74b3c6, opts: [], wall: BED.wall }, K = 1) {
+  const cub = look.car === 'cub', mini = look.car === 'mini', has = id => look.opts.includes(id);
+  const root = new THREE.Group(); root.rotation.order = 'YXZ'; scene.add(root);
+  const size = (cub ? 0.8 : mini ? 0.9 : 1) * K, load = (cub ? 0.78 : mini ? 0.9 : 1) * K; root.scale.set((cub ? 0.74 : mini ? 0.86 : 1) * K, size, size); // 싼 차일수록 작고 홀쭉하게. 물리는 그대로
+  const uMud = { value: 0 }, uWet = { value: 0 }, uInv = { value: new THREE.Matrix4() };
+  // 아래쪽부터 진흙이 튀고, 물에 젖으면 번들거리는 칠
+  const paint = (color, o = {}, wheel = false, extra = '') => {
+    const m = new THREE.MeshPhysicalMaterial({ color, roughness: 0.42, metalness: 0.15, clearcoat: 0.5, clearcoatRoughness: 0.3, ...o });
+    m.onBeforeCompile = sh => {
+      sh.uniforms.uMud = uMud; sh.uniforms.uWet = uWet; sh.uniforms.uInv = uInv;
+      sh.vertexShader = 'uniform mat4 uInv; varying vec3 vL;\n' + sh.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>
+        vL = ${wheel ? 'position' : '(uInv*modelMatrix*vec4(position,1.)).xyz'};`);
+      sh.fragmentShader = `uniform float uMud, uWet; varying vec3 vL;
+        float h3(vec3 p){ return fract(sin(dot(p, vec3(127.1,311.7,74.7)))*43758.5); }
+        float rr(vec2 p, vec2 b, float r){ vec2 q=abs(p)-b+r; return length(max(q,0.))+min(max(q.x,q.y),0.)-r; }
+        float n3(vec3 p){ vec3 i=floor(p), f=fract(p); f=f*f*(3.-2.*f);
+          return mix(mix(mix(h3(i),h3(i+vec3(1,0,0)),f.x),mix(h3(i+vec3(0,1,0)),h3(i+vec3(1,1,0)),f.x),f.y),
+                     mix(mix(h3(i+vec3(0,0,1)),h3(i+vec3(1,0,1)),f.x),mix(h3(i+vec3(0,1,1)),h3(i+vec3(1,1,1)),f.x),f.y),f.z); }
+        ` + sh.fragmentShader
+        .replace('#include <color_fragment>', `#include <color_fragment>
+          float spl = n3(vL*7.)*.5 + n3(vL*19.)*.35 + n3(vL*47.)*.15;
+          float mudK = smoothstep(.0,.12, spl - .62 + (.25+.75*uMud)*(.42 - vL.y*.55) - .07*(1.-uMud));
+          diffuseColor.rgb = mix(diffuseColor.rgb*(.86+.2*spl), vec3(.13,.075,.04), mudK*.92) * (1.-.2*uWet);
+          ${extra}`)
+        .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\n roughnessFactor = mix(mix(roughnessFactor,.9,mudK), .15, uWet*.7);');
+    };
+    m.customProgramCacheKey = () => 'paint' + wheel + extra;
+    return m;
+  };
+  const BLUE = look.color, stripe = mini ? 'vec3(.95,.9,.78)' : 'vec3(.88,.76,.52)', body = `if (abs(vL.y-.93)<.016) diffuseColor.rgb = mix(diffuseColor.rgb, ${stripe}, 1.-mudK*.8);
+    if (abs(vL.x)>.5 && abs(rr(vec2(vL.z+.06,vL.y-.77), vec2(.31,.31), .07))<.005) diffuseColor.rgb *= .25;`; // 허리 줄과 문틈
+  // 유리창은 곡면 차체를 셰이더에서 둥글게 파낸다
+  const windows = `float wd, wy = vL.y-1.31;
+    if (abs(vL.x)>.46) { float a = -.455+(vL.y-1.05)*.37+.11, b = .24; wd = rr(vec2((vL.z-(a+b)*.5)/(b-a)*.56, wy), vec2(.28,.15), .05); }
+    else wd = vL.z<0. ? rr(vec2(vL.x,wy), vec2(.41-wy*.1,.15), .06) : rr(vec2(vL.x,wy), vec2(.32,.12), .05);
+    if (wd<0.) discard; if (wd<.016) diffuseColor.rgb = vec3(.03);`;
+  const blue = paint(BLUE, { clearcoat: 1, clearcoatRoughness: 0.12 }), coach = paint(BLUE, { clearcoat: 1, clearcoatRoughness: 0.12 }, false, body);
+  const fenderMat = paint(BLUE, { clearcoat: 1, clearcoatRoughness: 0.12, side: THREE.DoubleSide }), roofColor = mini ? look.color : 0xf3e4c2, cream = paint(roofColor, { clearcoat: 0.9 }), topMat = paint(roofColor, { clearcoat: 0.9, side: THREE.DoubleSide }, false, windows);
+  const dark = new THREE.MeshStandardMaterial({ color: 0x24211f, roughness: 0.85 }), chrome = new THREE.MeshStandardMaterial({ color: 0xe9e6e0, metalness: 1, roughness: 0.16 });
+  const copper = new THREE.MeshStandardMaterial({ color: 0xc8693a, metalness: 0.95, roughness: 0.26 }), brass = new THREE.MeshStandardMaterial({ color: 0xd9a441, metalness: 0.95, roughness: 0.28 });
+  const wood = new THREE.MeshStandardMaterial({ color: 0xa9774a, roughness: 0.75 });
+  const glass = new THREE.MeshPhysicalMaterial({ color: 0xcfe6ea, roughness: 0.04, transparent: true, opacity: 0.16, depthWrite: false });
+  const tail = new THREE.MeshStandardMaterial({ color: 0x7a1408, emissive: 0xff2a10, emissiveIntensity: 0.6 }), head = new THREE.MeshStandardMaterial({ color: 0xfff2d0, emissive: 0xffd890, emissiveIntensity: 1.6 });
+  const add = (geo, mat, x = 0, y = 0, z = 0, parent = root) => { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); m.castShadow = m.receiveShadow = true; parent.add(m); return m; };
+  const box = (w, h, d, r = 0.05) => new RoundedBoxGeometry(w, h, d, 4, r);
+  const pipe = (pts, r) => new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts.map(p => new THREE.Vector3(...p))), 40, r, 12);
+
+  const cap = new THREE.Group(); cap.position.set(0, 1.02, -1.2); root.add(cap); // 보닛 장식
+  if (!cub) {
+  // 차체: 보닛, 캐빈 아래, 캐빈 위(크림색 지붕), 유리
+  add(loft(mini ? [[-0.38, 0.54, 0.45, 1.07, 8], [-0.8, 0.54, 0.45, 1.04, 8], [-1.2, 0.53, 0.46, 1.0, 8], [-1.38, 0.51, 0.48, 0.96, 7], [-1.43, 0.46, 0.53, 0.9, 6], [-1.445, 0.001, 0.7, 0.71, 2]] : [[-0.38, 0.48, 0.45, 1.08, 3.6], [-0.7, 0.44, 0.45, 1.075, 3.4], [-1.0, 0.39, 0.45, 1.05, 3.2], [-1.25, 0.34, 0.45, 1.0, 3], [-1.38, 0.3, 0.47, 0.94, 2.8], [-1.44, 0.22, 0.53, 0.85, 2.6], [-1.455, 0.001, 0.68, 0.69, 2]], true), coach);
+  add(loft([[0.4, 0.5, -0.44, 0.33, 5], [0.46, 0.55, -0.47, 0.35, 5], [0.75, 0.585, -0.48, 0.36, 5], [0.98, 0.575, -0.47, 0.36, 5], [1.05, 0.55, -0.458, 0.348, 5], [1.075, 0.5, -0.42, 0.31, 5]]), coach);
+  const cabin = o => loft((mini ? [[1.05, 0.56, -0.46, 0.345, 8], [1.3, 0.545, -0.39, 0.34, 8], [1.54, 0.525, -0.31, 0.335, 8], [1.6, 0.5, -0.29, 0.32, 6], [1.625, 0.4, -0.22, 0.26, 5], [1.632, 0.2, -0.08, 0.14, 3], [1.633, 0.001, 0.02, 0.03, 2]] : [[1.05, 0.545, -0.455, 0.345, 4.5], [1.3, 0.52, -0.37, 0.335, 4.5], [1.5, 0.485, -0.29, 0.32, 4.2], [1.58, 0.44, -0.25, 0.28, 3.8], [1.63, 0.33, -0.17, 0.2, 3.2], [1.65, 0.16, -0.05, 0.1, 2.6], [1.653, 0.001, 0.02, 0.03, 2]]).map(([y, w, a, b, n]) => [y - o * 0.3, Math.max(0.001, w - o), a + o, b - o, n]));
+  add(cabin(0), topMat).castShadow = false;
+  add(cabin(0.014), glass).castShadow = false;
+  add(box(0.6, 0.03, 0.3, 0.012), cream, 0, 1.56, 0.02);
+  }
+  add(box(0.7, 0.16, 2.9, 0.05), dark, 0, 0.42, 0.1);
+  for (const z of [-0.95, 0.98]) add(new THREE.CylinderGeometry(0.05, 0.05, 1.2, 12).rotateZ(Math.PI / 2), dark, 0, 0.36, z);
+
+  // 앞모습: 그릴, 범퍼, 떡잎 장식
+  if (cub) {
+    const { hl, y, z } = BED, body = paint(look.color, { clearcoat: 1, clearcoatRoughness: 0.12 });
+    buildCub({ add, box, body, roof: body, dark, chrome, glass, head, tail, wall: look.wall, hl, y, z });
+  } else if (mini) {
+    add(box(0.98, 0.24, 0.06, 0.03), dark, 0, 0.74, -1.43);
+    for (let i = 0; i < 3; i++) add(box(0.5, 0.018, 0.02, 0.006), chrome, 0, 0.68 + i * 0.06, -1.465);
+    for (const s of [-1, 1]) {
+      add(new THREE.SphereGeometry(0.095, 24, 16), head, s * 0.37, 0.74, -1.455).scale.z = 0.4; add(new THREE.TorusGeometry(0.102, 0.018, 10, 32), chrome, s * 0.37, 0.74, -1.47);
+      add(box(0.1, 0.07, 0.03, 0.012), new THREE.MeshStandardMaterial({ color: 0xff9a1f, emissive: 0xb85a00 }), s * 0.45, 0.56, -1.455);
+    }
+    add(box(1.36, 0.13, 0.14, 0.05), dark, 0, 0.42, -1.53); add(box(1.36, 0.11, 0.12, 0.045), dark, 0, 0.42, 1.8);
+  } else {
+  add(box(0.5, 0.34, 0.1, 0.05), chrome, 0, 0.69, -1.425); add(box(0.44, 0.28, 0.1, 0.04), dark, 0, 0.69, -1.44);
+  for (let i = 0; i < 4; i++) add(box(0.45, 0.028, 0.05, 0.012), chrome, 0, 0.6 + i * 0.06, -1.49);
+  const bumper = (z, d, y) => add(pipe([[-0.8, y, z - d * 0.22], [-0.66, y, z], [0, y, z + d * 0.06], [0.66, y, z], [0.8, y, z - d * 0.22]], 0.055), chrome);
+  bumper(-1.6, -1, 0.42); bumper(1.84, 1, 0.42);
+  for (const s of [-1, 1]) { add(box(0.07, 0.17, 0.07, 0.03), chrome, s * 0.3, 0.44, -1.66); add(box(0.07, 0.17, 0.07, 0.03), chrome, s * 0.3, 0.44, 1.9); }
+  }
+  if (!cub) {
+  add(new THREE.CylinderGeometry(0.035, 0.05, 0.05, 16), brass, 0, 0, 0, cap);
+  for (const s of [-1, 1]) { const l = add(new THREE.SphereGeometry(0.06, 16, 12), brass, s * 0.05, 0.075, 0, cap); l.scale.set(1.1, 0.35, 0.6); l.rotation.z = s * 0.6; }
+  }
+
+  // 흙받이: 바퀴 위를 감싸는 곡면. 안쪽은 차체까지, 뒤쪽은 발판까지 흘러내린다
+  const fender = (side, inner, back) => {
+    const pos = [], idx = [], A = 40, B = 18;
+    for (let i = 0; i <= A; i++) for (let j = 0; j <= B; j++) {
+      const a = -0.12 + i / A * (Math.PI + 0.24), b = j / B * Math.PI, c = Math.cos(b), r = 0.4 + 0.115 * Math.sin(b) ** 0.6, cz = -Math.cos(a);
+      pos.push(side * (c > 0 ? c * 0.17 : c * inner), Math.sin(a) * r, cz * r * (cz > 0 ? back : 1.06));
+    }
+    for (let i = 0; i < A; i++) for (let j = 0; j < B; j++) { const p = i * (B + 1) + j, q = p + B + 1; idx.push(...(side > 0 ? [p, p + 1, q, q, p + 1, q + 1] : [p, q, p + 1, q, q + 1, p + 1])); }
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setIndex(idx); g.computeVertexNormals(); return g;
+  };
+  const { hw, hl, y, z } = BED, { wall } = look;
+  // 꼬마 픽업의 흙받이는 각진 아치와 평평한 옆판
+  const arch = new THREE.CylinderGeometry(0.42, 0.42, 0.26, 3, 1, true, 0, Math.PI).rotateZ(Math.PI / 2);
+  const trim = new THREE.TorusGeometry(0.42, 0.024, 6, 3, Math.PI).rotateY(Math.PI / 2);
+  if (!cub) for (const s of [-1, 1]) {
+    if (mini) {
+      for (const [x, wz] of [[0.64, -0.95], [0.7, 0.98]]) { add(arch, fenderMat, s * x, 0.32, wz); add(trim, dark, s * (x + 0.13), 0.32, wz); }
+      add(box(0.1, 0.24, 1.0, 0.03), coach, s * 0.62, 0.46, 0.02);
+    } else {
+      add(fender(s, 0.32, 1.25), fenderMat, s * 0.64, 0.36, -0.95); add(fender(s, 0.14, 1.12), fenderMat, s * 0.7, 0.36, 0.98);
+      add(box(0.24, 0.06, 0.92, 0.025), dark, s * 0.66, 0.34, 0.02); add(box(0.02, 0.04, 0.9, 0.008), chrome, s * 0.785, 0.345, 0.02);
+    }
+    // 전조등, 문손잡이, 거울, 후미등
+    if (!mini) {
+    add(new THREE.SphereGeometry(0.125, 28, 20), blue, s * 0.53, 0.86, -1.22).scale.z = 1.5;
+    add(new THREE.SphereGeometry(0.1, 24, 16), head, s * 0.53, 0.86, -1.355).scale.z = 0.55; add(new THREE.TorusGeometry(0.108, 0.02, 10, 32), chrome, s * 0.53, 0.86, -1.345);
+    }
+    add(box(0.03, 0.03, 0.13, 0.012), chrome, s * 0.592, 0.985, 0.14);
+    add(pipe([[s * 0.55, 1.06, -0.36], [s * 0.66, 1.12, -0.4], [s * 0.7, 1.2, -0.4]], 0.01), chrome); add(new THREE.SphereGeometry(0.075, 20, 14), chrome, s * 0.7, 1.24, -0.4).scale.z = 0.35;
+    add(new THREE.CylinderGeometry(0.06, 0.06, 0.05, 20).rotateX(Math.PI / 2), tail, s * 0.7, 0.62, 1.555); add(new THREE.TorusGeometry(0.062, 0.014, 8, 24), chrome, s * 0.7, 0.62, 1.58);
+  }
+
+  // 짐칸: BED 치수와 일치
+  add(box(hw * 2 + 0.1, 0.08, hl * 2 + 0.1, 0.02), dark, 0, y - 0.07, z);
+  for (let i = 0; i < 6; i++) add(box(hw / 3 - 0.012, 0.04, hl * 2, 0.008), wood, (i - 2.5) * hw / 3, y - 0.02, z);
+  const lip = new THREE.CylinderGeometry(0.035, 0.035, 1, 14), top = wall - 0.07;
+  if (!cub) for (const s of [-1, 1]) {
+    add(box(0.05, top + 0.12, hl * 2 + 0.12, 0.02), blue, s * (hw + 0.03), y + top / 2 - 0.06, z);
+    const l = add(lip, blue, s * (hw + 0.04), y + top, z); l.rotation.x = Math.PI / 2; l.scale.y = hl * 2 + 0.14;
+    add(box(0.045, 0.05, hl * 2 + 0.06, 0.015), wood, s * (hw + 0.035), y + wall - 0.005, z);
+    add(box(0.09, top + 0.14, 0.09, 0.025), blue, s * (hw + 0.04), y + top / 2 - 0.05, z + hl + 0.05);
+    add(box(hw * 2 + 0.06, top + 0.1, 0.05, 0.02), blue, 0, y + top / 2 - 0.05, z + s * (hl + 0.03));
+    const e = add(lip, blue, 0, y + top, z + s * (hl + 0.03)); e.rotation.z = Math.PI / 2; e.scale.y = hw * 2;
+  }
+  // 첫 차는 옛 심볼, 나머지는 새 심볼(문)과 새 가로형 로고(뒷문)
+  const badge = decal(512, 512, g => g.drawImage(cub ? OLD : NEW, 0, 0, 512, 512));
+  const wide = cub ? badge : decal(1152, 384, g => {
+    // 선이 가늘어서 겹쳐 그려 굵히고, 차 색에 맞춰 칠한다
+    for (let i = 0; i < 9; i++) g.drawImage(WIDE, i % 3 * 2 - 2, Math.floor(i / 3) * 2 - 2, 1152, 384);
+    g.globalCompositeOperation = 'source-in'; g.fillStyle = mini ? '#24451f' : '#fff6de'; g.fillRect(0, 0, 1152, 384);
+  });
+  add(cub ? new THREE.CircleGeometry(0.2, 48) : new THREE.PlaneGeometry(0.93, 0.31), wide, 0, y + (cub ? 0.14 : 0.13), z + hl + (cub ? 0.11 : 0.058)).castShadow = false;
+  for (const s of [-1, 1]) { const d = add(new THREE.CircleGeometry(cub ? 0.17 : 0.19, 48), badge, s * (cub ? 0.743 : 0.588), cub ? 0.88 : 0.7, -0.06); d.rotation.y = s * Math.PI / 2; d.castShadow = false; }
+  add(box(0.34, 0.12, 0.02, 0.01), chrome, 0, cub ? 0.47 : 0.5, z + hl + (cub ? 0.19 : 0.08));
+
+  // 옵션 외형: 높은 난간의 덧대
+  if (has('rails')) for (const s of [-1, 1]) for (const k of [-1, 0, 1]) add(box(0.04, 0.16, 0.04, 0.012), chrome, s * (hw + 0.035), y + wall - 0.07, z + k * hl);
+  // 캐빈 뒤 구리 굴뚝
+  const pipeZ = cub ? 0.6 : 0.42;
+  if (has('boiler')) add(new THREE.CylinderGeometry(0.12, 0.12, 0.55, 20), copper, 0.44, 0.9, pipeZ);
+  add(new THREE.CylinderGeometry(0.038, 0.038, 1.15, 18), copper, 0.44, 1.05, pipeZ); add(new THREE.CylinderGeometry(0.058, 0.039, 0.1, 20), brass, 0.44, 1.66, pipeZ);
+  add(new THREE.TorusGeometry(0.042, 0.011, 8, 20).rotateX(Math.PI / 2), brass, 0.44, 1.3, pipeZ);
+  // 실내: 의자와 핸들
+  add(box(0.88, 0.14, 0.3, 0.05), wood, 0, 0.93, 0.1); add(box(0.84, 0.28, 0.08, 0.035), wood, 0, 1.07, 0.23); add(box(0.96, 0.1, 0.12, 0.04), blue, 0, 1.06, -0.36);
+  const handle = new THREE.Group(); handle.position.set(-0.22, 1.13, -0.22); handle.rotation.x = 0.9 - Math.PI / 2; root.add(handle);
+  add(new THREE.TorusGeometry(0.12, 0.014, 8, 28), cream, 0, 0, 0, handle); add(new THREE.BoxGeometry(0.23, 0.018, 0.015), chrome, 0, 0, 0, handle);
+
+  // 바퀴: 통통한 타이어, 크림색 휠, 크롬 캡
+  const rubber = paint(0x2b2724, { roughness: 0.9, clearcoat: 0, metalness: 0 }, true), white = paint(0xe9dfca, { roughness: 0.8, clearcoat: 0 }, true);
+  const steel = new THREE.MeshStandardMaterial({ color: 0xc9cbc8, metalness: 0.7, roughness: 0.4 });
+  const wheel = (x, wz) => {
+    const r = cub ? 0.27 : mini ? 0.32 : 0.36, w = has('tires') ? 0.3 : 0.23, thin = cub ? (has('tires') ? 0.75 : 0.55) : mini ? (has('tires') ? 0.95 : 0.78) : 1, side = Math.sign(x), pivot = new THREE.Group(); pivot.position.set(x, r, wz); root.add(pivot);
+    const g = new THREE.Group(); g.scale.set(thin, r / 0.36, r / 0.36); pivot.add(g);
+    const tread = [[0.2, -0.1], [0.27, -0.115], [0.32, -0.11], [0.345, -0.085], [0.35, 0], [0.345, 0.085], [0.32, 0.11], [0.27, 0.115], [0.2, 0.1]].map(p => new THREE.Vector2(...p));
+    add(new THREE.LatheGeometry(tread, 48).rotateZ(Math.PI / 2), rubber, 0, 0, 0, g);
+    if (!cub) add(new THREE.TorusGeometry(0.245, 0.024, 8, 48).rotateY(Math.PI / 2), white, side * 0.1, 0, 0, g).scale.x = 0.8; // 백테 타이어
+    add(new THREE.CylinderGeometry(0.21, 0.21, 0.17, 36).rotateZ(Math.PI / 2), cub ? steel : cream, 0, 0, 0, g);
+    add(new THREE.TorusGeometry(0.205, 0.014, 8, 40).rotateY(Math.PI / 2), chrome, side * 0.095, 0, 0, g);
+    add(new THREE.SphereGeometry(cub ? 0.075 : 0.11, 28, 18), chrome, side * 0.08, 0, 0, g).scale.x = 0.5;
+    if (cub) for (let i = 0; i < 8; i++) add(new THREE.SphereGeometry(0.028, 10, 8), dark, side * 0.085, Math.cos(i * Math.PI / 4) * 0.135, Math.sin(i * Math.PI / 4) * 0.135, g).scale.x = 0.3;
+    const lugs = [];
+    for (let i = 0; i < 44; i++) lugs.push(new THREE.BoxGeometry(w * 0.4, has('tires') ? 0.06 : 0.025, has('tires') ? 0.045 : 0.026).rotateY((i % 2 ? 1 : -1) * 0.4).translate((i % 2 ? 1 : -1) * 0.052, 0.35, 0).rotateX(i / 44 * Math.PI * 2));
+    add(mergeGeometries(lugs), rubber, 0, 0, 0, g);
+    return { pivot, g, r };
+  };
+  const front = [wheel(-0.64, -0.95), wheel(0.64, -0.95)], rear = [wheel(-0.7, 0.98), wheel(0.7, 0.98)];
+
+  // 두더지 운전사: 밀짚모자와 노란 수건
+  const mole = new THREE.Group(); mole.position.set(-0.22, 0.88, 0.07); mole.scale.setScalar(0.84); root.add(mole);
+  const fur = new THREE.MeshStandardMaterial({ color: 0x8a6f5e, roughness: 0.95 }), pink = new THREE.MeshStandardMaterial({ color: 0xe39a92, roughness: 0.6 });
+  const straw = new THREE.MeshStandardMaterial({ color: 0xe0b765, roughness: 0.85, side: THREE.DoubleSide }), towel = new THREE.MeshStandardMaterial({ color: 0xf2c230, roughness: 0.9 });
+  add(new THREE.SphereGeometry(0.2, 24, 18), fur, 0, 0.16, 0, mole).scale.set(1, 1.15, 0.9);
+  const face = new THREE.Group(); face.position.set(0, 0.44, -0.03); mole.add(face);
+  add(new THREE.SphereGeometry(0.165, 24, 18), fur, 0, 0, 0, face);
+  add(new THREE.ConeGeometry(0.085, 0.18, 16).rotateX(-Math.PI / 2), fur, 0, -0.03, -0.19, face); add(new THREE.SphereGeometry(0.04, 12, 10), pink, 0, -0.03, -0.28, face);
+  for (const s of [-1, 1]) {
+    add(new THREE.SphereGeometry(0.018, 8, 6), dark, s * 0.075, 0.03, -0.145, face);
+    const arm = add(new THREE.CapsuleGeometry(0.045, 0.22, 4, 10), fur, s * 0.17, 0.27, -0.12, mole); arm.rotation.set(-1.1, 0, s * 0.25);
+    add(new THREE.SphereGeometry(0.055, 12, 10), pink, s * 0.14, 0.33, -0.25, mole);
+  }
+  add(new THREE.TorusGeometry(0.125, 0.04, 8, 24).rotateX(Math.PI / 2), towel, 0, 0.32, -0.01, mole);
+  const hat = new THREE.LatheGeometry([[0.3, 0], [0.29, 0.015], [0.17, 0.045], [0.155, 0.13], [0.1, 0.17], [0.001, 0.18]].map(q => new THREE.Vector2(...q)), 32);
+  add(hat, straw, 0, 0.1, 0.01, face).rotation.x = 0.08; add(new THREE.CylinderGeometry(0.172, 0.18, 0.04, 28, 1, true), new THREE.MeshStandardMaterial({ color: 0xb5382a, side: THREE.DoubleSide }), 0, 0.165, 0.01, face);
+
+  // 화물
+  root.add(strawBed(BED));
+  const cargo = STAGE.cargo.map(([kind], i) => { const g = buildVeg(kind, CARGO_R[kind]); g.scale.setScalar(load); g.userData.roll.setFromEuler(new THREE.Euler(0.12 * Math.sin(i * 5), i * 2.4 + 0.5, 0.12 * Math.cos(i * 3))); scene.add(g); return g; });
+
+  const v = new THREE.Vector3(), prev = cargo.map(() => new THREE.Vector3()), axis = new THREE.Vector3(), q = new THREE.Quaternion();
+  return {
+    root, cargo,
+    spout: () => root.localToWorld(v.set(0.44, 1.75, pipeZ)).clone(),
+    wheelAt: i => root.localToWorld(v.set(i ? 0.7 : -0.7, 0.05, 1.25)).clone(),
+    update(m, time, braking) {
+      const shake = (m.phase === 'drive' ? 0.006 : 0.002) * Math.sin(time * 42);
+      root.position.set(m.x, m.y + shake, m.z); root.rotation.set(m.pitch, m.yaw, m.roll);
+      for (const w of front) w.pivot.rotation.y = -m.steer * 0.38;
+      handle.rotation.z = -m.steer * 1.4;
+      for (const w of [...front, ...rear]) w.g.rotation.x = -m.spin / (w.r * size);
+      cap.position.y = 1.02 + Math.max(0, Math.sin(time * 17)) * 0.012 * m.steam / 100;
+      mole.rotation.z = -m.aR * 0.02; mole.rotation.x = m.aF * 0.012; mole.position.y = 0.88 + Math.min(0.05, m.bump * 0.03) * Math.abs(Math.sin(time * 13));
+      face.rotation.y = -m.steer * 0.45; face.rotation.z = Math.sin(time * 1.3) * 0.05;
+      tail.emissiveIntensity = braking ? 3.5 : 0.6; uMud.value = m.mud; uWet.value = m.wet;
+      root.updateMatrixWorld(true); uInv.value.copy(root.matrixWorld).invert();
+      m.cargo.forEach((c, i) => {
+        if (c.state === 'delivered') return;
+        const g = cargo[i], local = c.state === 'bed', roll = g.userData.roll;
+        if (!local && !g.userData.out) roll.premultiply(root.quaternion); g.userData.out = !local; // 짐칸에서는 차를 기준으로, 떨어지면 땅을 기준으로 돈다
+        v.set(c.x, c.y, c.z); if (local) { v.y += BED.y + STRAW; v.z += BED.z; } else v.y -= c.r * (1 - load); // 떨어진 짐은 작아진 만큼 땅에 붙인다
+        // 이동 거리만큼 굴린다
+        const dx = v.x - prev[i].x, dz = v.z - prev[i].z, d = Math.hypot(dx, dz);
+        if (d > 1e-5 && d < 0.5) roll.premultiply(q.setFromAxisAngle(axis.set(dz / d, 0, -dx / d), d / c.r));
+        prev[i].copy(v); settle(g); v.y -= (c.r - sole(g, roll)) * (local ? 1 : load); g.quaternion.copy(roll); if (local) g.quaternion.premultiply(root.quaternion);
+        g.position.copy(local ? root.localToWorld(v) : v);
+      });
+    },
+  };
+}

@@ -1,0 +1,68 @@
+// 거울 반사 물: 주변 풍경을 실제로 비추고, 물가로 갈수록 투명해진다
+import * as THREE from 'three';
+import { Reflector } from 'three/addons/objects/Reflector.js';
+import { ground, STAGE } from './track.js';
+
+export function createWater(scene, camera, uTime, sunDir, theme, low, touch) {
+  const N = 256, data = new Uint8Array(N * N * 4), waves = [];
+  let s = 11; const rnd = () => (s = (s * 16807) % 2147483647) / 2147483647;
+  for (let i = 0; i < 18; i++) waves.push([Math.round(rnd() * 20 - 10), Math.round(rnd() * 20 - 10), rnd() * 6.28]); // 정수 주파수라 이음매가 없다
+  for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
+    let dx = 0, dy = 0; for (const [a, b, p] of waves) { const c = Math.cos((a * x + b * y) / N * 6.2832 + p) / waves.length; dx += a * c; dy += b * c; }
+    data.set([128 + dx * 30, 128 + dy * 30, 255, 255], (y * N + x) * 4);
+  }
+  const nm = new THREE.DataTexture(data, N, N); nm.wrapS = nm.wrapT = THREE.RepeatWrapping; nm.magFilter = THREE.LinearFilter; nm.minFilter = THREE.LinearMipmapLinearFilter; nm.generateMipmaps = true; nm.needsUpdate = true;
+  const pools = [];
+  const add = (x, z, y, w, d) => {
+    const geo = new THREE.PlaneGeometry(w, d, Math.ceil(w * 1.6), Math.ceil(d * 1.6)), p = geo.attributes.position, depth = new Float32Array(p.count);
+    for (let i = 0; i < p.count; i++) depth[i] = y - ground(x + p.getX(i), z - p.getY(i));
+    geo.setAttribute('depth', new THREE.BufferAttribute(depth, 1));
+    let m;
+    if (low) m = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ color: STAGE.frozen ? 0xbcd6e4 : 0x3d3424, roughness: 0.2, normalMap: nm, normalScale: new THREE.Vector2(0.15, 0.15), transparent: true, opacity: STAGE.frozen ? 0.97 : 0.75, envMapIntensity: 2 }));
+    else {
+      m = new Reflector(geo, { textureWidth: touch ? 512 : 1024, textureHeight: touch ? 288 : 576, clipBias: 0.003, multisample: 0, shader: {
+        name: 'Pond', uniforms: { color: { value: null }, tDiffuse: { value: null }, textureMatrix: { value: null }, tN: { value: null }, uTime: { value: 0 }, sun: { value: null }, sunC: { value: null }, fogC: { value: null }, fogD: { value: 0 } },
+        vertexShader: 'attribute float depth; uniform mat4 textureMatrix; varying vec4 vR; varying vec3 vW; varying float vD; void main(){ vD=depth; vR=textureMatrix*vec4(position,1.); vec4 w=modelMatrix*vec4(position,1.); vW=w.xyz; gl_Position=projectionMatrix*viewMatrix*w; }',
+        fragmentShader: `${STAGE.frozen ? '#define FROZEN\n' : ''}uniform sampler2D tDiffuse,tN; uniform float uTime,fogD; uniform vec3 sun,sunC,fogC; varying vec4 vR; varying vec3 vW; varying float vD;
+          vec2 h22(vec2 p){ return fract(sin(vec2(dot(p,vec2(127.1,311.7)),dot(p,vec2(269.5,183.3))))*43758.5453); }
+          float crack(vec2 p){ vec2 i=floor(p), f=fract(p); float a=9., b=9.; for(int y=-1;y<=1;y++) for(int x=-1;x<=1;x++){ vec2 g=vec2(x,y); float d=length(g+h22(i+g)-f); if(d<a){ b=a; a=d; } else b=min(b,d); } return b-a; }
+          void main(){
+            #ifdef FROZEN
+            // 언 물: 결은 멈추고, 깊이 비치는 푸른 얼음에 금과 기포, 바람에 쓸린 눈이 얹힌다
+            vec3 v=normalize(cameraPosition-vW); float dc=distance(cameraPosition,vW), sharp=1.-smoothstep(12.,40.,dc);
+            vec2 e=texture2D(tN,vW.xz*.05).xy-.502, k=texture2D(tN,vW.zx*.31).xy-.502; vec2 q=vW.xz+e*.7+k*.12;
+            float big=crack(q*.42), fine=crack(q*1.5+7.), lines=(1.-smoothstep(.0,.035,big))+.45*(1.-smoothstep(.0,.05,fine))*smoothstep(.45,.1,big)*sharp;
+            vec2 under=q-v.xz/max(v.y,.2)*.22; float deep=(1.-smoothstep(.0,.09,crack(under*.42)))*.4; // 금이 얼음 속으로 이어진 그늘
+            vec2 cell=floor(vW.xz*5.), bp=fract(vW.xz*5.)-.5-(h22(cell)-.5)*.6; float bubble=step(.8,h22(cell+3.).x)*smoothstep(.14,.09,length(bp))*sharp;
+            vec3 body=mix(vec3(.40,.60,.70), vec3(.09,.25,.36), smoothstep(.0,.8,vD)); body+=vec3(.05,.08,.09)*(k.x+e.y)*2.5;
+            vec3 refl=vec3(0.); for(int i=0;i<6;i++){ float a=float(i)*1.047+h22(vW.xz*31.).x*6.28; refl+=min(texture2D(tDiffuse, vR.xy/vR.w+vec2(cos(a),sin(a)*1.7)*(.006+.004*float(i))).rgb, vec3(1.4))/6.; } // 간유리처럼 흐린 반사
+            float F=.08+.5*pow(1.-max(v.y,0.),3.);
+            vec3 c=mix(body,refl,clamp(F,0.,.8)); c+=vec3(.05,.12,.16)*deep; c=mix(c,vec3(.80,.90,.96),clamp(lines,0.,1.)*.7); c+=vec3(.2,.25,.28)*bubble;
+            float g=pow(max(dot(reflect(-v,normalize(vec3(k.x*.12,1.,k.y*.12))),sun),0.),180.); c+=sunC*g*.7;
+            vec2 d1=texture2D(tN,vec2(vW.x*.035,vW.z*.09)).xy-.502; float drift=smoothstep(.42,.95,.5+d1.x*4.+k.y*.8)*.8, rim=1.-smoothstep(.02,.16,vD+k.x*.35); c=mix(c,vec3(.80,.86,.93),max(drift,rim*.95));
+            c=mix(c,fogC,1.-exp(-fogD*fogD*dc*dc)); gl_FragColor=vec4(c, smoothstep(-.02,.02,vD));
+            #else
+            vec2 a=texture2D(tN,vW.xz*.11+vec2(.013,.02)*uTime).xy-.502, b=texture2D(tN,vW.zx*.27-vec2(.02,.011)*uTime).xy-.502, w=a+b*.6;
+            vec3 n=normalize(vec3(w.x*.22,1.,w.y*.22)), v=normalize(cameraPosition-vW); float dc=distance(cameraPosition,vW);
+            vec3 refl=min(texture2D(tDiffuse, vR.xy/vR.w + w*.055).rgb, vec3(3.));
+            float F=.2+.8*(.05+.95*pow(1.-max(dot(n,v),0.),3.));
+            vec3 bed=mix(vec3(.16,.105,.055), vec3(.035,.045,.035), smoothstep(.1,.9,vD));
+            float g=pow(max(dot(reflect(-v,normalize(vec3(w.x*.55,1.,w.y*.55))),sun),0.),260.);
+            vec3 c=mix(bed,refl,clamp(F*1.15,0.,.92))+sunC*g*.9;
+            float edge=smoothstep(.0,.05,vD)*(1.-smoothstep(.05,.13,vD)); c+=vec3(.16,.13,.1)*edge*(.5+w.x);
+            c=mix(c,fogC,1.-exp(-fogD*fogD*dc*dc));
+            gl_FragColor=vec4(c, smoothstep(-.01,.05,vD)*mix(.62,.95,smoothstep(.05,.7,vD)+F*.3));
+            #endif
+            #include <tonemapping_fragment>
+            #include <colorspace_fragment>
+          }` } });
+      const get = m.getReflectionCamera; m.getReflectionCamera = c => { const r = get.call(m, c); r.layers.set(0); return r; };
+      // 멀리 있는 물은 비춘 그림을 그대로 두고, 휴대폰은 두 프레임에 한 번만 다시 비춘다
+      const reflect = m.onBeforeRender; let drawn = 0;
+      m.onBeforeRender = (...a) => { if (a[2] !== camera) return; if (drawn++ && (!m.userData.near || (touch && drawn % 2))) return; reflect.apply(m, a); }; // 풀, 돌 같은 작은 것은 비추지 않는다
+      const u = m.material.uniforms; u.tN.value = nm; u.uTime = uTime; u.sun.value = sunDir; u.sunC.value = new THREE.Color(theme.sun); u.fogC.value = new THREE.Color(theme.fog); u.fogD.value = theme.fogD; m.material.transparent = true;
+    }
+    m.rotation.x = -Math.PI / 2; m.position.set(x, y, z); m.userData.s = -z; scene.add(m); pools.push(m);
+  };
+  return { add, tick(s) { if (low) nm.offset.set(uTime.value * 0.012, uTime.value * 0.02); for (const m of pools) { const d = m.userData.s - s; m.visible = d > -18 && d < 150; m.userData.near = d < 52; } } };
+}

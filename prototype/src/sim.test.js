@@ -1,0 +1,156 @@
+import { CARGO_R, CARGO_NAME } from './stages.js';
+import assert from 'node:assert';
+import { createSim, autopilot } from './sim.js';
+import { createAdapt } from './adapt.js';
+import { newSave, load, pickCar, buyOption, specOf, reward, record } from './garage.js';
+import { height, moverAt, surfaceAt, pathX, setStage, inCanal, STAGE, WATER_Y } from './track.js';
+const DT = 1 / 120;
+const run = (sim, input, sec, until = () => false) => { for (let t = 0; t < sec && !until(); t += DT) sim.step(input(sim), DT); };
+
+// 웅덩이는 길 위에서 실제로 잠기고, 길 양옆은 물보다 높다
+assert.equal(surfaceAt(pathX(68), -68), 'water');
+for (let s = 54; s <= 84; s++) for (const o of [-12, 12]) assert(height(pathX(s) + o, -s) > WATER_Y, `물이 새는 곳 s=${s}`);
+
+// 얌전하게 몰면 짐을 거의 지키며 완주한다
+const calm = createSim();
+run(calm, m => autopilot(m, 6), 90, () => calm.phase === 'arrive');
+console.log(`보통 주행: ${calm.time.toFixed(1)}s, 화물 ${calm.kept()}/5, 증기 ${calm.steam.toFixed(0)}`);
+assert.equal(calm.phase, 'arrive'); assert(calm.kept() >= 4);
+
+// 거칠게 몰면 짐을 잃는다
+const wild = createSim(); let t = 0;
+run(wild, m => ({ ...autopilot(m, 99), steer: autopilot(m, 99).steer + Math.sin((t += DT) * 5) }), 90, () => wild.phase === 'arrive');
+console.log(`거친 주행: ${wild.time.toFixed(1)}s, 화물 ${wild.kept()}/5, 증기 ${wild.steam.toFixed(0)}`);
+assert.equal(wild.phase, 'arrive'); assert(wild.kept() < calm.kept());
+
+// 증기 0에서도 진흙 오르막을 저속 기어로 넘는다
+const empty = createSim(); empty.place(86); empty.steam = 0;
+run(empty, m => ({ ...autopilot(m), low: true }), 90, () => -empty.z > 118);
+assert(-empty.z > 118, `증기 0에서 막힘 s=${-empty.z}`);
+
+// 진흙에서는 저속 기어가 고속 기어보다 힘이 좋다
+const climb = low => { const m = createSim(); m.place(92); run(m, q => ({ ...autopilot(q), throttle: 1, low }), 3); return -m.z; };
+assert(climb(true) > climb(false));
+
+// 물에서 채우는 것이 맨땅보다 빠르다
+const fill = s => { const m = createSim(); m.place(s); m.steam = 10; run(m, () => ({ throttle: 0, steer: 0, brake: true }), 1); return m.steam; };
+assert(fill(68) > fill(10) + 15);
+
+// 2단계: 다리를 조심히 건너면 한 번도 빠지지 않고 완주한다
+setStage(1);
+for (const c of STAGE.canals) { const s = (c.a + c.b) / 2; assert.equal(surfaceAt(pathX(s), -s), 'wood'); assert(inCanal(pathX(s) + c.half + 0.6, -s)); }
+const two = createSim();
+run(two, m => autopilot(m, 5.5), 120, () => two.phase === 'arrive');
+console.log(`2단계: ${two.time.toFixed(1)}s, 화물 ${two.kept()}/${two.cargo.length}, 빠짐 ${two.falls}, 증기 ${two.steam.toFixed(0)}`);
+assert.equal(two.phase, 'arrive'); assert.equal(two.falls, 0); assert(two.kept() >= 3);
+
+// 다리 밖으로 벗어나면 빠지고, 다리 앞 체크포인트에서 다시 시작한다
+const off = createSim(); off.place(30);
+run(off, m => ({ throttle: 1, steer: -m.z > 35 ? -0.5 : autopilot(m).steer }), 12, () => off.falls > 0);
+assert.equal(off.falls, 1); assert(Math.abs(-off.z - 28) < 0.1);
+// 3단계: 조심히 몰면 빠지지 않고 완주한다
+setStage(2);
+for (let s = 56; s <= 87; s++) for (const o of [-12, 12]) assert(height(pathX(s) + o, -s) > WATER_Y, `3단계 물이 새는 곳 s=${s}`);
+const three = createSim();
+run(three, m => autopilot(m, 5.5), 150, () => three.phase === 'arrive');
+console.log(`3단계: ${three.time.toFixed(1)}s, 화물 ${three.kept()}/${three.cargo.length}, 빠짐 ${three.falls}, 증기 ${three.steam.toFixed(0)}`);
+assert.equal(three.phase, 'arrive'); assert.equal(three.falls, 0); assert(three.kept() >= 3);
+// 시작 차(꼬마 픽업)로도 모든 코스를 빠지지 않고 끝낼 수 있다
+const save = newSave();
+for (const i of [0, 1, 2, 3, 4]) {
+  setStage(i); const m = createSim(specOf(save));
+  run(m, q => autopilot(q, 5.5), 180, () => m.phase === 'arrive');
+  console.log(`꼬마 픽업 ${i + 1}단계: ${m.time.toFixed(1)}s, 화물 ${m.kept()}/${m.cargo.length}, 빠짐 ${m.falls}, 증기 ${m.steam.toFixed(0)}`);
+  assert.equal(m.phase, 'arrive'); assert.equal(m.falls, 0); assert(m.kept() >= 3);
+}
+// 꼬마 픽업은 진흙 오르막에서 저속 기어가 아니면 뒤로 미끄러진다 (진흙 타이어를 달아도)
+for (const i of [0, 1, 2, 3, 4]) for (const opts of [[], ['tires']]) {
+  setStage(i); const start = STAGE.climb[0] + 8;
+  const go = low => { const m = createSim(specOf({ ...newSave(), opts: { cub: opts } })); m.place(start); run(m, q => ({ ...autopilot(q), throttle: 1, low }), 4); return -m.z - start; };
+  assert(go(false) < 0.5, `${i + 1}단계 고속 ${go(false)}`); assert(go(true) > 4, `${i + 1}단계 저속 ${go(true)}`);
+  // 아래에서 탄력을 받아 와도 고속 기어로는 꼭대기에 못 간다
+  const run_up = createSim(specOf({ ...newSave(), opts: { cub: opts } })); run_up.place(STAGE.climb[0] - 12); let far = 0;
+  run(run_up, q => { far = Math.max(far, -q.z); return { ...autopilot(q), throttle: 1, low: false }; }, 40);
+  assert(far < STAGE.climb[1] - 5, `${i + 1}단계 고속으로 ${far}까지 올라감`);
+}
+// 4·5단계: 다른 차로도 완주하고, 웅덩이 물이 새지 않는다
+for (const i of [3, 4]) for (const car of ['mini', 'classic']) {
+  setStage(i); const m = createSim(specOf({ ...newSave(), car }));
+  run(m, q => autopilot(q, 5.5), 180, () => m.phase === 'arrive');
+  console.log(`${car} ${i + 1}단계: ${m.time.toFixed(1)}s, 화물 ${m.kept()}/${m.cargo.length}, 빠짐 ${m.falls}`);
+  assert.equal(m.phase, 'arrive'); assert.equal(m.falls, 0); assert(m.kept() >= 3);
+  for (let s = STAGE.pond[0] - 4; s <= STAGE.pond[3] + 4; s++) for (const o of [-12, 12]) assert(height(pathX(s) + o, -s) > WATER_Y, `${i + 1}단계 물이 새는 곳 s=${s}`);
+}
+// 6~9단계: 달팽이, 굴러오는 밤, 다람쥐와 도토리, 눈덩이와 빙판. 기다렸다 가면 세 차 모두 시간 안에 끝낸다
+for (const i of [5, 6, 7, 8]) for (const car of ['cub', 'mini', 'classic']) {
+  setStage(i); const m = createSim(specOf({ ...newSave(), car }));
+  run(m, q => autopilot(q, 5.5), 220, () => m.phase !== 'drive');
+  console.log(`${car} ${i + 1}단계: ${m.time.toFixed(1)}s/${STAGE.limit}, 화물 ${m.kept()}/${m.cargo.length}, 빠짐 ${m.falls}, 부딪힘 ${m.hits}, 증기 ${m.steam.toFixed(0)}`);
+  assert.equal(m.phase, 'arrive'); assert.equal(m.falls, 0); assert(m.kept() >= 3); assert(m.time < STAGE.limit * 0.85);
+  for (const s of STAGE.checkpoints) assert(STAGE.movers.every(o => Math.abs(o.s - s) > 3), `체크포인트 ${s} 위에 장애물`);
+  for (let s = STAGE.pond[0] - 4; s <= STAGE.pond[3] + 4; s++) for (const o of [-12, 12]) assert(height(pathX(s) + o, -s) > WATER_Y, `${i + 1}단계 물이 새는 곳 s=${s}`);
+  const start = STAGE.climb[0] + 8, go = low => { const q = createSim(specOf(newSave())); q.place(start); run(q, k => ({ ...autopilot(k), throttle: 1, low }), 4); return -q.z - start; };
+  assert(go(false) < 0.5 && go(true) > 4, `${i + 1}단계 진흙 오르막`);
+}
+// 3단계 돌길: 가운데로 곧장 가면 줄마다 부딪히고, 빈 쪽으로 가면 안 부딪힌다. 막힌 쪽 가장자리로도 못 지나간다
+for (const n of [2, 3]) { setStage(n);
+for (const o of STAGE.movers) {
+  const pass = side => { const m = createSim(); m.place(o.s - 3); m.x += Math.cos(m.yaw) * side; m.z -= Math.sin(m.yaw) * side; m.vx = -Math.sin(m.yaw) * 5; m.vz = -Math.cos(m.yaw) * 5; run(m, () => ({ throttle: 1, steer: 0 }), 0.8); return m.hits; };
+  assert(pass(0) > 0 && pass(-o.open * 3) > 0 && pass(-o.open * 5) > 0, `돌 줄 ${o.s}을 그냥 지나감`); assert.equal(pass(o.open * 2.4), 0, `돌 줄 ${o.s} 빈 쪽이 막힘`);
+  for (const s of STAGE.checkpoints) assert(Math.abs(o.s - s) > 3);
+}
+for (const car of ['cub', 'mini', 'classic']) { const m = createSim(specOf({ ...newSave(), car })); run(m, q => autopilot(q, 5.5), 150, () => m.phase !== 'drive'); console.log(`${car} ${n + 1}단계 돌길: ${m.time.toFixed(1)}s/${STAGE.limit}, 화물 ${m.kept()}/${m.cargo.length}, 빠짐 ${m.falls}, 부딪힘 ${m.hits}`); assert.equal(m.phase, 'arrive'); assert.equal(m.hits, 0); assert(m.time < STAGE.limit * 0.85 && m.kept() >= 4); } }
+// 4단계부터 진흙 언덕: 어떤 차와 부품이든 고속 기어로는 탄력을 받아도 못 오르고, 저속 기어면 증기 0에서도 오른다
+for (let i = 3; i < 9; i++) for (const car of ['cub', 'mini', 'classic']) for (const opts of [[], ['tires'], ['tires', 'boiler', 'springs', 'rails']]) {
+  setStage(i); const up = (low, steam) => { const m = createSim(specOf({ ...newSave(), car, opts: { [car]: opts } })); m.place(STAGE.climb[0] - 6); m.steam = steam; if (!low) { m.vx = -Math.sin(m.yaw) * 9; m.vz = -Math.cos(m.yaw) * 9; } let far = 0; run(m, q => { far = Math.max(far, -q.z); return { ...autopilot(q), throttle: 1, brake: false, low }; }, 40, () => far > STAGE.climb[1] + 3); return far; };
+  const hi = up(false, 100), lo = up(true, 0); console.log(`${i + 1}단계 언덕 ${car} ${opts.length}: 고속 ${hi.toFixed(0)}, 저속 ${lo.toFixed(0)} / ${STAGE.climb[1]}`); assert(hi < STAGE.climb[1] - 4 && lo > STAGE.climb[1] + 3);
+}
+// 가장 약한 차가 증기 0이어도 저속 기어면 모든 코스의 오르막을 넘는다
+for (let i = 0; i < 9; i++) { setStage(i); const m = createSim(specOf(newSave())); m.place(STAGE.climb[0] - 4); m.steam = 0; run(m, q => ({ ...autopilot(q), low: true }), 40, () => -m.z > STAGE.climb[1] + 3); assert(-m.z > STAGE.climb[1] + 3, `${i + 1}단계 증기 0에서 막힘 s=${-m.z}`); }
+// 장애물에 부딪히면 밀려나고, 빙판은 맨땅보다 훨씬 늦게 멈춘다
+setStage(5); { const o = STAGE.movers[0], m = createSim(); m.place(o.s - 4); m.time = (0.25 - o.p + 1) % 1 * o.t; run(m, () => ({ throttle: 1, steer: 0 }), 2); assert(m.hits >= 1, '달팽이를 뚫고 지나감'); }
+// 다람쥐가 쉬는 동안에는 도토리와 몸 둘 다 막지만 빈 쪽으로는 지나갈 수 있다
+setStage(7); { const o = STAGE.movers[0], pass = side => { const m = createSim(); m.place(o.s - 3); m.x = pathX(o.s - 3) + side; m.time = (0.43 - o.p) * o.t; run(m, () => ({ throttle: 1, steer: 0 }), 1.3); return m.hits; }; assert(pass(o.stop) > 0 && pass(o.stop - 1.25) > 0, '다람쥐를 뚫고 지나감'); assert.equal(pass(1.6), 0); }
+setStage(8); { const stop = s => { const m = createSim(); m.place(s); m.vz = -5; run(m, () => ({ throttle: 0, steer: 0, brake: true }), 1.5); return -m.z - s; }; assert.equal(surfaceAt(pathX(45), -45), 'ice'); assert(stop(40) > stop(4) * 2.5);
+  // 언 웅덩이: 물에 잠기지 않고, 맨 빙판보다도 더 미끄럽고, 증기가 없어도 빠져나온다
+  assert.equal(surfaceAt(pathX(75), -75), 'frozen'); assert.equal(height(pathX(75), -75), WATER_Y); assert(stop(71) > stop(40));
+  for (const s of [66, 75, 82]) { const m = createSim(specOf(newSave())); m.place(s); m.steam = 0; run(m, q => ({ ...autopilot(q), throttle: 1, brake: false, low: true }), 20, () => -m.z > 92); assert(-m.z > 92, `언 웅덩이에 갇힘 ${s}`); }
+  const c = STAGE.canals[0], mid = (c.a + c.b) / 2; assert(inCanal(pathX(mid) + c.half + 0.6, -mid)); // 도랑은 얼어도 빠진 것으로 친다
+  // 눈덩이: 양쪽 언덕을 오가고, 언덕 끝에서 느리고 길 가운데에서 빠르다
+  for (const o of STAGE.movers) { const q = Array.from({ length: 401 }, (_, i) => moverAt(o, o.t * i / 400).side), v = q.slice(1).map((x, i) => [Math.abs(x - q[i]) / o.t * 400, Math.abs(x)]); assert(Math.min(...q) < -5.5 && Math.max(...q) > 5.5 && Math.abs(q[0] - q[400]) < 0.01); const mean = f => { const l = v.filter(([, x]) => f(x)); return l.reduce((a, [b]) => a + b, 0) / l.length; }; assert(mean(x => x < 2) > mean(x => x > 6) * 1.8); assert(Math.max(...v.map(([a]) => a)) < 7); } }
+// 울퉁불퉁한 길: 4코스부터 있고, 천천히 가면 짐이 남고 막 달리면 튀어 떨어진다. 1~3코스는 막 달려도 예전처럼 안 떨어진다
+{ const NAMES = Object.keys(CARGO_R), used = new Set(); let slow = 0, fast = 0;
+  for (let i = 0; i < 9; i++) { setStage(i); assert.equal(!!STAGE.rough, i > 2); STAGE.cargo.forEach(([k]) => { assert(NAMES.includes(k) && CARGO_NAME[k], k); used.add(k); });
+    for (const [a, b] of STAGE.rough ?? []) { for (const o of STAGE.movers ?? []) assert(o.s < a - 0.5 || o.s > b + 0.5, `${i + 1}단계 요철과 장애물이 겹침 ${o.s}`); for (const c of STAGE.canals) assert(b <= c.a - 4 || a >= c.b + 1, `${i + 1}단계 요철과 다리가 겹침 ${a}`); }
+    const lose = (v, careful) => { let n = 0; for (const dx of [-0.3, 0.3]) for (const w of [0, 0.7]) { const m = createSim(specOf({ ...newSave(), car: 'classic' })); m.x += dx; run(m, q => autopilot(q, v + w, careful), 175, () => m.phase !== 'drive'); n += (m.cargo.length - m.kept()) / 4; } return n; };
+    const s = lose(4.8, true), f = lose(7.6, false); console.log(`${i + 1}단계 흘린 짐: 천천히 ${s.toFixed(1)}, 막 달리면 ${f.toFixed(1)} / ${STAGE.cargo.length}`); if (i < 3) assert(s === 0 && f === 0); else { slow += s; fast += f; } }
+  assert.equal(used.size, 12); assert(fast > slow + 2, `요철 효과 없음 ${slow} ${fast}`); }
+// 제한 시간이 지나거나 짐을 모두 흘리면 실패하고, reset하면 처음부터 다시 한다
+setStage(0); const late = createSim(); late.time = STAGE.limit; late.step({ throttle: 0, steer: 0 }, DT); assert.equal(late.phase, 'fail');
+late.reset(); assert.equal(late.phase, 'drive'); late.cargo.forEach(c => { c.state = 'lost'; }); late.step({ throttle: 0, steer: 0 }, DT); assert.equal(late.phase, 'fail');
+// 지갑: 돈이 모자라면 못 사고, 사면 한 번만 빠진다
+assert.equal(reward(2, 5, 5), 1050); assert.equal(reward(19, 5, 5), 3150);
+assert(!pickCar(save, 'classic') && !buyOption(save, 'rails'));
+save.money = 3500;
+assert(buyOption(save, 'rails') && !buyOption(save, 'rails') && specOf(save).wall > 0.45);
+assert(pickCar(save, 'classic') && save.money === 600 && specOf(save).wall === 0.4);
+assert(pickCar(save, 'cub') && save.money === 600);
+assert.deepEqual(load({ getItem: () => '{깨짐' }), newSave());
+// 예전 저장(기록 칸 없음)도 돈과 차를 그대로 이어 쓴다
+const old = load({ getItem: () => JSON.stringify({ money: 700, car: 'mini', cars: ['cub', 'mini'], opts: { cub: ['rails'], mini: [], classic: [] } }) });
+assert(old.money === 700 && old.car === 'mini' && old.opts.cub[0] === 'rails'); assert.deepEqual(old.best, {});
+assert(!buyOption(old, 'paint', 'classic') && buyOption(old, 'paint', 'cub') && old.opts.mini.length === 0);
+// 8코스가 끼어들기 전 저장의 첫눈 기록은 9코스로 한 번만 옮긴다
+const snow = { stars: 3, time: 90 }, up = load({ getItem: () => JSON.stringify({ ...newSave(), v: undefined, best: { 0: snow, 7: snow } }) });
+assert.deepEqual(up.best, { 0: snow, 8: snow }); up.best[7] = snow; assert.deepEqual(load({ getItem: () => JSON.stringify(up) }).best, { 0: snow, 7: snow, 8: snow });
+// 기록: 별이 먼저, 별이 같으면 빠른 쪽
+assert(!record(old, 0, 0, 5, 9) && record(old, 0, 4, 5, 50) && !record(old, 0, 4, 5, 60) && record(old, 0, 5, 5, 70) && !record(old, 0, 4, 5, 20));
+assert.deepEqual(old.best[0], { stars: 3, time: 70 });
+// 해상도 자동 조절: 30fps 고정 기기는 원래 해상도로 돌아오고, 픽셀이 병목이면 낮춘 채 둔다
+let ratio = 2; const capped = createAdapt(() => ratio, r => { ratio = r; });
+for (let i = 0; i < 200; i++) capped(30, false);
+assert.equal(ratio, 2);
+ratio = 2; const bound = createAdapt(() => ratio, r => { ratio = r; });
+for (let i = 0; i < 200; i++) bound(60 / (ratio * ratio), false);
+assert(ratio < 1.3);
+console.log('sim 테스트 통과');

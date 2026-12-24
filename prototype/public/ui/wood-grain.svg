@@ -1,0 +1,30 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="240" height="120" viewBox="0 0 240 120">
+  <defs>
+    <linearGradient id="plank" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#684124"/>
+      <stop offset="48%" stop-color="#56341b"/>
+      <stop offset="50%" stop-color="#3c2210"/>
+      <stop offset="52%" stop-color="#623c20"/>
+      <stop offset="100%" stop-color="#4c2d17"/>
+    </linearGradient>
+  </defs>
+  <rect width="240" height="120" fill="url(#plank)"/>
+  <g fill="none" stroke="#351d0d" stroke-opacity="0.34" stroke-width="1.1">
+    <path d="M0 11c42-4 78 5 124 1s74-5 116 0"/>
+    <path d="M0 24c35 3 68-4 108 0 22 2 35 7 54 2 26-6 52-3 78-2"/>
+    <path d="M0 39c55-3 92 4 146 0s62-3 94 0"/>
+    <path d="M0 51c48 2 96-3 144 0s64 2 96 0"/>
+    <path d="M0 72c38-3 84 5 130 1s72-4 110-1"/>
+    <path d="M0 88c28 4 56-5 92-1 28 3 50 7 76 1 24-5 48-2 72 0"/>
+    <path d="M0 105c52-4 108 4 162 0s52-2 78 0"/>
+  </g>
+  <g fill="none" stroke="#8c5c36" stroke-opacity="0.2" stroke-width="0.9">
+    <path d="M0 6c50-2 95 3 150 0s60-2 90 0"/>
+    <path d="M0 31c40 2 88-3 134 1s70-2 106-1"/>
+    <path d="M0 65c44-2 92 3 140 0s66-2 100 0"/>
+    <path d="M0 96c46 3 94-3 142 0s64 2 98 0"/>
+  </g>
+  <ellipse cx="136" cy="25" rx="14" ry="4.2" fill="none" stroke="#2f190b" stroke-opacity="0.32" stroke-width="1.1"/>
+  <ellipse cx="136" cy="25" rx="6" ry="1.8" fill="#2f190b" fill-opacity="0.24"/>
+  <ellipse cx="64" cy="89" rx="12" ry="3.6" fill="none" stroke="#2f190b" stroke-opacity="0.28" stroke-width="1"/>
+</svg>

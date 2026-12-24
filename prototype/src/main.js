@@ -1,0 +1,285 @@
+import '@fontsource/jua';
+import * as THREE from 'three';
+import { HDRLoader } from 'three/addons/loaders/HDRLoader.js';
+import { createSim, autopilot, SIZE } from './sim.js';
+import { height, GOAL_S, HOUSE, STAGE, CM_PER_UNIT, WATER_Y, clamp, setStage, roughAt } from './track.js';
+import { STAGES } from './stages.js';
+import { THEMES } from './theme.js';
+import { buildWorld, uTime } from './world.js';
+import { buildMovers } from './movers.js';
+import { buildPickup } from './pickup.js';
+import { createPost } from './post.js';
+import { createAudio } from './audio.js';
+import { createAdapt } from './adapt.js';
+import { load, store, specOf, lookOf, reward, record, starsOf } from './garage.js';
+import { createMenu, $, el, won, stars } from './menu.js';
+
+const params = new URLSearchParams(location.search), BASE = import.meta.env.BASE_URL;
+const stageNo = clamp((parseInt(params.get('stage')) || 1) - 1, 0, STAGES.length - 1); setStage(stageNo);
+const theme = THEMES[STAGE.theme] ?? THEMES.dawn, low = params.get('q') === 'low', auto = params.has('auto'), phone = matchMedia('(pointer: coarse)').matches;
+
+const save = load(localStorage);
+
+const renderer = new THREE.WebGLRenderer({ canvas: $('view'), antialias: low, powerPreference: 'high-performance' });
+renderer.setPixelRatio(Math.min(devicePixelRatio, low ? 1 : 2));
+renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = theme.exposure;
+renderer.shadowMap.enabled = true; renderer.info.autoReset = false;
+
+const FOG = theme.fog, scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(42, 1, 0.2, 260);
+camera.layers.enable(1);
+scene.fog = new THREE.FogExp2(FOG, theme.fogD);
+const sunDir = new THREE.Vector3(...theme.dir).normalize();
+const sun = new THREE.DirectionalLight(theme.sun, theme.sunI); sun.castShadow = true;
+const SH = low ? 1024 : phone ? 2048 : 4096, SW = low || phone ? 25 : 30; sun.shadow.mapSize.set(SH, SH); sun.shadow.bias = -0.0006; sun.shadow.normalBias = 0.05; sun.shadow.radius = 3;
+Object.assign(sun.shadow.camera, { left: -SW, right: SW, top: SW, bottom: -SW, near: 1, far: 140 });
+scene.add(sun, sun.target, new THREE.HemisphereLight(...theme.hemi));
+// 하늘: 해나 달, 흐르는 구름, 별, 안개 너머 먼 언덕 세 겹
+const sky = new THREE.Mesh(new THREE.SphereGeometry(220, 32, 20), new THREE.ShaderMaterial({
+  side: THREE.BackSide, depthWrite: false, uniforms: { uTime, sun: { value: sunDir }, fog: { value: new THREE.Color(FOG) }, top: { value: new THREE.Color(...theme.skyTop) }, sunC: { value: new THREE.Color(theme.sun) }, hill: { value: new THREE.Color(theme.hill) }, cloud: { value: theme.cloud }, star: { value: theme.star ? 1 : 0 } },
+  vertexShader: 'varying vec3 v; void main(){ v=normalize(position); gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.); }',
+  fragmentShader: `uniform vec3 sun,fog,top,sunC,hill; uniform float uTime,cloud,star; varying vec3 v;
+    float h(vec2 p){ return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453); }
+    float n(vec2 p){ vec2 i=floor(p),f=fract(p); f=f*f*(3.-2.*f); return mix(mix(h(i),h(i+vec2(1,0)),f.x),mix(h(i+vec2(0,1)),h(i+vec2(1,1)),f.x),f.y); }
+    float fbm(vec2 p){ float a=.5,s=0.; for(int i=0;i<5;i++){ s+=a*n(p); p=p*2.03+17.; a*=.5; } return s; }
+    void main(){ vec3 d=normalize(v); float s=max(dot(d,sun),0.), y=max(d.y,0.);
+      vec3 c=mix(fog, top, smoothstep(.06,.62,y)); float disc=star>.5 ? smoothstep(.9985,.9989,s)*2.6 : pow(s,900.)*7.;
+      c+=sunC*(pow(s,5.)*.3+pow(s,60.)*.55+disc);
+      if(star>.5){ vec2 g=vec2(atan(d.x,d.z)*60.,d.y*70.), q=fract(g)-.5; float r=h(floor(g)); c+=vec3(.8,.9,1.)*step(.93,r)*smoothstep(.12,.0,length(q))*(.5+.5*sin(uTime*2.+r*400.))*smoothstep(.1,.4,y); }
+      vec2 p=d.xz/(y+.16)*1.1+vec2(uTime*.006,0.); float k=fbm(p), m=smoothstep(.62-cloud*.3,.95-cloud*.2,k)*smoothstep(.03,.22,y);
+      vec3 lit=mix(fog*1.12+sunC*.12*pow(s,2.), top*.55+fog*.35, smoothstep(.45,.9,fbm(p+sun.xz*.25))); c=mix(c,lit,m*.85);
+      float a=atan(d.x,-d.z);
+      for(int i=0;i<3;i++){ float f=float(i), r=.115-f*.036+(fbm(vec2(a*(3.+f*2.)+f*9.,f))-.5)*(.13-f*.025); r+=(n(vec2(a*(70.+f*50.),f))-.5)*.006*f;
+        c=mix(c, mix(hill,fog,.74-f*.17)+sunC*.05*pow(s,3.), smoothstep(r+.0025,r-.0025,d.y)); }
+      gl_FragColor=vec4(mix(c,fog,smoothstep(.02,-.06,d.y)*.7),1.);
+      #include <tonemapping_fragment>
+      #include <colorspace_fragment>
+    }`,
+}));
+scene.add(sky);
+
+const hdr = await new HDRLoader().loadAsync(BASE + 'tex/env.hdr');
+hdr.mapping = THREE.EquirectangularReflectionMapping; scene.environment = hdr; scene.environmentIntensity = theme.env;
+const world = await buildWorld(scene, camera, sunDir, theme, low, phone), sim = createSim(specOf(save)), audio = createAudio();
+const tickMovers = buildMovers(scene);
+let truck = buildPickup(scene, lookOf(save), SIZE), look = JSON.stringify(lookOf(save));
+// 차고에서 차나 부품이 바뀌었으면 달릴 차를 다시 만든다
+function fitTruck() {
+  sim.tune(specOf(save)); const now = JSON.stringify(lookOf(save)); if (now === look) return;
+  for (const o of [truck.root, ...truck.cargo]) o.removeFromParent();
+  truck = buildPickup(scene, lookOf(save), SIZE); look = now;
+}
+const post = low ? null : createPost(renderer, scene, camera, sunDir, theme.sun, { touch: phone });
+
+// 입자: 증기, 흙먼지, 진흙, 물방울을 한 풀에서
+const N = 420, pt = { pos: new Float32Array(N * 3), col: new Float32Array(N * 4), size: new Float32Array(N) };
+const parts = Array.from({ length: N }, () => ({ life: 0 })); let next = 0;
+const pGeo = new THREE.BufferGeometry();
+pGeo.setAttribute('position', new THREE.BufferAttribute(pt.pos, 3)); pGeo.setAttribute('col', new THREE.BufferAttribute(pt.col, 4)); pGeo.setAttribute('size', new THREE.BufferAttribute(pt.size, 1));
+const pMat = new THREE.ShaderMaterial({
+  transparent: true, depthWrite: false, uniforms: { h: { value: 800 } },
+  vertexShader: 'attribute vec4 col; attribute float size; uniform float h; varying vec4 c; void main(){ c=col; vec4 p=modelViewMatrix*vec4(position,1.); gl_PointSize=size*h/-p.z; gl_Position=projectionMatrix*p; }',
+  fragmentShader: 'varying vec4 c; void main(){ float r=length(gl_PointCoord-.5)*2.; gl_FragColor=vec4(c.rgb, c.a*smoothstep(1.,.1,r)); }',
+});
+const points = new THREE.Points(pGeo, pMat); points.frustumCulled = false; scene.add(points);
+const KIND = {
+  steam: { c: [1, 0.96, 0.9], a: 0.2, s: 0.16, grow: 0.5, g: -0.6, life: 1.3 }, dust: { c: [0.5, 0.39, 0.28], a: 0.11, s: 0.16, grow: 0.7, g: -0.1, life: 0.9 },
+  snow: { c: [0.92, 0.96, 1], a: 0.4, s: 0.08, grow: 0.3, g: 1.5, life: 0.8 },
+  mud: { c: [0.1, 0.06, 0.035], a: 1, s: 0.07, grow: 0, g: 9, life: 0.8 }, water: { c: [0.9, 0.92, 0.95], a: 0.6, s: 0.06, grow: 0.06, g: 9, life: 0.7 },
+};
+const jit = a => (Math.random() - 0.5) * a;
+function emit(kind, p, vx, vy, vz, spread) { Object.assign(parts[next++ % N], { k: KIND[kind], t: 0, life: KIND[kind].life * (0.7 + Math.random() * 0.6), x: p.x + jit(0.15), y: p.y, z: p.z + jit(0.15), vx: vx + jit(spread), vy: vy + jit(spread * 0.5), vz: vz + jit(spread) }); }
+function tickParts(dt) {
+  parts.forEach((p, i) => {
+    if (p.life <= 0 || !p.k) { pt.size[i] = 0; return; }
+    p.t += dt; const u = p.t / p.life; if (u >= 1) { p.life = 0; pt.size[i] = 0; return; }
+    p.vy -= p.k.g * dt; p.x += p.vx * dt; p.y += p.vy * dt; p.z += p.vz * dt;
+    pt.pos.set([p.x, p.y, p.z], i * 3); pt.col.set([...p.k.c, p.k.a * (1 - u)], i * 4); pt.size[i] = (p.k.s + p.k.grow * u) * SIZE;
+  });
+  for (const a of Object.values(pGeo.attributes)) a.needsUpdate = true;
+}
+// 물 파문
+const rings = Array.from({ length: 10 }, () => { const m = new THREE.Mesh(new THREE.RingGeometry(0.95, 1, 48).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0xfff0dc, transparent: true, opacity: 0, depthWrite: false })); m.position.y = WATER_Y + 0.02; m.userData.t = 9; scene.add(m); return m; });
+
+// 입력
+const keys = new Set(), touch = { steer: 0, go: 0, brake: false, low: false };
+addEventListener('keydown', e => {
+  if (['Space', 'ArrowUp', 'ArrowDown', 'F1'].includes(e.code) && (e.code !== 'Space' || (started && !paused && sim.phase === 'drive'))) e.preventDefault();
+  if (e.repeat) return; keys.add(e.code);
+  if (e.code === 'KeyM') mute();
+  if (menu.mode) return menu.key(e);
+  if (e.code === 'KeyR') sim.recover();
+  if (e.code === 'KeyT' && started) restart();
+  if ((e.code === 'Escape' || e.code === 'KeyP') && started && sim.phase === 'drive') rest(!paused);
+  if (e.code === 'F1') $('debug').hidden = !$('debug').hidden;
+  if (e.code === 'Enter' && !['BUTTON', 'A'].includes(document.activeElement?.tagName)) (!started ? $('open-map') : $('card').hidden ? null : document.querySelector('#card .btn:not([hidden])'))?.click();
+});
+addEventListener('keyup', e => keys.delete(e.code)); addEventListener('blur', () => keys.clear());
+const mute = () => { const m = audio.toggle(); $('mute').setAttribute('aria-pressed', m); $('mute').textContent = m ? '소리 켜기' : '소리 끄기'; };
+$('mute').onclick = mute;
+if (phone) document.body.classList.add('touch');
+const hold = (el, on, off) => { el.addEventListener('pointerdown', e => { el.setPointerCapture(e.pointerId); el.classList.add('on'); on(e); }); for (const t of ['pointerup', 'pointercancel']) el.addEventListener(t, () => { el.classList.remove('on'); off(); }); };
+const knob = $('stick').firstElementChild, steerTo = v => { touch.steer = v; knob.style.transform = `translateX(${v * 48}px)`; };
+let sx = 0; hold($('steer'), e => { sx = e.clientX; }, () => { steerTo(0); sx = 0; });
+$('steer').addEventListener('pointermove', e => { if (sx) steerTo(clamp((e.clientX - sx) / 60, -1, 1)); });
+hold($('gas'), () => { touch.go = 1; }, () => { touch.go = 0; }); hold($('stop'), () => { touch.brake = true; }, () => { touch.brake = false; });
+hold($('back'), () => { touch.go = -1; }, () => { touch.go = 0; }); $('undo').onclick = () => { sim.recover(); rest(false); };
+$('low').onclick = () => { touch.low = !touch.low; $('low').setAttribute('aria-pressed', touch.low); };
+const on = (...c) => c.some(k => keys.has(k));
+function readInput() {
+  if (!started) return { throttle: 0, steer: 0, low: false, brake: true };
+  if (auto) return autopilot(sim, 7);
+  return {
+    throttle: clamp((on('KeyW', 'ArrowUp') ? 1 : 0) - (on('KeyS', 'ArrowDown') ? 1 : 0) + touch.go, -1, 1),
+    steer: clamp((on('KeyD', 'ArrowRight') ? 1 : 0) - (on('KeyA', 'ArrowLeft') ? 1 : 0) + touch.steer, -1, 1),
+    low: on('ShiftLeft', 'ShiftRight') || touch.low, brake: on('Space') || touch.brake,
+  };
+}
+
+let started = false, arriveT = 0, hintT = 0, lostSeen = 0, wasFall = false, seenFalls = 0, seenHits = 0; const flights = [];
+let paused = false;
+const vegs = box => $(box).replaceChildren(...sim.cargo.map(c => el('i', { className: `veg ${c.kind}` })));
+function start() {
+  menu.close(); fitTruck(); restart(); started = true; document.body.classList.add('playing'); audio.start();
+}
+function restart() { sim.reset(); rest(false); flights.length = 0; arriveT = 0; lostSeen = 0; seenFalls = 0; seenHits = 0; $('card').hidden = true; world.house.set(0, 0); vegs('cargo'); snap(); document.activeElement?.blur(); }
+function rest(on) { paused = on; $('rest').hidden = !on; keys.clear(); if (on) $('resume').focus(); if (started) audio.pause(on); }
+// 달리던 판을 접고 첫 화면이나 메뉴로
+function leave() { started = false; document.body.classList.remove('playing'); restart(); camera.clearViewOffset(); camera.near = 0.2; audio.quiet(); }
+const openMenu = m => { leave(); menu.open(m); audio.start(); };
+const goTo = i => { if (i === stageNo) return start(); document.body.classList.add('leaving'); location.search = `?stage=${i + 1}&go`; };
+const menu = createMenu({ save, stageNo, hdr, phone, start: goTo, home: leave, bought: () => audio.arrive() });
+$('open-map').onclick = $('menu').onclick = $('card-map').onclick = () => openMenu('map');
+$('again').onclick = $('retry').onclick = restart; $('pause').onclick = () => rest(true); $('resume').onclick = () => rest(false); $('next').onclick = () => goTo(stageNo + 1);
+$('full').hidden = !document.fullscreenEnabled; $('full').onclick = () => (document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen()).catch(() => {});
+// 새 코스로 넘어온 직후에는 소리가 막혀 있어서 첫 입력에 켠다
+for (const t of ['pointerdown', 'keydown']) addEventListener(t, () => { if (started && !paused) audio.start(); });
+$('track').append(...STAGE.canals.map(c => { const i = el('i'); i.style.cssText = `left:${c.a / GOAL_S * 100}%;width:${(c.b - c.a) / GOAL_S * 100}%`; return i; }), ...[...(STAGE.ice ?? []), ...(STAGE.frozen ? [STAGE.pond] : [])].map(q => { const i = el('i', { className: 'ice' }); i.style.cssText = `left:${q[0] / GOAL_S * 100}%;width:${(q[3] - q[0]) / GOAL_S * 100}%`; return i; }), el('i', { className: 'done' }), ...(STAGE.movers ?? []).map(o => { const i = el('i', { className: 'mv' }); i.style.left = `${o.s / GOAL_S * 100}%`; return i; }), el('b'));
+const result = () => { vegs('dots'); [...$('dots').children].forEach((d, i) => d.classList.toggle('lost', sim.cargo[i].state === 'lost')); };
+function showFail() {
+  result(); $('stars').replaceChildren(...stars(0));
+  $('result').textContent = sim.kept() ? '시간이 다 됐어요' : '짐을 모두 흘렸어요'; $('pay').textContent = ''; $('time').textContent = '다시 도전해 보세요'; $('next').hidden = true; $('card').hidden = false; $('again').focus({ focusVisible: false });
+}
+
+const camPos = new THREE.Vector3(), camLook = new THREE.Vector3(), wantP = new THREE.Vector3(), wantL = new THREE.Vector3(), tmp = new THREE.Vector3();
+function cameraGoal(t) {
+  const f = tmp.set(-Math.sin(sim.yaw), 0, -Math.cos(sim.yaw)), rx = -f.z, rz = f.x;
+  if (!started) {
+    const wide = innerWidth > innerHeight, a = sim.yaw + 0.75 + Math.sin(t * 0.12) * 0.2, k = wide ? 1.3 : 0, D = wide ? 5 : 5.6;
+    wantP.set(sim.x + Math.sin(a) * D, sim.y + 1.2, sim.z + Math.cos(a) * D);
+    wantL.set(sim.x - Math.cos(a) * k, sim.y + (wide ? 0.85 : 0.95), sim.z + Math.sin(a) * k);
+  }
+  else if (sim.phase === 'arrive') { const q = world.house.group.localToWorld(wantP.set(5.5, 0, 18.5)); q.y = Math.max(height(q.x, q.z) + 1.2, sim.y + 2.7); world.house.group.localToWorld(wantL.set(innerWidth > innerHeight ? -4.2 : -0.5, 0, 5)); wantL.y = sim.y + 2.2; }
+  else { const v = clamp(sim.speed / 9, 0, 1), D = 5.1 + v * 0.8, o = innerWidth > innerHeight ? 0.7 : 0.2; wantP.set(sim.x - f.x * D + rx * o, sim.y + 1.8, sim.z - f.z * D + rz * o); wantL.set(sim.x + f.x * 3 + rx * o * 0.5, sim.y + 0.85, sim.z + f.z * 3 + rz * o * 0.5); }
+  if (sim.fall > 0) { wantP.y = Math.max(height(wantP.x, wantP.z), sim.y) + 4.2; wantL.set(sim.x, sim.y + 0.8, sim.z); } // 빠지면 위에서 내려다본다
+  wantP.y = Math.max(wantP.y, height(wantP.x, wantP.z) + 0.7);
+}
+function snap() { cameraGoal(0); camPos.copy(wantP); camLook.copy(wantL); }
+function tickCamera(t, dt) {
+  cameraGoal(t); const slow = sim.phase === 'arrive' ? 1.5 : 4.5;
+  camPos.lerp(wantP, 1 - Math.exp(-slow * dt)); camLook.lerp(wantL, 1 - Math.exp(-(slow + 2.5) * dt));
+  camPos.y = Math.max(camPos.y, height(camPos.x, camPos.z) + 0.6);
+  camera.position.copy(camPos); if (started && sim.phase === 'drive') camera.position.y += Math.sin(t * 47) * 0.012 * Math.min(1.5, sim.bump);
+  camera.lookAt(camLook);
+  const base = innerWidth < innerHeight ? 62 : 42, fov = base + (sim.phase === 'drive' ? clamp(sim.speed, 0, 9) * 0.8 : 0);
+  camera.fov += (fov - camera.fov) * Math.min(1, dt * 3); camera.updateProjectionMatrix();
+}
+
+const stand = new THREE.Quaternion().setFromEuler(new THREE.Euler(0, 0.3, 0)); // 현관에는 꼭지가 위로 오게 바로 놓는다
+function tickArrive(dt) {
+  if (sim.phase !== 'arrive') return;
+  const before = arriveT; arriveT += dt;
+  const at = x => before < x && arriveT >= x;
+  if (at(0.2)) audio.arrive();
+  const kept = sim.cargo.filter(c => c.state === 'bed');
+  kept.forEach((c, i) => { if (arriveT > 2.2 + i * 0.35) { c.state = 'delivered'; flights.push({ g: truck.cargo[c.id], from: truck.cargo[c.id].position.clone(), turn: truck.cargo[c.id].quaternion.clone(), to: world.house.doorstep(c.id).add(tmp.set(0, truck.cargo[c.id].userData.half[1] * truck.cargo[c.id].scale.y, 0)), t: 0, i }); } });
+  for (const f of flights) { if (f.t >= 1) continue; f.t = Math.min(1, f.t + dt / 0.75); f.g.position.lerpVectors(f.from, f.to, f.t); f.g.position.y += Math.sin(f.t * Math.PI) * 1.7; f.g.quaternion.slerpQuaternions(f.turn, stand, f.t); if (f.t === 1) audio.ding(f.i); }
+  const lit = clamp((arriveT - 4.6) / 0.8, 0, 1), pop = arriveT > 4.6 ? Math.abs(Math.sin((arriveT - 4.6) * 7)) * Math.exp(-(arriveT - 4.6) * 1.8) : 0;
+  world.house.set(lit, pop);
+  if (lit > 0 && Math.random() < 0.15) emit('steam', world.house.chimney(), 0, 0.7, 0, 0.3);
+  if (at(6.3)) {
+    const n = sim.kept(), all = sim.cargo.length; $('next').hidden = stageNo + 1 >= STAGES.length; result(); $('stars').replaceChildren(...stars(starsOf(n, all)));
+    $('result').textContent = n === all ? '하나도 흘리지 않았어요' : n ? `${n}개를 전했어요` : '짐칸이 비어 있네요';
+    const pay = auto ? 0 : reward(stageNo, n, all);
+    const best = !auto && record(save, stageNo, n, all, sim.time);
+    save.money += pay; store(localStorage, save);
+    $('pay').textContent = `+${won(pay)}`;
+    $('time').textContent = `${best ? '새 기록! ' : ''}${sim.time.toFixed(1)}초${sim.falls ? `, 도랑에 ${sim.falls}번 빠짐` : ''}`; $('card').hidden = false; $('again').focus({ focusVisible: false });
+  }
+}
+
+const goalPos = new THREE.Vector3(HOUSE.x, height(HOUSE.x, HOUSE.z) + 7.6, HOUSE.z), pr = new THREE.Vector3();
+function tickHud(dt) {
+  const drive = started && sim.phase === 'drive', W = innerWidth, H = innerHeight;
+  pr.copy(goalPos).project(camera); if (pr.z > 1) { pr.x *= -1; pr.y = 0.8; }
+  $('pin').hidden = !drive; 
+  $('pin').style.transform = `translate(${clamp((pr.x * 0.5 + 0.5) * W, 44, W - 130)}px, ${clamp((0.5 - pr.y * 0.5) * H, 130, H * 0.4)}px)`; $('hud').hidden = sim.phase === 'arrive';
+  $('dist').textContent = `${Math.max(0, Math.round((GOAL_S + sim.z) * CM_PER_UNIT))} cm`;
+  $('steam').querySelector('i').style.transform = `scaleX(${sim.steam / 100})`; $('steam').classList.toggle('low', sim.steam < 20);
+  const go = clamp(-sim.z / GOAL_S, 0, 1) * 100; $('track').querySelector('.done').style.width = $('track').querySelector('b').style.left = `${go}%`;
+  const left = Math.max(0, Math.ceil(STAGE.limit - sim.time));
+  $('clock').textContent = `${left}초`; $('clock').classList.toggle('low', left <= 15);
+  // 상황 안내는 한 줄만, 필요할 때만
+  const idle = drive && Math.abs(sim.speed) < 0.5; hintT = idle ? hintT + dt : 0; const t = document.body.classList.contains('touch');
+  let h = '', next;
+  if (drive && !auto) {
+    if (sim.fall > 0) h = '도랑에 빠졌어요. 다리 앞에서 다시 갑니다';
+    else if (STAGE.climbSlip && -sim.z > STAGE.climb[0] - 9 && -sim.z < STAGE.climb[1] && !readInput().low) h = t ? '진흙 언덕이에요. 저속 기어를 켜세요' : '진흙 언덕이에요. Shift로 저속 기어';
+    else if (next = STAGE.movers?.find(o => o.s + sim.z > 1 && o.s + sim.z < 13)) h = { rock: '돌멩이가 막았어요. 빈 쪽으로 지그재그', snail: '달팽이가 건너요. 비켜 가세요', chestnut: '알밤이 굴러와요. 틈을 노리세요', snowball: '눈덩이가 언덕을 오가요. 지나간 뒤에 가세요', squirrel: '다람쥐가 도토리를 굴려요. 빈 쪽으로 가세요', acorn: '도토리가 굴러와요. 틈을 노리세요' }[next.kind];
+    else if ((STAGE.frozen ? [...STAGE.ice, STAGE.pond] : STAGE.ice)?.some(q => q[0] + sim.z < 12 && q[3] + sim.z > 0)) h = '빙판이에요. 살살 달리세요';
+    else if (Math.abs(sim.speed) > 4.2 && Math.max(roughAt(-sim.z), roughAt(4 - sim.z)) > 0.1) h = '울퉁불퉁한 길이에요. 천천히 가야 짐이 안 튀어요';
+    else if (Math.abs(sim.gust) > 2) h = '옆바람이 세요. 가운데를 지키세요';
+    else if (sim.falls === 0 && Math.abs(sim.speed) > 4.5 && STAGE.canals.some(c => c.a + sim.z > 1 && c.a + sim.z < 14)) h = '널다리예요. 속도를 줄이세요';
+    else if (sim.steam < 20 && (sim.surface === 'water' || sim.surface === 'frozen' || sim.steam < 6)) h = t ? '멈추고 물 채우기를 누르세요' : '멈추고 Space로 물을 채우세요';
+    else if (sim.surface === 'mud' && !readInput().low) h = t ? '진흙에서는 저속 기어' : '진흙에서는 Shift로 저속 기어';
+    else if (hintT > 1 && !sim.filling) h = t ? '왼쪽을 끌어 조향, 오른쪽을 눌러 출발' : 'W로 출발, A와 D로 조향';
+  }
+  if ($('hint').textContent !== h && h) $('hint').textContent = h; $('hint').style.opacity = h ? 1 : 0;
+}
+
+function resize() { renderer.setSize(innerWidth, innerHeight, false); camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); post?.resize(innerWidth, innerHeight); pMat.uniforms.h.value = innerHeight * renderer.getPixelRatio() * 1.2; if (paused) draw(); }
+addEventListener('resize', resize); resize();
+document.addEventListener('visibilitychange', () => audio.pause(document.hidden || paused));
+
+const STEP = 1 / 120; let acc = 0, last = performance.now(), time = 0, emitAcc = 0, frames = 0, fpsT = 0, ringT = 0;
+function tick(dt) {
+  time += dt; uTime.value = time; if (menu.mode) return menu.tick(dt, time, camera); const input = readInput();
+  // 첫 화면에서는 제한 시간이 흐르지 않는다
+  acc += dt; while (acc >= STEP) { if (!started) sim.time = 0; sim.step(input, STEP); acc -= STEP; }
+  truck.update(sim, time, input.brake || input.throttle < 0);
+  const v = Math.abs(sim.speed); emitAcc += dt * 60;
+  while (emitAcc > 1) {
+    emitAcc--;
+    if (Math.random() < 0.12 + 0.45 * Math.abs(input.throttle) + (sim.filling ? 0.4 : 0)) emit('steam', truck.spout(), sim.vx * 0.35, 0.9, sim.vz * 0.35, 0.3);
+    const k = { water: 'water', mud: 'mud', slush: 'mud', dry: theme.snow ? 'snow' : 'dust', gravel: theme.snow ? 'snow' : 'dust', ice: 'snow', frozen: 'snow' }[sim.surface];
+    if (k && v > 1.5 && Math.random() < v / (k === 'dust' || k === 'snow' ? 16 : 7)) emit(k, truck.wheelAt(Math.random() < 0.5 ? 0 : 1), -sim.vx * 0.1, k === 'dust' ? 0.3 : 2, -sim.vz * 0.1, k === 'dust' ? 0.5 : 1.8);
+  }
+  tickParts(dt);
+  ringT += dt; if (sim.surface === 'water' && v > 0.4 && ringT > 0.22) { ringT = 0; const r = rings.reduce((a, b) => (a.userData.t > b.userData.t ? a : b)); r.userData.t = 0; r.position.x = sim.x; r.position.z = sim.z; }
+  for (const r of rings) { r.userData.t += dt; const u = r.userData.t / 1.6; r.visible = u < 1; r.scale.setScalar((0.8 + u * 2.4) * SIZE); r.material.opacity = 0.07 * (1 - u); }
+  if (sim.fall > 0 && !wasFall) { STAGE.frozen ? audio.bump() : audio.splash(); for (let i = 0; i < 26; i++) emit(STAGE.frozen ? 'snow' : 'water', { x: sim.x, y: sim.y + 0.3, z: sim.z }, 0, 3.4, 0, 3.4); } wasFall = sim.fall > 0;
+  if (sim.hits > seenHits) { audio.bump(); for (let i = 0; i < 10; i++) emit('dust', { x: sim.x, y: sim.y + 0.4, z: sim.z }, 0, 1.2, 0, 2.6); } seenHits = sim.hits;
+  if (sim.falls > seenFalls) snap(); seenFalls = sim.falls;
+  const lost = sim.cargo.length - sim.kept(); if (lost > lostSeen) { audio.drop(); sim.cargo.forEach((c, i) => $('cargo').children[i]?.classList.toggle('lost', c.state === 'lost')); } lostSeen = lost;
+  if (sim.phase === 'fail' && $('card').hidden) showFail();
+  tickArrive(dt); tickCamera(time, dt); world.water.tick(-sim.z); world.cull(camera.position.z); tickMovers(started ? sim.time : time, sim.z); world.air.tick(time, sim.gust); audio.update(sim, input.throttle, time, dt); tickHud(dt);
+  sky.position.copy(camera.position);
+  // 그림자 텍셀에 맞춰 이동해 떨림을 막는다
+  const g = SW * 2 / SH * 8; sun.target.position.set(Math.round(sim.x / g) * g, sim.y, Math.round((sim.z - (SW - 13)) / g) * g); sun.position.copy(sun.target.position).addScaledVector(sunDir, 65);
+}
+function draw() {
+  renderer.info.reset();
+  const m = menu.mode, sc = m ? menu.scene : scene; renderer.toneMappingExposure = m ? 1.02 : theme.exposure;
+  if (post) {
+    post.light.scene = sc; post.light.sunDir = m ? menu.sunDir : sunDir; post.lens.far0.value = m ? 120 : 55;
+    post.lens.speed.value = started && sim.phase === 'drive' ? clamp((sim.speed - 3) / 6, 0, 1) : 0; post.render();
+  } else renderer.render(sc, camera);
+}
+// 느린 기기에서는 해상도를 단계적으로 낮춘다
+const adapt = createAdapt(() => renderer.getPixelRatio(), r => { renderer.setPixelRatio(r); resize(); });
+function frame(now) {
+  requestAnimationFrame(frame); const raw = (now - last) / 1000; last = now;
+  if (!paused) { tick(Math.min(raw, 0.05)); draw(); } frames++; fpsT += raw;
+  if (fpsT > 0.5) { game.fps = frames / fpsT; adapt(game.fps, document.hidden); if (!$('debug').hidden) $('debug').textContent = `${game.fps.toFixed(0)} fps\n${renderer.info.render.calls} calls\n${(renderer.info.render.triangles / 1000).toFixed(0)}k tris (그림자 포함)\ns ${(-sim.z).toFixed(1)}  v ${sim.speed.toFixed(1)}  ${sim.surface}`; frames = fpsT = 0; }
+}
+const game = window.__game = { scene, camera, sim, renderer, tick, draw, snap, start, menu, fps: 0 };
+snap(); document.body.classList.add('ready'); vegs('cargo'); if (auto || params.has('go')) start(); else if (params.has('courses')) openMenu('map'); requestAnimationFrame(frame);

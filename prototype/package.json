@@ -1,0 +1,18 @@
+{
+  "name": "delivery_boong",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "test": "node src/sim.test.js"
+  },
+  "dependencies": {
+    "@fontsource/jua": "^5.3.1",
+    "three": "^0.188.0"
+  },
+  "devDependencies": {
+    "vite": "^8.4.5"
+  }
+}

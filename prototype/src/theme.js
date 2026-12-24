@@ -1,0 +1,12 @@
+// 스테이지별 빛. cloud: 구름 양, hill: 먼 언덕 색, star: 별과 달
+export const THEMES = {
+  dawn: { fog: 0xe0cfa8, fogD: 0.0082, sun: 0xffc88e, sunI: 6.6, dir: [-0.55, 0.42, -1], skyTop: [0.24, 0.47, 0.82], hemi: [0xb4caec, 0x6b4a2c, 0.95], env: 0.5, exposure: 1.1, cloud: 0.55, hill: 0x7f9a62 },
+  dusk: { fog: 0xd99a72, fogD: 0.0078, sun: 0xffa45e, sunI: 6, dir: [0.5, 0.3, -1], skyTop: [0.24, 0.24, 0.46], hemi: [0x9a94d0, 0x74452c, 1.3], env: 0.42, exposure: 1.04, cloud: 0.6, hill: 0x8a5a48 },
+  night: { fog: 0x2b3a5c, fogD: 0.0088, sun: 0xa9c4ff, sunI: 3.2, dir: [-0.35, 0.5, -1], skyTop: [0.015, 0.025, 0.08], hemi: [0x6c86c8, 0x24201c, 1.25], env: 0.22, exposure: 1.1, air: 0xd8ff6a, cloud: 0.3, hill: 0x16233c, star: true },
+  rain: { fog: 0x7f909b, fogD: 0.0115, sun: 0xc9d8e6, sunI: 2.4, dir: [-0.3, 0.6, -1], skyTop: [0.14, 0.18, 0.23], hemi: [0xa9bccd, 0x3a342c, 1.15], env: 0.4, exposure: 1.1, hill: 0x4c6158, cloud: 1, rain: true },
+  storm: { fog: 0x3f3d55, fogD: 0.011, sun: 0xb9a8d8, sunI: 2.6, dir: [0.4, 0.45, -1], skyTop: [0.03, 0.03, 0.07], hemi: [0x7f78a8, 0x2c221c, 1.4], env: 0.26, exposure: 1.16, hill: 0x25263a, cloud: 1, rain: true },
+  meadow: { fog: 0xcfe3e6, fogD: 0.006, sun: 0xfff0c8, sunI: 6, dir: [-0.5, 0.85, -0.7], skyTop: [0.1, 0.36, 0.85], hemi: [0xbfe0ff, 0x6f6a34, 1.25], env: 0.55, exposure: 1.02, cloud: 0.62, hill: 0x5f9a52 },
+  autumn: { fog: 0xe8bd86, fogD: 0.0074, sun: 0xffc070, sunI: 6.2, dir: [0.55, 0.5, -0.9], skyTop: [0.22, 0.42, 0.72], hemi: [0xd8c8b8, 0x80502a, 1.2], env: 0.45, exposure: 1.05, cloud: 0.5, hill: 0xb0683a, autumn: true },
+  oak: { fog: 0xdcd3a0, fogD: 0.0072, sun: 0xffdc98, sunI: 6.4, dir: [-0.6, 0.62, -0.85], skyTop: [0.2, 0.46, 0.7], hemi: [0xdfe0c0, 0x7a5a2c, 1.3], env: 0.5, exposure: 1.06, cloud: 0.45, hill: 0x9a8f3c, autumn: true, oak: true },
+  snow: { fog: 0xd3dfec, fogD: 0.0088, sun: 0xffe6d0, sunI: 3.3, dir: [-0.5, 0.55, -1], skyTop: [0.34, 0.5, 0.72], hemi: [0xcfe0f8, 0x8a90a0, 1.1], env: 0.42, exposure: 0.92, cloud: 0.85, hill: 0xb4c4d6, snow: true },
+};
