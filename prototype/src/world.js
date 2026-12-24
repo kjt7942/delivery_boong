@@ -4,7 +4,7 @@ import { cupGeometry, cupMat, nutGeometry, nutMat } from './squirrel.js';
 import * as THREE from 'three';
 import { FBXLoader } from 'three/addons/loaders/FBXLoader.js';
 import { mergeGeometries, mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
-import { base, ground, deck, blendAt, pathX, pathDx, pathYaw, pathDist, iceAt, partsAt, canalWater, HOUSE, GOAL_S, STAGE, WATER_Y, puddleY, pools, forkK, LANE, noise, ss } from './track.js';
+import { base, ground, deck, blendAt, pathX, pathDx, pathYaw, pathDist, iceAt, partsAt, gateOpen, bridgeSway, fogAt, height, canalWater, HOUSE, GOAL_S, STAGE, WATER_Y, puddleY, pools, forkK, LANE, noise, ss } from './track.js';
 import { createWater } from './water.js';
 import { pumpkinGeometry } from './pickup.js';
 
@@ -99,27 +99,29 @@ export async function buildWorld(scene, camera, sun, theme, low, touch) {
   for (const p of pools()) water.add(pathX(p.s) + p.off * Math.hypot(1, pathDx(p.s)), -p.s, puddleY(p.s), p.off ? 4.6 : 9, 9, low || touch); // 휴대폰은 큰 웅덩이만 거울 반사
   for (const [a, b] of STAGE.bogs ?? []) for (let s = a + 3; s < b; s += 6) water.add(pathX(s), -s, base(s) - 0.17, 5.4, 6, true); // 진창: 움푹한 곳마다 흙탕물이 고인다 (반사 없는 물)
   for (const c of STAGE.canals) { const m = (c.a + c.b) / 2; water.add(pathX(m), -m, canalWater(c), 72, c.b - c.a - 0.6, low || touch); }
-  bridges(scene);
+  const bridgeTick = bridges(scene), hazardTick = farmHazards(scene);
+  hazardTick(0, 0);
   (isPumpkin() ? pumpkinField : vegetables)(scene, sun);
   smallPlants(scene, sun, low || touch ? 1 : 1.7); litter(scene, theme.autumn ? 3.2 : 1); if (theme.oak) oaks(scene); if (!theme.snow) flowers(scene, sun);
   await scans(scene, sun);
   const home = house(scene); if (theme.snow) snowCover(scene);
   const sky = air(scene, theme), rain = theme.rain ? rainfall(scene) : theme.snow ? snowfall(scene) : null;
   const cull = z => { for (const c of culls) c.m.visible = c.a - z < 20 && z - c.b < c.far; }; // 지나온 곳과 너무 먼 곳은 그리지 않는다
-  return { water, cull, house: home, air: rain ? { tick: (t, gust) => { sky.tick(t); rain.value = gust; } } : sky };
+  return { water, cull, house: home, farmTick(t, z) { bridgeTick(t); hazardTick(t, z); }, air: rain ? { tick: (t, gust) => { sky.tick(t); rain.value = gust; } } : sky };
 }
 
 // 널다리: 상판 널, 받침 들보, 대나무 말뚝과 새끼줄
 function bridges(scene) {
-  if (!STAGE.canals.length) return;
-  const planks = [], poles = [], ropes = [], beams = [], up = new THREE.Vector3(0, 1, 0);
+  if (!STAGE.canals.length) return () => {};
+  const planks = [], moving = [], poles = [], ropes = [], beams = [], up = new THREE.Vector3(0, 1, 0);
   const point = (s, side, dy = 0) => { const n = Math.hypot(1, pathDx(s)), x = pathX(s) + side / n, z = -s + side * pathDx(s) / n; return new THREE.Vector3(x, (deck(x, z, 0.6) ?? ground(x, z)) + dy, z); };
   const between = (a, b, r) => { const d = b.clone().sub(a), l = d.length(); return new THREE.Matrix4().compose(a.clone().add(b).multiplyScalar(0.5), new THREE.Quaternion().setFromUnitVectors(up, d.normalize()), new THREE.Vector3(r, l, r)); };
   for (const c of STAGE.canals) {
     const n = Math.round((c.b - c.a + 0.6) / 0.4);
     for (let i = 0; i <= n; i++) {
       const s = c.a - 0.3 + i * 0.4, l = point(s, -c.half), q = point(s, c.half), f = point(s + 0.2, 0), k = point(s - 0.2, 0);
-      planks.push(mat4((l.x + q.x) / 2, (l.y + q.y) / 2 - 0.05, (l.z + q.z) / 2, Math.atan2(f.y - k.y, 0.4), pathYaw(s) + range(-0.025, 0.025), Math.atan2(q.y - l.y, 2 * c.half), 2 * c.half + range(0.1, 0.45), 0.1, 0.36));
+      const plank = mat4((l.x + q.x) / 2, (l.y + q.y) / 2 - 0.05, (l.z + q.z) / 2, Math.atan2(f.y - k.y, 0.4), pathYaw(s) + range(-0.025, 0.025), Math.atan2(q.y - l.y, 2 * c.half), 2 * c.half + range(0.1, 0.45), 0.1, 0.36);
+      if (c.sway) moving.push({ s, plank }); else planks.push(plank);
     }
     for (const side of [-1, 1]) {
       let prev = null, pb = null;
@@ -141,6 +143,116 @@ function bridges(scene) {
   instanced(scene, rod, new THREE.MeshStandardMaterial({ color: 0xa9a05a, roughness: 0.5 }), poles);
   instanced(scene, rod, new THREE.MeshStandardMaterial({ color: 0xc9ab72, roughness: 1 }), ropes);
   instanced(scene, rod, new THREE.MeshStandardMaterial({ color: 0x5b4028, roughness: 0.9 }), beams);
+  if (!moving.length) return () => {};
+  const deckMesh = new THREE.InstancedMesh(plank, wood, moving.length);
+  const tilt = new THREE.Matrix4(), m = new THREE.Matrix4();
+  deckMesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+  deckMesh.castShadow = deckMesh.receiveShadow = true;
+  for (let i = 0; i < moving.length; i++) {
+    deckMesh.setMatrixAt(i, moving[i].plank);
+    deckMesh.setColorAt(i, new THREE.Color().setHSL(0.08, 0.36, 0.44 + 0.13 * noise(i, 1)));
+  }
+  deckMesh.computeBoundingSphere();
+  scene.add(deckMesh);
+  return t => {
+    for (const [i, { s, plank }] of moving.entries()) {
+      m.makeTranslation(-plank.elements[12], -plank.elements[13], -plank.elements[14]);
+      m.multiply(plank).premultiply(tilt.makeRotationZ(0.12 * bridgeSway(s, t))).setPosition(plank.elements[12], plank.elements[13], plank.elements[14]);
+      deckMesh.setMatrixAt(i, m);
+    }
+    deckMesh.instanceMatrix.needsUpdate = true;
+  };
+
+}
+
+function farmHazards(scene) {
+  if (!STAGE.hills) return () => {};
+  const mat = c => new THREE.MeshStandardMaterial({ color: c, roughness: 0.82 });
+  const oak = mat(0x79512d), cut = mat(0xd49855), red = mat(0xb94931);
+  const cream = mat(0xffecd3), yellow = mat(0xffca41), orange = mat(0xe88528), ink = mat(0x34251b);
+  const mesh = (g, geo, material, x = 0, y = 0, z = 0) => {
+    const m = new THREE.Mesh(geo, material); m.position.set(x, y, z);
+    m.castShadow = m.receiveShadow = true; g.add(m); return m;
+  };
+  const box = (g, w, h, d, material, x, y, z) => mesh(g, new THREE.BoxGeometry(w, h, d), material, x, y, z);
+  const oval = (g, radii, material, x, y, z) => {
+    const m = mesh(g, new THREE.SphereGeometry(1, 14, 10), material, x, y, z); m.scale.set(...radii); return m;
+  };
+  const group = (s, side = 0) => {
+    const g = new THREE.Group(), n = Math.hypot(1, pathDx(s));
+    const x = pathX(s) + side / n, z = -s + side * pathDx(s) / n;
+    g.position.set(x, height(x, z), z); g.rotation.y = pathYaw(s); scene.add(g); return g;
+  };
+  const sign = (s, name, mark) => {
+    const g = group(s, 3.6), c = document.createElement('canvas'); c.width = 320; c.height = 224;
+    const ctx = c.getContext('2d');
+    ctx.fillStyle = '#e4a342'; ctx.fillRect(0, 0, 320, 224);
+    ctx.strokeStyle = '#714825'; ctx.lineWidth = 9; ctx.strokeRect(13, 13, 294, 198);
+    ctx.fillStyle = '#4a2b17'; ctx.textAlign = 'center';
+    ctx.font = 'bold 84px sans-serif'; ctx.fillText(mark, 160, 115);
+    ctx.font = 'bold 45px sans-serif'; ctx.fillText(name, 160, 181);
+    const map = new THREE.CanvasTexture(c); map.colorSpace = THREE.SRGBColorSpace;
+    box(g, 0.14, 2.1, 0.14, oak, 0, 1.05, 0);
+    box(g, 1.9, 1.36, 0.1, oak, 0, 1.86, 0);
+    mesh(g, new THREE.PlaneGeometry(1.81, 1.27), new THREE.MeshStandardMaterial({ map }), 0, 1.86, 0.056);
+  };
+  const ducks = parent => {
+    oval(parent, [0.56, 0.31, 0.32], cream, -0.08, 0.43, 0);
+    oval(parent, [0.29, 0.31, 0.26], cream, 0.25, 0.73, 0);
+    oval(parent, [0.22, 0.09, 0.15], orange, 0.51, 0.66, 0);
+    for (const side of [-1, 1]) {
+      oval(parent, [0.29, 0.14, 0.075], yellow, -0.18, 0.46, side * 0.29);
+      oval(parent, [0.039, 0.044, 0.025], ink, 0.33, 0.79, side * 0.22);
+      oval(parent, [0.15, 0.045, 0.09], orange, 0.04, 0.11, side * 0.13);
+    }
+  };
+  const ticks = STAGE.farmMovers.map(o => {
+    const label = { gate: ['농장 문', '▥'], duck: ['오리 가족', '◆'], log: ['통나무', '●'] };
+    sign(o.s - 10, ...label[o.kind]);
+    if (o.kind === 'gate') {
+      const g = group(o.s);
+      const arm = new THREE.Group(); g.add(arm);
+      for (const side of [-1, 1]) {
+        box(g, 0.34, 3.7, 0.36, oak, side * 4.65, 1.85, 0);
+        for (let offset = 5.5; offset <= 9; offset += 1) {
+          const post = group(o.s, side * offset);
+          box(post, 0.16, 1.04, 0.18, oak, 0, 0.5, 0);
+          for (const y of [0.34, 0.77]) box(post, 1.05, 0.15, 0.15, cut, 0, y, 0);
+        }
+      }
+      for (const y of [0.38, 0.93]) box(arm, 9.3, 0.19, 0.17, red, 0, y, 0);
+      for (let x = -4; x <= 4; x += 1.6) box(arm, 0.11, 0.86, 0.13, cut, x, 0.65, 0);
+      return t => { arm.position.y = 2.7 * gateOpen(o, t); };
+    }
+    if (o.kind === 'duck') {
+      const family = Array.from({ length: 4 }, () => { const bird = new THREE.Group(); scene.add(bird); ducks(bird); return bird; });
+      return t => partsAt(o, t).forEach((p, i) => {
+        const bird = family[i]; bird.visible = p.k > 0.02;
+        bird.position.set(p.x, ground(p.x, p.z) + 0.035 * Math.sin(t * 13 - i), p.z);
+        bird.rotation.set(0, pathYaw(o.s), 0.09 * Math.sin(t * 11 - i));
+        bird.scale.setScalar(i ? 0.6 : 1);
+      });
+    }
+    const log = new THREE.Group(); scene.add(log);
+    mesh(log, new THREE.CylinderGeometry(0.58, 0.63, 2.4, 12), oak).rotation.x = Math.PI / 2;
+    for (const side of [-1, 1]) {
+      mesh(log, new THREE.CylinderGeometry(0.53, 0.53, 0.04, 24), cut, 0, 0, side * 1.2).rotation.x = Math.PI / 2;
+      for (const r of [0.19, 0.34, 0.45]) mesh(log, new THREE.TorusGeometry(r, 0.014, 6, 24), oak, 0.05, -0.03, side * 1.23);
+    }
+    return t => {
+      const [p] = partsAt(o, t); log.visible = p.k > 0.02;
+      log.position.set(p.x, ground(p.x, p.z) + 0.59, p.z);
+      log.rotation.set(0, pathYaw(o.s), -p.side / 0.59, 'YXZ');
+    };
+  });
+  for (const c of STAGE.canals) if (c.sway) sign(c.a - 9, '흔들다리', '≈');
+  for (const [a] of STAGE.fogZones) sign(a - 10, '안개', '≋');
+  for (const [, , a] of STAGE.hills) sign(a - 10, '급한 내리막', '↘');
+  const density = scene.fog?.density;
+  return (t, z) => {
+    for (const tick of ticks) tick(t);
+    if (density !== undefined) scene.fog.density = density + 0.105 * fogAt(-z);
+  };
 }
 
 // 낙엽과 잔가지: 미니어처 크기감을 만든다

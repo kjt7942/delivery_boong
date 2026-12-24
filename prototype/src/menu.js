@@ -1,7 +1,7 @@
 // 차고와 농장 지도의 화면 글자·버튼. 3D 무대는 menuscene.js가 그린다
 import { createMenuScene } from './menuscene.js';
 import { STAGES, CARGO_NAME } from './stages.js';
-import { CARS, OPTIONS, STAGE_RATE, store, pickCar, buyOption, specOf, lockedBy, isOpen, tierOf, carName } from './garage.js';
+import { CARS, OPTIONS, STAGE_RATE, store, pickCar, buyOption, specOf, lockedBy, isOpen } from './garage.js';
 
 export const $ = id => document.getElementById(id);
 export const el = (tag, props = {}, ...kids) => { const n = Object.assign(document.createElement(tag), props); n.append(...kids); return n; };
@@ -12,16 +12,26 @@ const nameOf = s => s.name ?? s.title;
 
 // start(코스 번호): 출발, home(): 첫 화면으로, bought(): 샀을 때 소리
 export function createMenu({ save, stageNo, hdr, phone, start, home, bought }) {
-  const ids = Object.keys(CARS), tops = { power: 0, top: 0, eco: 0 };
-  const stat = s => ({ power: s.power, top: s.top, eco: 1 / s.steamUse });
-  for (const c of Object.values(CARS)) { const v = stat({ ...c.spec, steamUse: c.spec.steamUse * 0.7 }); for (const k in tops) tops[k] = Math.max(tops[k], v[k]); }
+  const ids = Object.keys(CARS);
+  const tops = { climb: 1.13, top: 1.8, eco: 3.4 };
+  const stat = s => ({ climb: s.climb, top: s.top, eco: 1 / s.steamUse });
   let stage3d, mode = '', car = ids.indexOf(save.car), course = stageNo;
 
   function drawGarage() {
     const id = ids[car], c = CARS[id], own = save.cars.includes(id), on = save.car === id, lack = c.price - save.money;
     $('car-name').textContent = c.name; $('car-desc').textContent = c.desc;
-    const base = stat(c.spec), now = stat(specOf({ ...save, car: id })), ten = (v, k) => Math.max(1, Math.round(v / tops[k] * 10));
-    $('specs').replaceChildren(...[['힘', 'power'], ['속도', 'top'], ['알뜰', 'eco']].map(([t, k]) => el('li', { ariaLabel: `${t} 10칸 중 ${ten(now[k], k)}칸` }, t, el('span', { className: 'gauge' }, ...Array.from({ length: 10 }, (_, i) => el('i', { className: i < ten(base[k], k) ? 'on' : i < ten(now[k], k) ? 'plus' : '' }))))));
+    const base = stat(c.spec), now = stat(specOf({ ...save, car: id }));
+    const ten = (v, k) => Math.min(10, v / tops[k] * 10);
+    $('specs').replaceChildren(...[['힘', 'climb'], ['속도', 'top'], ['알뜰', 'eco']].map(([label, k]) => {
+      const stock = ten(base[k], k), tuned = ten(now[k], k);
+      const cells = Array.from({ length: 10 }, (_, i) => {
+        const fill = v => Math.max(0, Math.min(1, v - i)) * 100;
+        const cell = el('i');
+        if (tuned > i) cell.style.background = `linear-gradient(to right, var(--honey) 0 ${fill(stock)}%, #a6dc5a ${fill(stock)}% ${fill(tuned)}%, #ffffff2b ${fill(tuned)}%)`;
+        return cell;
+      });
+      return el('li', { ariaLabel: `${label} 10칸 중 ${tuned.toFixed(1)}칸` }, label, el('span', { className: 'gauge' }, ...cells));
+    }));
     const prev = lockedBy(save, id);
     $('car-go').textContent = prev ? `${CARS[prev].name}부터 데려오세요` : on ? '이 차로 배달 가기' : own ? '이 차 타기' : lack > 0 ? `${won(lack)} 더 모으면 돼요` : `${won(c.price)}에 데려오기`;
     $('car-go').disabled = !!prev || (!own && lack > 0);
@@ -40,11 +50,16 @@ export function createMenu({ save, stageNo, hdr, phone, start, home, bought }) {
     $('course-name').replaceChildren(`${course + 1}. ${nameOf(s)}`, el('span', { className: 'stars', ariaLabel: `별 ${best?.stars ?? 0}개` }, ...stars(best?.stars ?? 0)));
     $('course-intro').innerHTML = s.intro;
     const fact = (i, t) => el('li', {}, ...(typeof i === 'string' ? [icon(i)] : i), t);
+    const kinds = { rock: '지그재그 돌길', snail: '느린 달팽이', chestnut: '굴러오는 알밤', snowball: '눈덩이', squirrel: '도토리 굴리는 다람쥐', acorn: '굴러오는 도토리', gate: '농장 문', duck: '오리 가족', log: '굴러오는 통나무' };
+    const mover = s.farmMovers?.[0] ?? s.movers?.[0];
+    const hazard = s.hills
+      ? [s.farmMovers?.length > 1 ? '농장 문·오리 가족·통나무' : kinds[mover?.kind], s.canals.some(c => c.sway) && '흔들다리', s.fogZones.length && '안개', '오르막·내리막'].filter(Boolean).join(', ')
+      : mover ? `${kinds[mover.kind]}${s.soggy ? ', 질퍽한 길' : ''}${s.ice ? '와 빙판' : ''}`
+        : s.wind ? `옆바람, 다리 ${s.canals.length}개` : `다리 ${s.canals.length}개`;
     $('facts').replaceChildren(
       fact(Object.entries(count).flatMap(([k, n]) => Array.from({ length: n }, () => el('i', { className: `veg ${k}`, title: CARGO_NAME[k], role: 'img', ariaLabel: CARGO_NAME[k] }))), ''),
       fact('time', best ? `${s.limit}초 (최고 ${best.time}초)` : `${s.limit}초`),
-      fact(s.movers ? 'mover' : s.wind ? 'wind' : 'bridge', s.movers ? `${{ rock: '지그재그 돌길', snail: '느린 달팽이', chestnut: '굴러오는 알밤', snowball: '눈덩이', squirrel: '도토리 굴리는 다람쥐' }[s.movers[0].kind]}${s.soggy ? ', 질퍽한 길' : ''}${s.ice ? '와 빙판' : ''}` : s.wind ? `${s.wind > 3 ? '거센 바람' : '옆바람'}, 다리 ${s.canals.length}개` : s.canals.length ? `다리 ${s.canals.length}개` : '다리 없는 길'),
-      ...(s.need ? [fact('mover', `${carName(s.need)} 추천`)] : []),
+      fact(mover ? 'mover' : s.wind ? 'wind' : 'bridge', hazard),
       fact('coin', `보상 ${STAGE_RATE[course] ?? STAGE_RATE.at(-1)}배`));
     [...$('pins').children].forEach((p, i) => { p.setAttribute('aria-pressed', i === course); p.querySelector('b span').textContent = isOpen(save, i) ? i + 1 : '🔒'; });
     const open_ = isOpen(save, course), go = $('start-course');

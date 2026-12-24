@@ -13,19 +13,37 @@ export function noise(x, z) {
   return (hash(i, j) * (1 - u) + hash(i + 1, j) * u) * (1 - v) + (hash(i, j + 1) * (1 - u) + hash(i + 1, j + 1) * u) * v;
 }
 
-export let STAGE, GOAL_S, HOUSE;
+export let STAGE, GOAL_S, HOUSE, OBSTACLES;
 export function setStage(i) {
   STAGE = STAGES[i]; GOAL_S = STAGE.goal;
+  OBSTACLES = [...(STAGE.movers ?? []), ...(STAGE.farmMovers ?? [])];
   const dx = pathDx(GOAL_S), n = Math.hypot(1, dx);
   HOUSE = { x: pathX(GOAL_S) + 9 * dx / n, z: -(GOAL_S + 9 / n), yaw: Math.atan2(-dx, 1) }; // 도착선 9 유닛 앞
 }
-export const pathX = s => { const [A, a, B, b, p] = STAGE.wave; return A * Math.sin(s * a) + B * (Math.sin(s * b + p) - Math.sin(p)); };
-export const pathDx = s => { const [A, a, B, b, p] = STAGE.wave; return A * a * Math.cos(s * a) + B * b * Math.cos(s * b + p); };
+const waveDistance = s => STAGE.pass ? s - 2 * (ramp((s - 74) / 2) - ramp((s - 118) / 2)) : s;
+export const pathX = s => { const [A, a, B, b, p] = STAGE.wave, t = waveDistance(s); return A * Math.sin(t * a) + B * (Math.sin(t * b + p) - Math.sin(p)); };
+export const pathDx = s => { const [A, a, B, b, p] = STAGE.wave, t = waveDistance(s); return (A * a * Math.cos(t * a) + B * b * Math.cos(t * b + p)) * (STAGE.pass ? 1 - zone([74, 82, 118, 126], s) : 1); };
 export const pathYaw = s => -Math.atan(pathDx(s));
 export const pathDist = (x, s) => (x - pathX(s)) / Math.hypot(1, pathDx(s)); // 오른쪽 +
 
 const zone = ([a, b, c, d], s) => ss(a, b, s) * (1 - ss(c, d, s));
-export const base = s => STAGE.climb[2] * ss(STAGE.climb[0], STAGE.climb[1], s);
+export function passGrade(s) {
+  const p = STAGE.pass;
+  return p ? p.grade * ss(p.a, p.a + 4, s) * (1 - ss(p.b - 4, p.b, s)) : 0;
+}
+const ramp = d => { const t = clamp(d / 4, 0, 1); return 4 * (t ** 3 - t ** 4 / 2) + Math.max(0, d - 4); };
+export function base(s) {
+  const p = STAGE.pass, [a, b, h] = STAGE.climb;
+  let y = p ? p.grade * (ramp(s - p.a) - ramp(s - p.b + 4)) : h * ss(a, b, s);
+  for (const hill of STAGE.hills ?? []) y += hill[4] * zone(hill, s);
+  return y;
+}
+export const downhillAt = s => STAGE.hills?.some(([, , a, b]) => s >= a && s <= b);
+export const fogAt = s => Math.max(0, ...(STAGE.fogZones ?? []).map(([a, b]) => zone([a - 5, a + 5, b - 5, b + 5], s)));
+export const bridgeSway = (s, t) => {
+  const c = STAGE.canals.find(o => o.sway && s > o.a && s < o.b);
+  return c ? Math.sin(Math.PI * (s - c.a) / (c.b - c.a)) * Math.sin(t * 3.4) : 0;
+};
 const canalK = (c, s) => ss(c.a, c.a + 1.6, s) * (1 - ss(c.b - 1.6, c.b, s));
 export const canalWater = c => base((c.a + c.b) / 2) - CANAL_WATER;
 // 뒤쪽 구간의 작은 물웅덩이 (STAGE.puddles: 중심 거리들). 수면은 그 자리 길 높이를 따라간다
@@ -45,6 +63,8 @@ export const roughAt = s => { let k = 0; for (const [a, b] of STAGE.rough ?? [])
 // 다리를 뺀 땅 높이
 export function ground(x, z) {
   const s = -z, side = pathDist(x, s), d = Math.abs(side), b = base(s);
+  const pass = STAGE.pass;
+  if (pass && s >= pass.a && s <= pass.b) return b;
   const plaza = ss(8, 17, houseDist(x, z));
   const k = forkK(s), e = laneDist(d, k);
   let y = b + ss(2.6, 9, d - LANE * k) * (2 + 1.8 * noise(x * 0.09, z * 0.09)) * plaza;
@@ -109,7 +129,26 @@ const PARTS = { squirrel: [[0, 0.56], [1.25, 0.42]] };
 // 돌 줄은 언덕에서 길 가운데를 조금 넘는 곳까지 이어져, 곧장 가면 반드시 부딪힌다. [가운데에서 막힌 쪽으로 떨어진 거리, 반지름]
 const ROW = [[0.75, 0.86], [2.3, 1], [3.9, 0.92], [5.7, 1.05], [7.5, 0.95]];
 const rocksAt = o => ROW.map(([d, r], i) => { const side = -o.open * d, s = o.s + (noise(i * 3.7, o.s) - 0.5) * 0.7, n = Math.hypot(1, pathDx(s)); return { x: pathX(s) + side / n, z: -s + side * pathDx(s) / n, side, r, k: 1 }; });
-export const partsAt = (o, time) => o.kind === 'rock' ? rocksAt(o) : (PARTS[o.kind] ?? [[0, MOVER_R[o.kind]]]).map(([back, r]) => moverAt(o, time, back, r));
+export const gateOpen = (o, time) => {
+  const u = ((time / o.t + o.p) % 1 + 1) % 1;
+  return zone([0.25, 0.35, 0.72, 0.82], u);
+};
+export const NEW_MOVERS = new Set(['gate', 'duck', 'log']);
+function farmParts(o, time) {
+  const u = ((time / o.t + o.p) % 1 + 1) % 1;
+  const point = (side, r, k = 1) => {
+    const n = Math.hypot(1, pathDx(o.s));
+    return { x: pathX(o.s) + side / n, z: -o.s + side * pathDx(o.s) / n, side, r, k };
+  };
+  if (o.kind === 'gate') {
+    const closed = gateOpen(o, time) < 0.9;
+    return Array.from({ length: 19 }, (_, i) => point(i - 9, 0.54, Math.abs(i - 9) >= 5 || closed ? 1 : 0));
+  }
+  if (o.kind === 'duck') return [0.55, 0.32, 0.32, 0.32].map((r, i) => point(20 * u - 8 - i * 1.25, r, zone([0, 0.08, 0.92, 1], u)));
+  const p = point(17 * u - 8.5, 0.58, zone([0, 0.06, 0.94, 1], u)), yaw = pathYaw(o.s);
+  return [0, -0.85, 0.85].map(d => ({ ...p, x: p.x + d * Math.sin(yaw), z: p.z + d * Math.cos(yaw) }));
+}
+export const partsAt = (o, time) => NEW_MOVERS.has(o.kind) ? farmParts(o, time) : o.kind === 'rock' ? rocksAt(o) : (PARTS[o.kind] ?? [[0, MOVER_R[o.kind]]]).map(([back, r]) => moverAt(o, time, back, r));
 export function moverAt(o, time, back = 0, r = MOVER_R[o.kind]) {
   const u = (time / o.t + o.p) % 1, snail = o.kind === 'snail', walk = o.kind === 'squirrel', w = snail ? 4.3 : 7.5;
   const ball = o.kind === 'snowball' ? rollAt(o, u) : null;

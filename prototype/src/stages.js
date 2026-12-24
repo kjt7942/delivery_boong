@@ -81,22 +81,28 @@ export const STAGES = [
     checkpoints: [0, 32, 58, 92, 130, 153, 191, 216],
     cargo: [['cabbage', 0, -0.17], ['pear', -0.3, 0.29], ['radish', 0.3, 0.29], ['apple', 0, 0.3], ['pepper', -0.3, -0.35], ['grape', 0.3, -0.35]],
   },
-  // 여기부터 새 차 코스. need: 진창(bogs)을 지나갈 수 있는 차 순번, forks: 가운데 둔덕으로 갈라지는 길 (water: 웅덩이가 있는 쪽 1 오른쪽, -1 왼쪽. 반대쪽은 진흙)
-  long({ title: '진창 마을길', intro: '길이 둘로 갈라지고 깊은 진창이 가로막아요.<br>갈림길에서는 물이 있는 쪽을 고를 수 있어요.', theme: 'meadow', need: 3, goal: 300, limit: 150,
+  // 여기부터 새 차 코스. forks: 가운데 둔덕으로 갈라지는 길 (water: 웅덩이가 있는 쪽 1 오른쪽, -1 왼쪽. 반대쪽은 진흙)
+  long({ title: '진창 마을길', intro: '길이 둘로 갈라지고 깊은 진창이 가로막아요.<br>갈림길에서는 물이 있는 쪽을 고를 수 있어요.', theme: 'meadow', goal: 300, limit: 150,
     forks: [{ a: 126, b: 164, water: 1 }], bogs: [[176, 196]], canals: [[212, 224]], movers: [['chestnut', 250], ['chestnut', 264]], puddles: [278],
     cargo: ['grape', 'apple', 'pear', 'tomato', 'cucumber'] }),
-  long({ title: '별빛 돌밭길', intro: '갈림길 두 번과 돌밭이 기다려요.<br>진창은 더 센 차만 지나갈 수 있어요.', theme: 'night', need: 4, goal: 340, limit: 170,
+  long({ title: '별빛 돌밭길', intro: '갈림길 두 번과 돌밭이 기다려요.<br>고개에 오르기 전 증기를 채워 두세요.', theme: 'night', goal: 340, limit: 170,
     forks: [{ a: 126, b: 164, water: -1 }, { a: 282, b: 318, water: 1 }], bogs: [[174, 196]], canals: [[252, 266]], rocks: [[210, 1], [224, -1], [238, 1]], puddles: [],
     cargo: ['squash', 'zucchini', 'pepper', 'grape', 'eggplant'] }),
-  long({ title: '비바람 고갯길', intro: '비바람 속에 진창이 두 곳이에요.<br>옆바람을 버티며 천천히 다리를 건너세요.', theme: 'storm', need: 5, goal: 380, limit: 190, wind: 2.4,
+  long({ title: '비바람 고갯길', intro: '비바람 속에 진창이 두 곳이에요.<br>옆바람을 버티며 천천히 다리를 건너세요.', theme: 'storm', goal: 380, limit: 190, wind: 2.4,
     forks: [{ a: 184, b: 222, water: 1 }, { a: 330, b: 366, water: -1 }], bogs: [[128, 150], [272, 294]], canals: [[160, 173], [308, 320]], movers: [['snail', 236], ['snail', 248]], puddles: [261],
     cargo: ['cabbage', 'radish', 'apple', 'pear', 'pepper', 'grape'] }),
-  long({ title: '단풍 험한 골', intro: '긴 산길에 다람쥐, 다리, 진창이 번갈아 나와요.<br>물을 만나면 꼭 채워 두세요.', theme: 'autumn', need: 6, goal: 420, limit: 210,
+  long({ title: '단풍 험한 골', intro: '긴 산길에 다람쥐, 다리, 진창이 번갈아 나와요.<br>물을 만나면 꼭 채워 두세요.', theme: 'autumn', goal: 420, limit: 210,
     forks: [{ a: 126, b: 162, water: -1 }, { a: 272, b: 310, water: 1 }], bogs: [[172, 194], [350, 374]], canals: [[204, 217], [322, 336]], movers: [['squirrel', 232], ['squirrel', 246]], puddles: [260, 392],
     cargo: ['squash', 'apple', 'pear', 'grape', 'eggplant', 'zucchini'] }),
-  long({ title: '꿀송이 대장정', intro: '농장에서 가장 멀고 험한 배달이에요.<br>샤인머스캣을 끝까지 지켜 주세요.', theme: 'oak', need: 7, goal: 460, limit: 230, wind: 1.6,
+  long({ title: '꿀송이 대장정', intro: '농장에서 가장 멀고 험한 배달이에요.<br>샤인머스캣을 끝까지 지켜 주세요.', theme: 'oak', goal: 460, limit: 230, wind: 1.6,
     forks: [{ a: 126, b: 162, water: 1 }, { a: 272, b: 310, water: -1 }, { a: 408, b: 440, water: 1 }], bogs: [[172, 196], [322, 346]], canals: [[206, 220], [388, 400]], movers: [['acorn', 232], ['acorn', 246]], rocks: [[360, 1], [374, -1]], puddles: [260],
     cargo: ['grape', 'grape', 'squash', 'apple', 'pear', 'grape'] }),
+  hillside('농장 문 앞 고개', 506, 'meadow', 'gate'),
+  hillside('오리 가족 산책길', 557, 'dawn', 'duck'),
+  hillside('데굴데굴 통나무 골', 614, 'autumn', 'log'),
+  hillside('출렁이는 새끼줄 다리', 676, 'meadow', 'sway'),
+  hillside('안개 너머 농장', 744, 'meadow', 'fog'),
+  hillside('고개 너머 마지막 배달', 819, 'dusk', 'gate', 'duck', 'log', 'sway', 'fog'),
 ];
 // 새 차 코스의 앞부분(자갈, 큰 웅덩이, 진흙 언덕)은 같고, 뒤쪽 구성만 코스마다 다르다
 function long({ goal, canals, movers = [], rocks = [], cargo, ...o }) {
@@ -108,6 +114,41 @@ function long({ goal, canals, movers = [], rocks = [], cargo, ...o }) {
     movers: [...movers.map(([kind, s], i) => ({ kind, s, t: kind === 'snail' ? 13 : kind === 'squirrel' ? 8 : 4.8, p: i * 0.45, dir: i % 2 ? -1 : 1, stop: i % 2 ? -1.5 : 0.6 })), ...rocks.map(([s, open]) => ({ kind: 'rock', s, open }))],
     checkpoints, cargo: cargo.map((k, i) => [k, ...spots[i]]),
   };
+}
+// 코스 첫 고개에는 코스 폭 전체에 같은 경사를 놓는다.
+for (const [i, stage] of STAGES.entries()) {
+  if (i < 4) continue;
+  const group = Math.floor(i / 4);
+  const grade = 0.30 + (group - 1) * 0.075 + [0.022, 0.038, 0.057, 0.068][i % 4];
+  stage.pass = { a: 88, b: 118, grade };
+  stage.climb = [88, 118, grade * 26];
+}
+
+function hillside(title, goal, theme, ...kinds) {
+  const tips = {
+    gate: '농장 문이 열릴 때까지 기다리세요.',
+    duck: '새끼 오리까지 모두 건널 때까지 기다리세요.',
+    log: '통나무가 길을 비운 뒤 지나가세요.',
+    sway: '흔들다리에서는 길 가운데로 천천히 달리세요.',
+    fog: '안개 속에서는 속도를 줄이세요.',
+  };
+  const spots = kinds.map((kind, i) => ({ kind, s: Math.round(goal * (kinds.length === 1 ? 0.49 : 0.26 + i * 0.14)) }));
+  const bridge = spots.find(o => o.kind === 'sway'), mist = spots.find(o => o.kind === 'fog');
+  const hills = [0.37, 0.62, 0.88].map(f => Math.round(goal * f));
+  const stage = long({
+    title, goal, theme, minimap: true, limit: Math.ceil(goal * 0.66),
+    intro: `오르막과 내리막이 이어져요. 내리막에서는 속도를 줄이세요.<br>${kinds.length === 1 ? tips[kinds[0]] : '농장 문, 오리, 통나무, 흔들다리와 안개를 차례로 만나요.'}`,
+    forks: [], bogs: [], canals: bridge ? [[bridge.s - 9, bridge.s + 9]] : [],
+    puddles: [], cargo: ['apple', 'pear', 'grape', 'tomato', 'pepper', 'radish'],
+  });
+  if (bridge) Object.assign(stage.canals[0], { sway: true, half: 1.5, arch: 0.15, bank: 0 });
+  stage.farmMovers = spots.filter(o => o.kind !== 'sway' && o.kind !== 'fog')
+    .map((o, i) => ({ ...o, t: o.kind === 'gate' || o.kind === 'duck' ? 12 : 7, p: i * 0.23, dir: 1 }));
+  stage.fogZones = mist ? [[mist.s - 12, mist.s + 22]] : [];
+  stage.hills = hills.map(s => [s - 28, s - 4, s, s + 22, 6]);
+  stage.checkpoints = [...new Set([...stage.checkpoints, ...spots.map(o => o.s - (o.kind === 'fog' ? 20 : 13)), ...hills.map(s => s + 28)])]
+    .filter(s => spots.every(o => o.kind === 'sway' ? Math.abs(o.s - s) > 10 : o.kind === 'fog' ? s < o.s - 12 || s > o.s + 22 : Math.abs(o.s - s) > 7)).sort((a, b) => a - b);
+  return stage;
 }
 // 짐의 반지름. 큰 것과 작은 것 두 가지뿐이라 종류를 바꿔도 난이도는 같다
 export const CARGO_R = { squash: 0.31, cabbage: 0.31, tomato: 0.2, zucchini: 0.2, eggplant: 0.2, radish: 0.2, cucumber: 0.2, pea: 0.2, pepper: 0.2, grape: 0.2, apple: 0.2, pear: 0.2 };
