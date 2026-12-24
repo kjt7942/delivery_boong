@@ -2,7 +2,8 @@
 
 꿀송이농장의 장난감만 한 증기 픽업트럭으로 채소와 과일을 농장 이웃집까지 배달하는 미니어처 3D 게임.
 
-- 저장소: 아직 없음 (로컬 폴더)
+- 저장소: https://github.com/kjt7942/delivery_boong
+- 플레이: https://kjt7942.github.io/delivery_boong/ (`main`에 푸시하면 GitHub Actions가 자동 배포)
 - 상태: 아홉 코스를 처음부터 끝까지 할 수 있는 Three.js 프로토타입
 
 ![타이틀](docs/img/new_title.jpg)
