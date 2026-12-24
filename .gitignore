@@ -1,4 +1,6 @@
-# 로컬 전용 문서/자료
-docs/
+# 로컬 전용 문서/자료 (docs/img, 제작 사양서만 공개)
+docs/*
+!docs/img/
+!docs/acorn_delivery_claude_script.md
 
 desktop.ini
