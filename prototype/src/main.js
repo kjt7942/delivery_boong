@@ -150,7 +150,7 @@ const openMenu = m => { leave(); menu.open(m); audio.start(); };
 const goTo = i => { if (i === stageNo) return start(); document.body.classList.add('leaving'); location.search = `?stage=${i + 1}&go`; };
 const menu = createMenu({ save, stageNo, hdr, phone, start: goTo, home: leave, bought: () => audio.arrive() });
 $('open-map').onclick = $('menu').onclick = $('card-map').onclick = () => openMenu('map');
-$('again').onclick = $('retry').onclick = restart; $('pause').onclick = () => rest(true); $('resume').onclick = () => rest(false); $('next').onclick = () => (STAGES[stageNo + 1].need > tierOf(save.car) ? openMenu('map') : goTo(stageNo + 1));
+$('again').onclick = $('retry').onclick = restart; $('pause').onclick = () => rest(true); $('resume').onclick = () => rest(false); $('next').onclick = () => goTo(stageNo + 1);
 $('full').hidden = !document.fullscreenEnabled; $('full').onclick = () => (document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen()).catch(() => {});
 // 새 코스로 넘어온 직후에는 소리가 막혀 있어서 첫 입력에 켠다
 for (const t of ['pointerdown', 'keydown']) addEventListener(t, () => { if (started && !paused) audio.start(); });
@@ -204,7 +204,7 @@ function tickArrive(dt) {
     const best = !auto && record(save, stageNo, n, all, sim.time);
     save.money += pay; store(localStorage, save);
     $('pay').textContent = `+${won(pay)}`;
-    $('time').textContent = `${best ? '새 기록! ' : ''}${sim.time.toFixed(1)}초${sim.falls ? `, 도랑에 ${sim.falls}번 빠짐` : ''}`; $('card').hidden = false; $('again').focus({ focusVisible: false });
+    $('time').textContent = `${best ? '새 기록! ' : ''}${sim.time.toFixed(1)}초${sim.falls ? `, 도랑에 ${sim.falls}번 빠짐` : ''}`; $('card').hidden = false; if ($('next').hidden) $('again').focus({ focusVisible: false }); else document.activeElement?.blur(); // 다음 코스가 있으면 Enter가 그리로 간다(keydown 처리)
   }
 }
 
@@ -231,7 +231,7 @@ function tickHud(dt) {
     else if (Math.abs(sim.gust) > 2) h = '옆바람이 세요. 가운데를 지키세요';
     else if (sim.falls === 0 && Math.abs(sim.speed) > 4.5 && STAGE.canals.some(c => c.a + sim.z > 1 && c.a + sim.z < 14)) h = '널다리예요. 속도를 줄이세요';
     else if (sim.steam < 20 && (sim.surface === 'water' || sim.surface === 'frozen' || sim.steam < 6)) h = STAGE.frozen ? (t ? '멈추고 물 채우기로 눈을 녹이세요' : '멈추고 Space로 눈을 녹여 물을 채우세요') : t ? '멈추고 물 채우기를 누르세요' : '멈추고 Space로 물을 채우세요';
-    else if (sim.surface === 'bog' && tierOf(save.car) < STAGE.need) h = `${carName(STAGE.need)} 이상이어야 지나가요. 차고에서 바꿔 오세요`;
+    else if (sim.surface === 'bog' && tierOf(save.car) < STAGE.need) h = `진창이에요. 저속 기어로 버티세요. ${carName(STAGE.need)}면 수월해요`;
     else if (next = STAGE.forks?.find(q => q.a + sim.z > 0 && q.a + sim.z < 14)) h = next.water > 0 ? '갈림길! 오른쪽은 물웅덩이, 왼쪽은 진흙길' : '갈림길! 왼쪽은 물웅덩이, 오른쪽은 진흙길';
     else if ((sim.surface === 'mud' || sim.surface === 'bog') && !readInput().low) h = t ? '진흙에서는 저속 기어' : '진흙에서는 Shift로 저속 기어';
     else if (hintT > 1 && !sim.filling) h = t ? '왼쪽을 끌어 조향, 오른쪽을 눌러 출발' : 'W로 출발, A와 D로 조향';

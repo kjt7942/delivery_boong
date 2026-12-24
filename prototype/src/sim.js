@@ -53,15 +53,15 @@ function step(m, input, dt) {
   const surf = SURFACES[m.surface], sp = m.spec;
   let grip = low ? surf.lowGrip : surf.grip;
   if (m.surface === 'mud' || m.surface === 'bog') grip += (1 - grip) * sp.mud;
-  const stuck = m.surface === 'bog' && (sp.tier ?? 0) < STAGE.need; // 힘이 모자란 차는 진창에 박힌다 (후진은 된다)
+  const weak = m.surface === 'bog' && (sp.tier ?? 0) < STAGE.need; // 힘이 모자란 차는 진창에서 훨씬 느려진다
 
   // 증기가 떨어져도 최저 출력은 남긴다. 저속 기어는 진흙 오르막을 넘을 만큼 (막다른 상태 방지)
   const idle = low ? 0.85 : 0.3, fuel = Math.min(1, m.steam / 25), power = idle + (1 - idle) * fuel;
   const tired = T.emptyTop + (1 - T.emptyTop) * fuel; // 증기가 25 아래로 떨어지면 최고 속도도 줄어든다
   const e = 0.6, slope = (height(m.x + fx * e, m.z + fz * e) - height(m.x - fx * e, m.z - fz * e)) / (2 * e);
   const top = (low ? T.topLow : T.topHigh) * sp.top;
-  let a = -slope * T.gravity - (stuck && vF > 0 ? 8 : surf.drag) * vF;
-  if (throttle > 0) a += T.accel * sp.power * throttle * power * grip * (stuck ? 0.03 : 1) * (m.surface === 'mud' && !low ? Math.min(sp.slip, STAGE.climbSlip ?? 1) : 1) * Math.max(0, Math.min(1 - vF / top, (top * tired - vF) * 2)); // 상한만 낮추고 저속에서 언덕 오르는 힘은 그대로
+  let a = -slope * T.gravity - (weak ? surf.drag * 2 : surf.drag) * vF;
+  if (throttle > 0) a += T.accel * sp.power * throttle * power * grip * (weak ? 0.8 : 1) * (m.surface === 'mud' && !low ? Math.min(sp.slip, STAGE.climbSlip ?? 1) : 1) * Math.max(0, Math.min(1 - vF / top, (top * tired - vF) * 2)); // 상한만 낮추고 저속에서 언덕 오르는 힘은 그대로
   else if (throttle < 0) a += vF > 0.3 ? T.brake * grip * throttle : T.accel * 0.6 * throttle * grip * Math.max(0, 1 + vF / T.reverse);
   vF += a * dt;
   const hold = brake ? T.brake * grip : throttle === 0 ? 1.6 : 0;       // 제동 또는 구름 저항

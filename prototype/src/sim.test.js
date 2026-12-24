@@ -168,12 +168,12 @@ for (let i = 0; i < 200; i++) bound(60 / (ratio * ratio), false);
 assert(ratio < 1.3);
 // 코스는 앞 코스에서 별을 받아야 열린다
 { const p = newSave(); assert(isOpen(p, 0) && !isOpen(p, 1)); record(p, 0, 1, 5, 80); assert(isOpen(p, 1) && !isOpen(p, 2)); }
-// 10~14코스: 앞 차는 진창에 박히고, 그 코스의 차는 빠지지 않고 제한 시간 안에 끝낸다. 코스는 점점 길어진다
+// 10~14코스: 어느 차든 도전해 끝낼 수 있고, 권장 차는 여유 있게 끝낸다. 코스는 점점 길어진다
 const ids = Object.keys(CARS);
 for (let i = 9; i < 14; i++) {
   setStage(i); assert(STAGE.goal > 280 + (i - 10) * 30);
   const drive = car => { const m = createSim(specOf({ ...newSave(), car })); let far = 0; run(m, q => { far = Math.max(far, -q.z); return autopilot(q, 5.5); }, STAGE.limit + 5, () => m.phase !== 'drive'); return { m, far }; };
-  const weak = drive(ids[STAGE.need - 1]); assert.equal(weak.m.phase, 'fail'); assert(weak.far < STAGE.bogs[0][0] + 6, `${i + 1}단계 약한 차가 ${weak.far.toFixed(0)}까지 감`);
+  { const { m } = drive('cub'); console.log(`cub ${i + 1}단계: ${m.phase} ${m.time.toFixed(1)}s/${STAGE.limit}, s ${(-m.z).toFixed(0)}/${STAGE.goal}, 화물 ${m.kept()}/${m.cargo.length}`); assert.equal(m.phase, 'arrive', `${i + 1}단계 기본 차 도전 불가`); }
   for (let k = STAGE.need; k < ids.length; k++) { const { m } = drive(ids[k]);
     console.log(`${ids[k]} ${i + 1}단계: ${m.phase} ${m.time.toFixed(1)}s/${STAGE.limit}, s ${(-m.z).toFixed(0)}/${STAGE.goal}, 화물 ${m.kept()}/${m.cargo.length}, 빠짐 ${m.falls}, 부딪힘 ${m.hits}`);
     assert.equal(m.phase, 'arrive'); assert(m.kept() >= 3); assert(m.time < STAGE.limit * 0.85); }

@@ -157,14 +157,17 @@ export function buildPickup(scene, look = { car: 'classic', color: 0x74b3c6, opt
     add(box(hw * 2 + 0.06, top + 0.1, 0.05, 0.02), blue, 0, y + top / 2 - 0.05, z + s * (hl + 0.03));
     const e = add(lip, blue, 0, y + top, z + s * (hl + 0.03)); e.rotation.z = Math.PI / 2; e.scale.y = hw * 2;
   }
-  // 첫 차는 옛 심볼, 나머지는 새 심볼(문)과 새 가로형 로고(뒷문)
+  // 문에는 둥근 심볼(첫 차는 옛것), 뒷문에는 가로형 로고
   const badge = decal(512, 512, g => g.drawImage(cub ? OLD : NEW, 0, 0, 512, 512));
-  const wide = own ? badge : decal(1152, 384, g => {
+  const { r, g: green, b: blue_ } = new THREE.Color(look.color), pale = 0.21 * r + 0.72 * green + 0.07 * blue_ > 0.35; // 밝은 차에는 초록 글씨
+  const wide = decal(1152, 384, g => {
     // 선이 가늘어서 겹쳐 그려 굵히고, 차 색에 맞춰 칠한다
     for (let i = 0; i < 9; i++) g.drawImage(WIDE, i % 3 * 2 - 2, Math.floor(i / 3) * 2 - 2, 1152, 384);
-    g.globalCompositeOperation = 'source-in'; g.fillStyle = mini ? '#24451f' : '#fff6de'; g.fillRect(0, 0, 1152, 384);
+    g.globalCompositeOperation = 'source-in'; g.fillStyle = pale ? '#24451f' : '#fff6de'; g.fillRect(0, 0, 1152, 384);
   });
-  add(own ? new THREE.CircleGeometry(0.2, 48) : new THREE.PlaneGeometry(0.93, 0.31), wide, 0, y + (own ? 0.14 : 0.13), z + hl + (own ? 0.11 : 0.058)).castShadow = false;
+  // 포터는 가로 후미등 위로, 은빛 차는 라이트바 아래로 피한다
+  const [wideW, wideY] = look.car === 'porter' ? [0.78, 0.19] : look.car === 'prism' ? [0.84, 0.11] : [0.93, 0.13];
+  add(new THREE.PlaneGeometry(wideW, wideW / 3), wide, 0, y + wideY, z + hl + (own ? 0.11 : 0.058)).castShadow = false;
   for (const s of [-1, 1]) { const d = add(new THREE.CircleGeometry(own ? 0.17 : 0.19, 48), badge, s * (own ? 0.743 : 0.588), own ? 0.88 : 0.7, -0.06); d.rotation.y = s * Math.PI / 2; d.castShadow = false; }
   add(box(0.34, 0.12, 0.02, 0.01), chrome, 0, own ? 0.47 : 0.5, z + hl + (own ? 0.19 : 0.08));
 
