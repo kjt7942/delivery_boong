@@ -25,16 +25,27 @@ assert.equal(wild.phase, 'arrive'); assert(wild.kept() < calm.kept());
 
 // 증기 0에서도 진흙 오르막을 저속 기어로 넘는다
 const empty = createSim(); empty.place(86); empty.steam = 0;
-run(empty, m => ({ ...autopilot(m), low: true }), 90, () => -empty.z > 118);
+run(empty, m => ({ ...autopilot(m), throttle: 1, brake: false, low: true }), 90, () => -empty.z > 118);
 assert(-empty.z > 118, `증기 0에서 막힘 s=${-empty.z}`);
 
 // 진흙에서는 저속 기어가 고속 기어보다 힘이 좋다
-const climb = low => { const m = createSim(); m.place(92); run(m, q => ({ ...autopilot(q), throttle: 1, low }), 3); return -m.z; };
+const climb = low => { const m = createSim(); m.place(92); run(m, q => ({ ...autopilot(q), throttle: 1, brake: false, low }), 3); return -m.z; };
 assert(climb(true) > climb(false));
 
 // 물에서 채우는 것이 맨땅보다 빠르다
 const fill = s => { const m = createSim(); m.place(s); m.steam = 10; run(m, () => ({ throttle: 0, steer: 0, brake: true }), 1); return m.steam; };
 assert(fill(68) > fill(10) + 15);
+
+// 증기가 떨어지면 최고 속도가 줄고, 언 웅덩이는 눈을 녹이는 것이라 맨땅과 같은 속도로 찬다
+const dist = steam => { const m = createSim(); run(m, q => { q.steam = steam; return { ...autopilot(q, 99), throttle: 1, brake: false }; }, 10); return -m.z; };
+assert(dist(0) < dist(100) * 0.6, `빈 증기 ${dist(0)} ${dist(100)}`);
+setStage(8); assert.equal(surfaceAt(pathX(75), -75), 'frozen'); assert(Math.abs(fill(75) - fill(10)) < 0.01); setStage(0);
+
+// 작은 웅덩이: 어디서든 물로 채워지고, 물과 물 사이가 너무 멀지 않다
+for (let i = 0; i < 8; i++) { setStage(i); let last = (STAGE.pond[1] + STAGE.pond[2]) / 2;
+  for (const p of STAGE.puddles) { assert.equal(surfaceAt(pathX(p), -p), 'water', `${i + 1}단계 웅덩이 ${p}`); assert(p - last <= 80, `${i + 1}단계 물 간격 ${p - last}`); last = p; }
+  assert(STAGE.goal - last <= 90, `${i + 1}단계 마지막 구간 ${STAGE.goal - last}`); }
+setStage(0);
 
 // 2단계: 다리를 조심히 건너면 한 번도 빠지지 않고 완주한다
 setStage(1);
@@ -66,11 +77,11 @@ for (const i of [0, 1, 2, 3, 4]) {
 // 꼬마 픽업은 진흙 오르막에서 저속 기어가 아니면 뒤로 미끄러진다 (진흙 타이어를 달아도)
 for (const i of [0, 1, 2, 3, 4]) for (const opts of [[], ['tires']]) {
   setStage(i); const start = STAGE.climb[0] + 8;
-  const go = low => { const m = createSim(specOf({ ...newSave(), opts: { cub: opts } })); m.place(start); run(m, q => ({ ...autopilot(q), throttle: 1, low }), 4); return -m.z - start; };
+  const go = low => { const m = createSim(specOf({ ...newSave(), opts: { cub: opts } })); m.place(start); run(m, q => ({ ...autopilot(q), throttle: 1, brake: false, low }), 4); return -m.z - start; };
   assert(go(false) < 0.5, `${i + 1}단계 고속 ${go(false)}`); assert(go(true) > 4, `${i + 1}단계 저속 ${go(true)}`);
   // 아래에서 탄력을 받아 와도 고속 기어로는 꼭대기에 못 간다
   const run_up = createSim(specOf({ ...newSave(), opts: { cub: opts } })); run_up.place(STAGE.climb[0] - 12); let far = 0;
-  run(run_up, q => { far = Math.max(far, -q.z); return { ...autopilot(q), throttle: 1, low: false }; }, 40);
+  run(run_up, q => { far = Math.max(far, -q.z); return { ...autopilot(q), throttle: 1, brake: false, low: false }; }, 40);
   assert(far < STAGE.climb[1] - 5, `${i + 1}단계 고속으로 ${far}까지 올라감`);
 }
 // 4·5단계: 다른 차로도 완주하고, 웅덩이 물이 새지 않는다
@@ -89,7 +100,7 @@ for (const i of [5, 6, 7, 8]) for (const car of ['cub', 'mini', 'classic']) {
   assert.equal(m.phase, 'arrive'); assert.equal(m.falls, 0); assert(m.kept() >= 3); assert(m.time < STAGE.limit * 0.85);
   for (const s of STAGE.checkpoints) assert(STAGE.movers.every(o => Math.abs(o.s - s) > 3), `체크포인트 ${s} 위에 장애물`);
   for (let s = STAGE.pond[0] - 4; s <= STAGE.pond[3] + 4; s++) for (const o of [-12, 12]) assert(height(pathX(s) + o, -s) > WATER_Y, `${i + 1}단계 물이 새는 곳 s=${s}`);
-  const start = STAGE.climb[0] + 8, go = low => { const q = createSim(specOf(newSave())); q.place(start); run(q, k => ({ ...autopilot(k), throttle: 1, low }), 4); return -q.z - start; };
+  const start = STAGE.climb[0] + 8, go = low => { const q = createSim(specOf(newSave())); q.place(start); run(q, k => ({ ...autopilot(k), throttle: 1, brake: false, low }), 4); return -q.z - start; };
   assert(go(false) < 0.5 && go(true) > 4, `${i + 1}단계 진흙 오르막`);
 }
 // 3단계 돌길: 가운데로 곧장 가면 줄마다 부딪히고, 빈 쪽으로 가면 안 부딪힌다. 막힌 쪽 가장자리로도 못 지나간다
@@ -102,11 +113,11 @@ for (const o of STAGE.movers) {
 for (const car of ['cub', 'mini', 'classic']) { const m = createSim(specOf({ ...newSave(), car })); run(m, q => autopilot(q, 5.5), 150, () => m.phase !== 'drive'); console.log(`${car} ${n + 1}단계 돌길: ${m.time.toFixed(1)}s/${STAGE.limit}, 화물 ${m.kept()}/${m.cargo.length}, 빠짐 ${m.falls}, 부딪힘 ${m.hits}`); assert.equal(m.phase, 'arrive'); assert.equal(m.hits, 0); assert(m.time < STAGE.limit * 0.85 && m.kept() >= 4); } }
 // 4단계부터 진흙 언덕: 어떤 차와 부품이든 고속 기어로는 탄력을 받아도 못 오르고, 저속 기어면 증기 0에서도 오른다
 for (let i = 3; i < 9; i++) for (const car of ['cub', 'mini', 'classic']) for (const opts of [[], ['tires'], ['tires', 'boiler', 'springs', 'rails']]) {
-  setStage(i); const up = (low, steam) => { const m = createSim(specOf({ ...newSave(), car, opts: { [car]: opts } })); m.place(STAGE.climb[0] - 6); m.steam = steam; if (!low) { m.vx = -Math.sin(m.yaw) * 9; m.vz = -Math.cos(m.yaw) * 9; } let far = 0; run(m, q => { far = Math.max(far, -q.z); return { ...autopilot(q), throttle: 1, brake: false, low }; }, 40, () => far > STAGE.climb[1] + 3); return far; };
+  setStage(i); const up = (low, steam) => { const m = createSim(specOf({ ...newSave(), car, opts: { [car]: opts } })); m.place(STAGE.climb[0] - 6); m.steam = steam; if (!low) { m.vx = -Math.sin(m.yaw) * 9; m.vz = -Math.cos(m.yaw) * 9; } let far = 0; run(m, q => { far = Math.max(far, -q.z); return { ...autopilot(q), throttle: 1, brake: false, low }; }, 60, () => far > STAGE.climb[1] + 3); return far; };
   const hi = up(false, 100), lo = up(true, 0); console.log(`${i + 1}단계 언덕 ${car} ${opts.length}: 고속 ${hi.toFixed(0)}, 저속 ${lo.toFixed(0)} / ${STAGE.climb[1]}`); assert(hi < STAGE.climb[1] - 4 && lo > STAGE.climb[1] + 3);
 }
 // 가장 약한 차가 증기 0이어도 저속 기어면 모든 코스의 오르막을 넘는다
-for (let i = 0; i < 9; i++) { setStage(i); const m = createSim(specOf(newSave())); m.place(STAGE.climb[0] - 4); m.steam = 0; run(m, q => ({ ...autopilot(q), low: true }), 40, () => -m.z > STAGE.climb[1] + 3); assert(-m.z > STAGE.climb[1] + 3, `${i + 1}단계 증기 0에서 막힘 s=${-m.z}`); }
+for (let i = 0; i < 9; i++) { setStage(i); const m = createSim(specOf(newSave())); m.place(STAGE.climb[0] - 4); m.steam = 0; run(m, q => ({ ...autopilot(q), throttle: 1, brake: false, low: true }), 60, () => -m.z > STAGE.climb[1] + 3); assert(-m.z > STAGE.climb[1] + 3, `${i + 1}단계 증기 0에서 막힘 s=${-m.z}`); }
 // 장애물에 부딪히면 밀려나고, 빙판은 맨땅보다 훨씬 늦게 멈춘다
 setStage(5); { const o = STAGE.movers[0], m = createSim(); m.place(o.s - 4); m.time = (0.25 - o.p + 1) % 1 * o.t; run(m, () => ({ throttle: 1, steer: 0 }), 2); assert(m.hits >= 1, '달팽이를 뚫고 지나감'); }
 // 다람쥐가 쉬는 동안에는 도토리와 몸 둘 다 막지만 빈 쪽으로는 지나갈 수 있다
@@ -114,7 +125,7 @@ setStage(7); { const o = STAGE.movers[0], pass = side => { const m = createSim()
 setStage(8); { const stop = s => { const m = createSim(); m.place(s); m.vz = -5; run(m, () => ({ throttle: 0, steer: 0, brake: true }), 1.5); return -m.z - s; }; assert.equal(surfaceAt(pathX(45), -45), 'ice'); assert(stop(40) > stop(4) * 2.5);
   // 언 웅덩이: 물에 잠기지 않고, 맨 빙판보다도 더 미끄럽고, 증기가 없어도 빠져나온다
   assert.equal(surfaceAt(pathX(75), -75), 'frozen'); assert.equal(height(pathX(75), -75), WATER_Y); assert(stop(71) > stop(40));
-  for (const s of [66, 75, 82]) { const m = createSim(specOf(newSave())); m.place(s); m.steam = 0; run(m, q => ({ ...autopilot(q), throttle: 1, brake: false, low: true }), 20, () => -m.z > 92); assert(-m.z > 92, `언 웅덩이에 갇힘 ${s}`); }
+  for (const s of [66, 75, 82]) { const m = createSim(specOf(newSave())); m.place(s); m.steam = 0; run(m, q => ({ ...autopilot(q), throttle: 1, brake: false, low: true }), 40, () => -m.z > 92); assert(-m.z > 92, `언 웅덩이에 갇힘 ${s}`); }
   const c = STAGE.canals[0], mid = (c.a + c.b) / 2; assert(inCanal(pathX(mid) + c.half + 0.6, -mid)); // 도랑은 얼어도 빠진 것으로 친다
   // 눈덩이: 양쪽 언덕을 오가고, 언덕 끝에서 느리고 길 가운데에서 빠르다
   for (const o of STAGE.movers) { const q = Array.from({ length: 401 }, (_, i) => moverAt(o, o.t * i / 400).side), v = q.slice(1).map((x, i) => [Math.abs(x - q[i]) / o.t * 400, Math.abs(x)]); assert(Math.min(...q) < -5.5 && Math.max(...q) > 5.5 && Math.abs(q[0] - q[400]) < 0.01); const mean = f => { const l = v.filter(([, x]) => f(x)); return l.reduce((a, [b]) => a + b, 0) / l.length; }; assert(mean(x => x < 2) > mean(x => x > 6) * 1.8); assert(Math.max(...v.map(([a]) => a)) < 7); } }

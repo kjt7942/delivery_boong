@@ -90,6 +90,7 @@
   .pin b span { rotate: 45deg; }
   .pin[aria-pressed=true] b { background: var(--tomato); color: #fff; box-shadow: -3px 3px 0 #a8321a, 0 6px 18px #14200e66; scale: 1.24; }
   .pin .stars { margin-top: 10px; padding: 2px 8px; border-radius: 12px; background: #243f1fd9; }
+  #prev-course { left: var(--l); } #next-course { right: var(--r); } #map .arrow:disabled { visibility: hidden; }
   .stars { display: flex; gap: 2px; font-size: 13px; }
   .stars svg { width: 1.25em; height: 1.25em; fill: #ffffff40; stroke: none; } .stars svg.on { fill: var(--honey); }
   #ticket { position: absolute; left: 50%; bottom: var(--b); translate: -50% 0; width: min(1040px, calc(100vw - 36px)); display: grid; grid-template-columns: 1fr auto auto; align-items: center; gap: 12px 30px; padding: 20px 24px 22px 28px; border-radius: 28px; background: var(--cream); box-shadow: 0 14px 36px #14200e66; }
@@ -156,12 +157,12 @@
   }
   /* 세운 휴대폰 */
   @media (orientation: portrait) {
-    .bar { gap: 9px; } .bar h2 { font-size: 24px; } .coin { font-size: 18px; min-height: 44px; padding-right: 14px; } .swap span { display: none; } .swap { width: 54px; padding: 0; border-radius: 50%; }
+    .bar { gap: 9px; } .bar h2 { font-size: 22px; white-space: nowrap; } .coin { font-size: 17px; min-height: 44px; padding-right: 12px; } .swap span { display: none; } .swap { width: 54px; padding: 0; border-radius: 50%; }
     #parts { left: 0; right: 0; bottom: 0; top: auto; width: auto; height: 208px; max-height: none; border-radius: 26px 26px 0 0; padding-bottom: env(safe-area-inset-bottom); } #parts h4 { padding: 14px 18px 8px; font-size: 19px; }
     #parts ul { display: flex; gap: 10px; padding: 0 16px 14px; } #parts li, #parts li:first-child { flex: 0 0 138px; grid-template-columns: 38px 1fr; gap: 5px 8px; padding: 10px; border: 0; border-radius: 18px; background: var(--cream-2); align-content: space-between; } .part { width: 38px; height: 38px; border-radius: 12px; font-size: 15px; } #parts b { font-size: 16px; line-height: 1.15; } #parts small { display: none; } .price { grid-column: 1 / -1; }
     #car-info { left: 18px; right: 18px; width: auto; bottom: calc(222px + env(safe-area-inset-bottom)); text-align: center; } #specs { margin-bottom: 14px; padding: 11px 14px; gap: 5px; text-align: left; }
-    .arrow { top: 33%; } #next-car { right: 18px; }
-    #ticket { grid-template-columns: 1fr; gap: 13px; padding: 20px; width: calc(100vw - 24px); bottom: max(12px, env(safe-area-inset-bottom)); } #start-course { min-height: 62px; } #facts { justify-content: start; gap: 6px 26px; }
+    .arrow { top: 33%; } #garage .arrow { top: 24%; } #next-car { right: 18px; }
+    #ticket { grid-template-columns: minmax(0, 1fr); gap: 13px; padding: 20px; width: calc(100vw - 24px); bottom: max(12px, env(safe-area-inset-bottom)); } #start-course { min-height: 62px; } #facts { display: flex; flex-wrap: wrap; gap: 6px 22px; }
     #title { justify-content: space-between; align-items: center; padding: max(9vh, var(--t)) 24px max(7vh, var(--b)); } #title h1 { --u: min(18.5vw, 11vh); text-align: center; } #title .btn { width: min(420px, 100%); min-height: 84px; font-size: 34px; }
     #steam { width: 124px; } #route { top: calc(var(--t) + 69px); width: calc(100vw - 124px - 62px); left: auto; right: var(--r); translate: 0 0; } #clock { margin-top: 10px; } #hint { bottom: calc(var(--b) + 200px); font-size: 17px; }
     #card { place-content: end center; padding: 0 0 max(20px, var(--b)); }
@@ -208,6 +209,7 @@
 
 <div id="map" class="screen" hidden>
   <div class="drag"></div><div id="pins"></div>
+  <button id="prev-course" class="btn round arrow" aria-label="이전 코스"><svg class="i"><use href="#i-back"/></svg></button><button id="next-course" class="btn round arrow" aria-label="다음 코스"><svg class="i"><use href="#i-next"/></svg></button>
   <div class="bar"><button class="btn round home" aria-label="처음으로"><svg class="i"><use href="#i-back"/></svg></button><h2>농장 지도</h2><span class="coin" aria-label="모은 돈"></span><button id="to-garage" class="btn swap" aria-label="차고"><svg class="i"><use href="#i-car"/></svg><span>차고</span></button></div>
   <section id="ticket" aria-live="polite"><div><h3 id="course-name"></h3><p id="course-intro"></p></div><ul id="facts"></ul><button id="start-course" class="btn go">출발</button></section>
 </div>

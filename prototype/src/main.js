@@ -229,7 +229,7 @@ function tickHud(dt) {
     else if (Math.abs(sim.speed) > 4.2 && Math.max(roughAt(-sim.z), roughAt(4 - sim.z)) > 0.1) h = '울퉁불퉁한 길이에요. 천천히 가야 짐이 안 튀어요';
     else if (Math.abs(sim.gust) > 2) h = '옆바람이 세요. 가운데를 지키세요';
     else if (sim.falls === 0 && Math.abs(sim.speed) > 4.5 && STAGE.canals.some(c => c.a + sim.z > 1 && c.a + sim.z < 14)) h = '널다리예요. 속도를 줄이세요';
-    else if (sim.steam < 20 && (sim.surface === 'water' || sim.surface === 'frozen' || sim.steam < 6)) h = t ? '멈추고 물 채우기를 누르세요' : '멈추고 Space로 물을 채우세요';
+    else if (sim.steam < 20 && (sim.surface === 'water' || sim.surface === 'frozen' || sim.steam < 6)) h = STAGE.frozen ? (t ? '멈추고 물 채우기로 눈을 녹이세요' : '멈추고 Space로 눈을 녹여 물을 채우세요') : t ? '멈추고 물 채우기를 누르세요' : '멈추고 Space로 물을 채우세요';
     else if (sim.surface === 'mud' && !readInput().low) h = t ? '진흙에서는 저속 기어' : '진흙에서는 Shift로 저속 기어';
     else if (hintT > 1 && !sim.filling) h = t ? '왼쪽을 끌어 조향, 오른쪽을 눌러 출발' : 'W로 출발, A와 D로 조향';
   }

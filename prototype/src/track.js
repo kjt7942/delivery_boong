@@ -28,6 +28,8 @@ const zone = ([a, b, c, d], s) => ss(a, b, s) * (1 - ss(c, d, s));
 export const base = s => STAGE.climb[2] * ss(STAGE.climb[0], STAGE.climb[1], s);
 const canalK = (c, s) => ss(c.a, c.a + 1.6, s) * (1 - ss(c.b - 1.6, c.b, s));
 export const canalWater = c => base((c.a + c.b) / 2) - CANAL_WATER;
+// 뒤쪽 구간의 작은 물웅덩이 (STAGE.puddles: 중심 거리들). 수면은 그 자리 길 높이를 따라간다
+export const puddleY = p => base(p) - 0.1;
 const houseDist = (x, z) => Math.hypot(x - HOUSE.x, z - HOUSE.z);
 
 // 울퉁불퉁한 구간에 들어온 정도(0~1)
@@ -43,6 +45,7 @@ export function ground(x, z) {
   y += zone(STAGE.mud, s) * noise(x * 0.8 + 9, z * 0.8) * 0.26;           // 진흙 덩어리
   if (STAGE.rough) y += STAGE.ridge * roughAt(s) * (1 - ss(3, 4.4, d)) * Math.sin(s * 2.15 + side * 0.9 + 2 * noise(x * 0.35, z * 0.35)); // 빨래판처럼 골이 진 길. 비스듬해서 좌우로도 흔들린다
   y -= 0.85 * zone(STAGE.pond, s) * (1 - ss(3.5, 8, d));                  // 웅덩이
+  for (const p of STAGE.puddles ?? []) y += (b - 0.3 - y) * zone([p - 4, p - 2, p + 2, p + 4], s) * (1 - ss(1.8, 3.2, d));
   for (const c of STAGE.canals) {
     const near = ss(c.a - 4, c.a - 1, s) * (1 - ss(c.b + 1, c.b + 4, s)) * (1 - ss(2.5, 5, d));
     y += (b - y) * near;                                                  // 다리 앞뒤는 평평하게
@@ -119,6 +122,7 @@ export function surfaceAt(x, z) {
   const s = -z, [p0, , , p1] = STAGE.pond;
   if (STAGE.canals.length && deck(x, z) !== null) return 'wood';
   if ((s > p0 - 4 && s < p1 + 4 && ground(x, z) < WATER_Y - 0.03) || inCanal(x, z)) return STAGE.frozen ? 'frozen' : 'water';
+  if (STAGE.puddles?.some(p => Math.abs(s - p) < 4 && ground(x, z) < puddleY(p) - 0.03)) return 'water';
   if (Math.abs(pathDist(x, s)) > 4.2 && houseDist(x, z) > 13) return 'grass';
   if (STAGE.ice && iceAt(x, s) > 0.5) return 'ice';
   if (zone(STAGE.mud, s) > 0.4) return 'mud';
@@ -130,6 +134,7 @@ export function blendAt(x, z) {
   const s = -z, d = Math.abs(pathDist(x, s)), y = ground(x, z), [p0, , , p1] = STAGE.pond;
   let shore = s > p0 - 7 && s < p1 + 6 ? 1 - ss(WATER_Y, WATER_Y + 0.35, y) : 0;
   for (const c of STAGE.canals) if (s > c.a - 1 && s < c.b + 1) shore = Math.max(shore, 1 - ss(canalWater(c), canalWater(c) + 0.7, y));
+  for (const p of STAGE.puddles ?? []) if (Math.abs(s - p) < 5) shore = Math.max(shore, 1 - ss(puddleY(p), puddleY(p) + 0.25, y));
   if (STAGE.frozen) shore *= 0.3; // 언 물가는 질척이지 않고 눈이 쌓인다
   // 질퍽한 길: 바퀴 자국과 움푹한 곳에 진흙과 빗물이 고인다
   const soak = STAGE.soggy ? (1 - ss(3.2, 5.5, d)) * Math.min(1, 0.45 + 0.5 * ss(0.3, 0.7, noise(x * 0.55 + 4, z * 0.4)) + 0.4 * Math.exp(-(((d - 0.8) / 0.4) ** 2))) : 0;

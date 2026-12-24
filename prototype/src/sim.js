@@ -5,7 +5,7 @@ import { CARGO_R } from './stages.js';
 export const TUNE = {
   accel: 9.5, brake: 13, topHigh: 9.5, topLow: 4, reverse: 3, gravity: 11,
   steer: 0.55, wheelbase: 1.65, sideGrip: 7,
-  steamUse: 3.2, steamSlope: 5, steamWater: 34, steamDry: 7,
+  steamUse: 3.2, steamSlope: 5, steamWater: 34, steamDry: 7, emptyTop: 0.35,
   spring: 190, damper: 15, bodyGravity: 20,
 };
 export const BED = { hw: 0.52, hl: 0.54, wall: 0.4, y: 0.68, z: 1.1 }; // 짐칸 (차 로컬 좌표)
@@ -16,7 +16,7 @@ const STOCK = { power: 1, top: 1, steamUse: 1, wall: BED.wall, mud: 0, soft: 1, 
 export function createSim(spec) {
   const sim = { cargo: [], spec: { ...STOCK, ...spec } };
   sim.reset = () => {
-    Object.assign(sim, { phase: 'drive', time: 0, steam: 100, cp: 0, wet: 0, mud: 0, filling: false, falls: 0, hits: 0, hitT: 0 });
+    Object.assign(sim, { phase: 'drive', time: 0, steam: 100, cp: 0, wet: 0, mud: 0, filling: false, refill: false, falls: 0, hits: 0, hitT: 0 });
     sim.cargo = STAGE.cargo.map(([kind, x, z], i) => ({ id: i, kind, r: CARGO_R[kind], state: 'bed', x, y: CARGO_R[kind], z, vx: 0, vy: 0, vz: 0 }));
     sim.place(0);
   };
@@ -55,10 +55,12 @@ function step(m, input, dt) {
   if (m.surface === 'mud') grip += (1 - grip) * sp.mud;
 
   // 증기가 떨어져도 최저 출력은 남긴다. 저속 기어는 진흙 오르막을 넘을 만큼 (막다른 상태 방지)
-  const idle = low ? 0.85 : 0.3, power = idle + (1 - idle) * Math.min(1, m.steam / 25);
+  const idle = low ? 0.85 : 0.3, fuel = Math.min(1, m.steam / 25), power = idle + (1 - idle) * fuel;
+  const tired = T.emptyTop + (1 - T.emptyTop) * fuel; // 증기가 25 아래로 떨어지면 최고 속도도 줄어든다
   const e = 0.6, slope = (height(m.x + fx * e, m.z + fz * e) - height(m.x - fx * e, m.z - fz * e)) / (2 * e);
+  const top = (low ? T.topLow : T.topHigh) * sp.top;
   let a = -slope * T.gravity - surf.drag * vF;
-  if (throttle > 0) a += T.accel * sp.power * throttle * power * grip * (m.surface === 'mud' && !low ? Math.min(sp.slip, STAGE.climbSlip ?? 1) : 1) * Math.max(0, 1 - vF / ((low ? T.topLow : T.topHigh) * sp.top));
+  if (throttle > 0) a += T.accel * sp.power * throttle * power * grip * (m.surface === 'mud' && !low ? Math.min(sp.slip, STAGE.climbSlip ?? 1) : 1) * Math.max(0, Math.min(1 - vF / top, (top * tired - vF) * 2)); // 상한만 낮추고 저속에서 언덕 오르는 힘은 그대로
   else if (throttle < 0) a += vF > 0.3 ? T.brake * grip * throttle : T.accel * 0.6 * throttle * grip * Math.max(0, 1 + vF / T.reverse);
   vF += a * dt;
   const hold = brake ? T.brake * grip : throttle === 0 ? 1.6 : 0;       // 제동 또는 구름 저항
@@ -81,10 +83,10 @@ function step(m, input, dt) {
   const ax = (m.vx - oldVx) / dt, az = (m.vz - oldVz) / dt, k = Math.min(1, dt * 14);
   m.aF += (ax * fx + az * fz - m.aF) * k; m.aR += (ax * rx + az * rz - m.aR) * k;
 
-  // 증기: 달리면 줄고, 멈춰서 Space로 채운다 (물 위에서 훨씬 빠름)
+  // 증기: 달리면 줄고, 멈춰서 Space로 채운다 (물 위에서 훨씬 빠름. 언 웅덩이는 눈을 녹이는 것이라 맨땅 속도)
   m.steam -= Math.abs(throttle) * (T.steamUse + Math.max(0, slope) * T.steamSlope) * sp.steamUse * dt;
   m.filling = m.phase === 'drive' && !!brake && Math.abs(vF) < 0.4 && m.steam < 100;
-  if (m.filling) m.steam += (m.surface === 'water' || m.surface === 'frozen' ? T.steamWater : T.steamDry) * dt;
+  if (m.filling) m.steam += (m.surface === 'water' ? T.steamWater : T.steamDry) * dt;
   m.steam = clamp(m.steam, 0, 100);
 
   // 차체: 네 바퀴 높이를 스프링으로 따라간다
@@ -195,8 +197,10 @@ export function autopilot(m, cruise = 7, careful = true) { // careful: 울퉁불
   const dx = pathX(look) + off - m.x, dz = -look + off * pathDx(look) - m.z;
   let err = Math.atan2(-dx, -dz) - m.yaw; err = Math.atan2(Math.sin(err), Math.cos(err));
   const low = m.surface === 'mud' || m.surface === 'ice' || m.surface === 'frozen' || (STAGE.soggy && m.steam < 20 && m.speed < 2);
-  if ((m.surface !== 'water' && m.surface !== 'frozen') || m.steam > 95) m.refill = false; else if (STAGE.movers && m.steam < 50) m.refill = true;
-  if (m.refill) return { throttle: 0, steer: 0, low, brake: true }; // 긴 코스는 웅덩이에서 물을 채우고 간다
+  const wet = m.surface === 'water';
+  const lane = (STAGE.movers ?? []).some(o => o.kind !== 'rock' && o.s - s > -2 && o.s - s < 9); // 건너다니는 것 앞에서는 멈춰 채우지 않는다
+  if (!lane && m.steam < (wet ? 60 : 3)) m.refill = true; else if (m.steam > (wet ? 95 : 60)) m.refill = false;
+  if (m.refill) return { throttle: 0, steer: clamp(-err * 2.2, -1, 1), low, brake: true }; // 웅덩이에서 채우고, 바닥나면 그 자리에서 채운다
   // 앞의 장애물이 지나갈 때쯤 길 가운데 있을 것 같으면 멈춰 기다린다
   for (const o of STAGE.movers ?? []) {
     if (o.kind === 'rock') continue;

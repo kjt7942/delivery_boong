@@ -4,7 +4,7 @@ import { cupGeometry, cupMat, nutGeometry, nutMat } from './squirrel.js';
 import * as THREE from 'three';
 import { FBXLoader } from 'three/addons/loaders/FBXLoader.js';
 import { mergeGeometries, mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
-import { ground, deck, blendAt, pathX, pathDx, pathYaw, pathDist, iceAt, partsAt, canalWater, HOUSE, GOAL_S, STAGE, WATER_Y, noise, ss } from './track.js';
+import { ground, deck, blendAt, pathX, pathDx, pathYaw, pathDist, iceAt, partsAt, canalWater, HOUSE, GOAL_S, STAGE, WATER_Y, puddleY, noise, ss } from './track.js';
 import { createWater } from './water.js';
 import { pumpkinGeometry } from './pickup.js';
 
@@ -85,7 +85,7 @@ function scatter(n, min, max, s0 = -14, s1 = GOAL_S + 26, clear = 9.5) {
   for (let i = 0; i < n * 3 && out.length < n; i++) {
     const s = range(s0, s1), side = rnd() < 0.5 ? -1 : 1, d = min + (max - min) * rnd() ** 1.4;
     const x = pathX(s) + side * d * Math.hypot(1, pathDx(s)), z = -s, y = ground(x, z);
-    if (Math.hypot(x - HOUSE.x, z - HOUSE.z) < clear || (min >= 5 && blocks(x, z)) || (s > p0 - 6 && s < p1 + 6 && y < WATER_Y + 0.05) || STAGE.canals.some(c => s > c.a - 0.5 && s < c.b + 0.5)) continue;
+    if (Math.hypot(x - HOUSE.x, z - HOUSE.z) < clear || (min >= 5 && blocks(x, z)) || (s > p0 - 6 && s < p1 + 6 && y < WATER_Y + 0.05) || STAGE.puddles?.some(p => Math.abs(s - p) < 5 && y < puddleY(p) + 0.05) || STAGE.canals.some(c => s > c.a - 0.5 && s < c.b + 0.5)) continue;
     out.push({ x, y, z, d, s });
   }
   return out;
@@ -96,6 +96,7 @@ export async function buildWorld(scene, camera, sun, theme, low, touch) {
   terrain(scene);
   const water = createWater(scene, camera, uTime, sun, theme, low, touch), [p0, , , p1] = STAGE.pond, mid = (p0 + p1) / 2;
   water.add(pathX(mid), -mid, WATER_Y, 26, p1 - p0 + 10);
+  for (const p of STAGE.puddles ?? []) water.add(pathX(p), -p, puddleY(p), 9, 9);
   for (const c of STAGE.canals) { const m = (c.a + c.b) / 2; water.add(pathX(m), -m, canalWater(c), 72, c.b - c.a - 0.6); }
   bridges(scene);
   (isPumpkin() ? pumpkinField : vegetables)(scene, sun);
