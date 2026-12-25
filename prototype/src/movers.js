@@ -4,6 +4,7 @@ import { chestnut, snowball } from './rollers.js';
 import { snail } from './snail.js';
 import { acorn, squirrel } from './squirrel.js';
 import { buildPlots } from './plots.js';
+import { mergeParts } from './merge.js';
 import { height, moverAt, MOVER_R, pathX, pathDx, pathYaw, STAGE } from './track.js';
 
 const std = (color, o = {}) => new THREE.MeshStandardMaterial({ color, roughness: 0.6, ...o });
@@ -34,7 +35,7 @@ function sign(kind) {
   else { P('M60 196Q110 172 92 138T120 78M150 200Q196 172 176 136T204 76', null, 15, '#3f8fc0'); P('M84 60h88l16 34H68z', '#e8502f', 9); }
   const map = new THREE.CanvasTexture(c); map.colorSpace = THREE.SRGBColorSpace; map.anisotropy = 8;
   const o = new THREE.Group(), wood = std(0x9a6b3c, { roughness: 0.85 }); add(o, new THREE.CylinderGeometry(0.07, 0.09, 2.5, 10), wood, 0, 0.95, -0.08);
-  add(o, new THREE.BoxGeometry(1.42, 1.42, 0.1), wood, 0, 2.2, 0); add(o, new THREE.PlaneGeometry(1.26, 1.26), std(0xffffff, { map }), 0, 2.2, 0.056); return o;
+  add(o, new THREE.BoxGeometry(1.42, 1.42, 0.1), wood, 0, 2.2, 0); add(o, new THREE.PlaneGeometry(1.26, 1.26), std(0xffffff, { map }), 0, 2.2, 0.056); mergeParts(o); return o;
 }
 
 const FACE = new Set(['snail', 'squirrel']); // 가는 쪽을 보는 것

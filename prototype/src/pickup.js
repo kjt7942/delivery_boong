@@ -9,6 +9,7 @@ import { FLAMES, LIFT, MONSTER_AXLES, MONSTER_R, MONSTER_SCALE, MONSTER_TAIL, MO
 import { hoodBadge, TRACTOR, TRACTOR_TAIL, tractorWheel } from './bigtractor.js';
 import { buildMole } from './mole.js';
 import { loft } from './loft.js';
+import { mergeParts } from './merge.js';
 import { STAGE } from './track.js';
 import { CARGO_R } from './stages.js';
 import { buildVeg, sole, settle, strawBed, STRAW } from './veggies.js';
@@ -253,6 +254,8 @@ export function buildPickup(scene, look = { car: 'classic', color: 0x74b3c6, opt
   const hat = new THREE.LatheGeometry([[0.3, 0], [0.29, 0.015], [0.17, 0.045], [0.155, 0.13], [0.1, 0.17], [0.001, 0.18]].map(q => new THREE.Vector2(...q)), 32);
   add(hat, straw, 0, 0.1, 0.01, face).rotation.x = 0.08; add(new THREE.CylinderGeometry(0.172, 0.18, 0.04, 28, 1, true), new THREE.MeshStandardMaterial({ color: 0xb5382a, side: THREE.DoubleSide }), 0, 0.165, 0.01, face);
   }
+
+  if (!closeUp) mergeParts(root); // 주행용만. 차고의 운전사는 눈꺼풀이 따로 움직인다
 
   // 화물
   hull.add(strawBed({ ...BED, hl: hl + deep / 2, z: z - deep / 2 }));

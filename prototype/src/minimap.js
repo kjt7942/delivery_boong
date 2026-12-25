@@ -36,9 +36,11 @@ function safePartsAt(o, time) {
 export function createMinimap(canvas, { force = false } = {}) {
   if (!canvas) return { update() {}, resize() {} };
   const ctx = canvas.getContext('2d');
-  let pw = 0, ph = 0, w = 0, h = 0, dpr = 1;
+  let pw = 0, ph = 0, w = 0, h = 0, dpr = 1, stale = true;
+  new ResizeObserver(() => { stale = true; }).observe(canvas); // 크기를 매 프레임 물으면 화면 배치를 다시 계산하느라 느리다
 
   function syncSize() {
+    if (!stale) return true;
     const cw = canvas.clientWidth;
     const ch = canvas.clientHeight;
     if (!cw || !ch) return false;
@@ -50,6 +52,7 @@ export function createMinimap(canvas, { force = false } = {}) {
       canvas.width = pw;
       canvas.height = ph;
     }
+    stale = false;
     return true;
   }
 
@@ -475,6 +478,6 @@ export function createMinimap(canvas, { force = false } = {}) {
 
   return {
     update,
-    resize: syncSize,
+    resize() { stale = true; syncSize(); },
   };
 }

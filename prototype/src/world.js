@@ -2,6 +2,7 @@
 import { surface } from './snail.js';
 import { cupGeometry, cupMat, nutGeometry, nutMat } from './squirrel.js';
 import * as THREE from 'three';
+import { mergeParts } from './merge.js';
 import { FBXLoader } from 'three/addons/loaders/FBXLoader.js';
 import { mergeGeometries, mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
 import { base, ground, deck, blendAt, pathX, pathDx, pathYaw, pathDist, iceAt, partsAt, gateOpen, bridgeSway, fogAt, height, canalWater, HOUSE, GOAL_S, STAGE, WATER_Y, puddleY, pools, forkK, LANE, bypassDist, fieldK, noise, ss } from './track.js';
@@ -197,7 +198,7 @@ function farmHazards(scene) {
     const map = new THREE.CanvasTexture(c); map.colorSpace = THREE.SRGBColorSpace;
     box(g, 0.14, 2.1, 0.14, oak, 0, 1.05, 0);
     box(g, 1.9, 1.36, 0.1, oak, 0, 1.86, 0);
-    mesh(g, new THREE.PlaneGeometry(1.81, 1.27), new THREE.MeshStandardMaterial({ map }), 0, 1.86, 0.056);
+    mesh(g, new THREE.PlaneGeometry(1.81, 1.27), new THREE.MeshStandardMaterial({ map }), 0, 1.86, 0.056); mergeParts(g);
   };
   const ducks = parent => {
     oval(parent, [0.56, 0.31, 0.32], cream, -0.08, 0.43, 0);
@@ -228,7 +229,7 @@ function farmHazards(scene) {
       return t => { arm.position.y = 2.7 * gateOpen(o, t); };
     }
     if (o.kind === 'duck') {
-      const family = Array.from({ length: 4 }, () => { const bird = new THREE.Group(); scene.add(bird); ducks(bird); return bird; });
+      const family = Array.from({ length: 4 }, () => { const bird = new THREE.Group(); scene.add(bird); ducks(bird); mergeParts(bird); return bird; });
       return t => partsAt(o, t).forEach((p, i) => {
         const bird = family[i]; bird.visible = p.k > 0.02;
         bird.position.set(p.x, ground(p.x, p.z) + 0.035 * Math.sin(t * 13 - i), p.z);
@@ -397,7 +398,15 @@ function terrain(scene) {
       .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\n normal = normalize(mix(normal, normalize(vNormal), icy*.93));');
   };
   mat.userData.snow = '(1.-icy)*(1.-vB.w)*mix(.38+.3*smoothstep(.4,.7,br), .95, smoothstep(.1,.6,vB.z))*smoothstep(.3,.7,sUp)'; // 길은 바퀴에 밟혀 흙이 비친다
-  const m = new THREE.Mesh(geo, mat); m.receiveShadow = true; scene.add(m);
+  // 코스 방향으로 잘라 화면 밖 구간은 그리지 않는다. 정점은 함께 쓰므로 이음매가 없다
+  const cols = 151, rows = p.count / cols, step = Math.round(CHUNK * 2.1), v = new THREE.Vector3(), box = new THREE.Box3();
+  for (let r = 0; r < rows - 1; r += step) {
+    const end = Math.min(r + step, rows - 1), part = new THREE.BufferGeometry(); Object.assign(part.attributes, geo.attributes);
+    part.setIndex(new THREE.BufferAttribute(geo.index.array.slice(r * (cols - 1) * 6, end * (cols - 1) * 6), 1));
+    box.makeEmpty(); for (let i = r * cols; i < (end + 1) * cols; i++) box.expandByPoint(v.fromBufferAttribute(p, i));
+    part.boundingSphere = box.getBoundingSphere(new THREE.Sphere());
+    const m = new THREE.Mesh(part, mat); m.receiveShadow = true; scene.add(m);
+  }
 }
 
 function vegetables(scene, sun) {
@@ -594,6 +603,7 @@ function house(scene) {
   [[0, 4.1, 0.95], [0.5, 5.4, 0.75], [-0.3, 6.6, 0.65]].forEach(([x, z, r]) => add(new THREE.CylinderGeometry(r, r * 1.08, 0.3, 10), stoneMat, x, z < 5 ? 0.42 : 0.12, z));
   const lamp = new THREE.PointLight(0xffa040, 0, 16, 1.6); lamp.position.set(0, 3.4, front + 1.8); g.add(lamp);
   const lidY = main.position.y;
+  main.userData.moves = true; mergeParts(g);
   g.updateMatrixWorld(true);
   return {
     group: g,
