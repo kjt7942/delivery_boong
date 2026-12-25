@@ -127,21 +127,20 @@
   #minimap { position: absolute; inset: auto; right: var(--r); top: calc(var(--t) + 66px); width: 124px; height: 208px; opacity: .88; pointer-events: none; }
 
   .pad { display: none; position: fixed; } .touch.playing .pad { display: grid; } .touch.playing:has(#hud[hidden], #card:not([hidden])) .pad { display: none; }
-  #steer { left: 0; bottom: 0; width: 48%; height: 72%; } #gas { right: 0; bottom: 0; width: 48%; height: 72%; }
-  #stick { position: absolute; left: calc(var(--l) + 8px); bottom: calc(var(--b) + 6px); width: 168px; height: 76px; border-radius: 38px; background: #1d2b1773; border: 3px solid #ffffff59; }
-  #stick::before { content: '‹'; position: absolute; left: 16px; top: 10px; font-size: 36px; } #stick::after { content: '›'; position: absolute; right: 16px; top: 10px; font-size: 36px; }
-  #stick i { position: absolute; left: 50%; top: 50%; width: 58px; height: 58px; margin: -29px; border-radius: 50%; background: #fffaecdd; box-shadow: 0 3px 10px #0005; z-index: 1; }
-  #gas span { position: absolute; right: calc(var(--r) + 4px); bottom: calc(var(--b) + 4px); width: 98px; height: 98px; border-radius: 50%; display: grid; place-content: center; justify-items: center; background: #ffc62ee6; color: var(--ink); font-size: 19px; box-shadow: 0 5px 0 #b9780899; } #gas.on span { transform: translateY(4px); box-shadow: 0 1px 0 #b9780899; }
-  button.pad { width: 66px; height: 66px; place-content: center; justify-items: center; border-radius: 50%; background: #1d2b17a6; border: 3px solid #ffffff59; color: #fff; font-size: 14px; line-height: 1.1; }
-  button.pad.on, #low[aria-pressed=true] { background: var(--cream); color: var(--leaf-deep); }
-  #stop { font-size: 12.5px; padding-bottom: 5px; } #stop svg { width: 18px; height: 18px; }
-  #stop { right: calc(var(--r) + 114px); bottom: calc(var(--b) + 2px); } #low { right: calc(var(--r) + 94px); bottom: calc(var(--b) + 78px); } #back { right: calc(var(--r) + 18px); bottom: calc(var(--b) + 112px); }
+  .pad { bottom: 0; width: 50%; height: 72%; } #steer { left: 0; } #pedals { right: 0; } .swapped #steer { left: auto; right: 0; } .swapped #pedals { right: auto; left: 0; }
+  #stick { position: absolute; left: calc(var(--l) + 14px); bottom: calc(var(--b) + 8px); width: 136px; height: 136px; border-radius: 50%; background: #1d2b1773; border: 3px solid #ffffff59; opacity: .85; } .swapped #stick { left: auto; right: calc(var(--r) + 14px); }
+  #stick::before { content: ''; position: absolute; inset: 9px; background: conic-gradient(from 135deg at 50% 0, #ffffffd9 90deg, #0000 0) 50% 0/18px 9px no-repeat, conic-gradient(from -45deg at 50% 100%, #ffffff8c 90deg, #0000 0) 50% 100%/18px 9px no-repeat, conic-gradient(from 45deg at 0 50%, #ffffffd9 90deg, #0000 0) 0 50%/9px 18px no-repeat, conic-gradient(from 225deg at 100% 50%, #ffffffd9 90deg, #0000 0) 100% 50%/9px 18px no-repeat; }
+  #stick i { position: absolute; left: 50%; top: 50%; width: 62px; height: 62px; margin: -31px; border-radius: 50%; background: #fffaecdd; box-shadow: 0 3px 10px #0005; }
+  #pedals span { position: absolute; display: grid; place-content: center; justify-items: center; text-align: center; border-radius: 50%; line-height: 1.15; }
+  #low { right: calc(var(--r) + 6px); bottom: calc(var(--b) + 8px); width: 108px; height: 108px; background: #ffc62ee6; color: var(--ink); font-size: 22px; box-shadow: 0 5px 0 #b9780899; } #low small { font-size: 12.5px; } #low.on { transform: translateY(4px); background: var(--cream); box-shadow: 0 1px 0 #b9780899; }
+  #stop { right: calc(var(--r) + 62px); bottom: calc(var(--b) + 126px); width: 82px; height: 82px; background: #1d2b17b3; border: 3px solid #ffffff59; color: #fff; font-size: 14px; } #stop svg { width: 20px; height: 20px; } #stop.on { background: var(--cream); color: var(--leaf-deep); }
+  .swapped #low { right: auto; left: calc(var(--l) + 6px); } .swapped #stop { right: auto; left: calc(var(--l) + 62px); }
 
   /* 멈춤, 결과 */
   .sheet { position: fixed; inset: 0; z-index: 5; display: grid; place-content: center; background: #14200e8c; }
   .sheet > div { display: grid; gap: 14px; width: min(400px, calc(100vw - 40px)); max-height: calc(100vh - 24px); overflow: auto; padding: 28px; border-radius: 32px; background: var(--cream); text-align: center; animation: pop .35s cubic-bezier(.2,1.5,.5,1) both; }
   .sheet h2 { font-weight: 400; font-size: 30px; color: var(--leaf-deep); }
-  .sheet .btn { background: #fff; } .sheet .btn.go { background: var(--honey); } .duo { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; } .duo .btn { padding: 0 8px; font-size: 18px; }
+  .sheet .btn { background: #fff; } .sheet .btn.go { background: var(--honey); } .duo { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; } .duo .btn { padding: 0 8px; font-size: 18px; } .duo .btn:last-child:nth-child(odd) { grid-column: 1 / -1; }
   #guide > div { width: min(520px, calc(100vw - 32px)); } #guide ol { display: grid; gap: 10px; list-style: none; text-align: left; font-size: 17px; line-height: 1.4; }
   #guide li { display: grid; grid-template-columns: 34px 1fr; align-items: center; gap: 12px; } #guide li > svg { font-size: 22px; color: var(--sky); } #guide b { font-weight: 400; color: #b8391c; } #guide p { font-size: 15px; color: var(--soft); }
   .touch .pc, body:not(.touch) .tap { display: none; }
@@ -163,7 +162,8 @@
     #next-car { right: calc(var(--r) + 302px); } #garage .arrow { top: 26%; } #car-info { width: 262px; } #car-info h3 { font-size: 25px; } #car-info > p { margin: 2px 0 7px; font-size: 15px; } #specs { gap: 3px; margin-bottom: 11px; padding: 8px 12px; } #specs li { font-size: 14px; } .gauge i { height: 9px; } #car-go { min-height: 46px; font-size: 18px; } .arrow { top: 34%; }
     #ticket { padding: 10px 12px 13px 18px; border-radius: 22px; } #ticket h3 { font-size: 21px; } #ticket h3 .stars { font-size: 15px; } #ticket p, #ticket br { display: none; } #ticket h3 { white-space: nowrap; } #facts { font-size: 15px; gap: 2px 14px; } #start-course { min-height: 52px; font-size: 20px; }
     .pin b { width: 42px; height: 42px; font-size: 21px; } #hint { bottom: auto; top: calc(var(--t) + 82px); font-size: 16px; padding: 8px 18px; } #clock { margin-top: 9px; font-size: 22px; }
-    #minimap { left: var(--l); right: auto; top: calc(var(--t) + 104px); width: 92px; height: min(156px, calc(100% - var(--t) - var(--b) - 196px)); }
+    #minimap { left: var(--l); right: auto; top: calc(var(--t) + 104px); width: 92px; height: min(156px, calc(100% - var(--t) - var(--b) - 254px)); }
+    .swapped.touch #minimap { left: auto; right: var(--r); top: calc(var(--t) + 62px); height: min(156px, calc(100% - var(--t) - var(--b) - 224px)); }
     .sheet > div { gap: 9px; padding: 16px 20px; width: 380px; } .sheet h2 { font-size: 23px; } #card .stars { font-size: 32px; } #pay { font-size: 21px; } #card { padding-bottom: 12px; }
   }
   /* 세운 휴대폰 */
@@ -175,7 +175,7 @@
     .arrow { top: 33%; } #garage .arrow { top: min(24%, 100% - 552px); } #next-car { right: 18px; }
     #ticket { grid-template-columns: minmax(0, 1fr); gap: 13px; padding: 20px; width: calc(100vw - 24px); bottom: max(12px, env(safe-area-inset-bottom)); } #start-course { min-height: 62px; } #facts { display: flex; flex-wrap: wrap; gap: 6px 22px; }
     #title { justify-content: space-between; align-items: center; padding: max(9vh, var(--t)) 24px max(7vh, var(--b)); } #title h1 { --u: min(18.5vw, 11vh); text-align: center; } #title .btn { width: min(420px, 100%); min-height: 84px; font-size: 34px; }
-    #steam { width: 124px; } #route { top: calc(var(--t) + 69px); width: calc(100vw - 124px - 62px); left: auto; right: var(--r); translate: 0 0; } #clock { margin-top: 10px; } #hint { bottom: calc(var(--b) + 200px); font-size: 17px; }
+    #steam { width: 124px; } #route { top: calc(var(--t) + 69px); width: calc(100vw - 124px - 62px); left: auto; right: var(--r); translate: 0 0; } #clock { margin-top: 10px; } #hint { bottom: calc(var(--b) + 226px); font-size: 17px; }
     #minimap { left: var(--l); right: auto; top: calc(var(--t) + 104px); width: 94px; height: 152px; }
     #card { place-content: end center; padding: 0 0 max(20px, var(--b)); }
   }
@@ -238,10 +238,10 @@
   <canvas id="minimap" hidden aria-label="코스 미니맵"></canvas>
   <div id="hint" role="status"></div>
 </div>
-<div class="pad" id="steer"><div id="stick"><i></i></div></div><div class="pad" id="gas"><span>달리기</span></div>
-<button class="pad" id="stop"><svg class="i"><use href="#i-drop"/></svg>멈춤<br>물 보충</button><button class="pad" id="low" aria-pressed="false">저속</button><button class="pad" id="back">후진</button>
+<div class="pad" id="steer"><div id="stick"><i></i></div></div>
+<div class="pad" id="pedals"><span id="stop"><svg class="i"><use href="#i-drop"/></svg>멈춤<br>물 보충</span><span id="low">저속<small>누르는 동안</small></span></div>
 
-<div id="rest" class="sheet" hidden><div><h2>잠깐 쉬는 중</h2><button id="resume" class="btn go">계속 달리기</button><div class="duo"><button id="undo" class="btn">길로 돌아가기</button><button id="retry" class="btn">처음부터</button><button id="menu" class="btn">농장 지도</button><button id="mute" class="btn" aria-pressed="false">소리 끄기</button><button id="how" class="btn">물 보충 방법</button><button id="full" class="btn">전체 화면</button></div></div></div>
+<div id="rest" class="sheet" hidden><div><h2>잠깐 쉬는 중</h2><button id="resume" class="btn go">계속 달리기</button><div class="duo"><button id="undo" class="btn">길로 돌아가기</button><button id="retry" class="btn">처음부터</button><button id="menu" class="btn">농장 지도</button><button id="mute" class="btn" aria-pressed="false">소리 끄기</button><button id="how" class="btn">물 보충 방법</button><button id="full" class="btn">전체 화면</button><button id="hands" class="btn tap">조이스틱: 왼손</button></div></div></div>
 <div id="guide" class="sheet" role="dialog" aria-label="물 보충 방법" hidden><div><h2>물을 꼭 보충하세요!</h2><ol>
   <li><svg class="i"><use href="#i-drop"/></svg><span>붕붕이는 물을 끓여 달려요. 달릴수록 왼쪽 위 <b>물 게이지</b>가 줄어요.</span></li>
   <li><svg class="i"><use href="#i-mover"/></svg><span>물이 부족하면 <b>차가 느려져</b> 제한 시간 안에 도착하기 어려워요.</span></li>

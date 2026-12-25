@@ -1,3 +1,4 @@
+import { stickInput } from './stick.js';
 import { CARGO_R, CARGO_NAME, STAGES } from './stages.js';
 import assert from 'node:assert';
 import { downhillHint, waterSpotHint, lowWaterHint, stageHint, plotHint } from './hints.js';
@@ -121,6 +122,8 @@ if (want('rough')) { const NAMES = Object.keys(CARGO_R), used = new Set(); let s
     const s = lose(4.8, true), f = lose(7.6, false); STAGE.limit = limit; console.log(`${i + 1}단계 흘린 짐: 천천히 ${s.toFixed(1)}, 막 달리면 ${f.toFixed(1)} / ${STAGE.cargo.length}`); if (i < 3) assert(s === 0 && f === 0); else { slow += s; fast += f; } }
   assert.equal(used.size, 12); assert(fast > slow + 2, `요철 효과 없음 ${slow} ${fast}`); }
 // 제한 시간이 지나거나 짐을 모두 흘리면 실패하고, reset하면 처음부터 다시 한다
+// 조이스틱: 가운데는 중립, 옆으로 끝까지 꺾어도 전진하고, 아래로 확실히 당겨야 후진한다
+for (const [x, y, steer, go] of [[3, -5, 0, 0], [0, -40, 0, 1], [6, -40, 0, 1], [56, 0, 1, 1], [-50, 15, -1, 1], [0, 20, 0, 0], [5, 45, 0, -1]]) assert.deepEqual([stickInput(x, y).steer + 0, stickInput(x, y).go], [steer, go]);
 setStage(0); const late = createSim(); late.time = STAGE.limit; late.step({ throttle: 0, steer: 0 }, DT); assert.equal(late.phase, 'fail');
 late.reset(); assert.equal(late.phase, 'drive'); late.cargo.forEach(c => { c.state = 'lost'; }); late.step({ throttle: 0, steer: 0 }, DT); assert.equal(late.phase, 'fail');
 // 지갑: 돈이 모자라면 못 사고, 사면 한 번만 빠진다

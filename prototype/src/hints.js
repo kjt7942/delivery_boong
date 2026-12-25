@@ -41,7 +41,7 @@ function moverHint(sim) {
 export function downhillHint(sim, touch) {
   const s = -sim.z, next = STAGE.hills?.find(([, , a, b]) => s >= a - 28 && s <= b);
   if (!next) return '';
-  if (s < next[2]) return `곧 급한 내리막이에요! 미리 ${touch ? '저속 버튼을 켜세요' : 'Shift를 눌러 저속 기어로 바꾸세요'}`;
+  if (s < next[2]) return `곧 급한 내리막이에요! 미리 ${touch ? '저속 버튼을 누르고 있으세요' : 'Shift를 눌러 저속 기어로 바꾸세요'}`;
   if (sim.speed > 5) return `너무 빨라요! ${touch ? '멈춤 버튼으로' : 'Space로'} 속도를 줄이세요`;
   return moverHint(sim) || '내리막이에요. 저속 기어로 천천히 내려가세요';
 }

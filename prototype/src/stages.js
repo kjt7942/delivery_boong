@@ -168,7 +168,9 @@ export const STAGES = [
 // 제한 시간(초). 빠른 자동 주행(목표 속도 8) 시간을 5초 단위로 올린 값이다. 그 코스를 넘을 수 있는 차(순정, 또는 풀튜닝한 앞 차) 가운데 느린 쪽에 맞춘다.
 // 코스를 바꾸면 node src/times.js로 다시 잰다
 const LIMITS = [60, 65, 70, 90, 80, 95, 70, 85, 95, 90, 85, 105, 105, 120, 115, 125, 130, 150, 160, 175, 170, 205, 195, 215, 215, 235, 235, 250, 225, 215, 210, 215, 215, 215, 215];
-STAGES.forEach((s, i) => { s.limit = LIMITS[i]; });
+// 터치 조작은 키보드보다 더디다. 천천히 달린 자동 주행(목표 속도 5.5)도 들어오도록 1.3배를 5초 단위로 올려 준다
+const TOUCH = globalThis.matchMedia?.('(pointer: coarse)').matches;
+STAGES.forEach((s, i) => { s.limit = TOUCH ? Math.ceil(LIMITS[i] * 1.3 / 5) * 5 : LIMITS[i]; });
 // 새 차 코스의 앞부분(자갈, 큰 웅덩이, 진흙 언덕)은 같고, 뒤쪽 구성만 코스마다 다르다
 function long({ goal, canals, movers = [], rocks = [], cargo, ...o }) {
   const spots = [[-0.27, -0.3], [0.27, -0.3], [-0.27, 0.02], [0.27, 0.02], [-0.27, 0.31], [0.27, 0.31]];

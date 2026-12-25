@@ -17,6 +17,7 @@ import { CARS, load, nextStage, store, specOf, lookOf, reward, record, starsOf }
 import { stageHint, downhillHint, rushHint, waterSpotHint, lowWaterHint } from './hints.js';
 import { createMenu, $, el, won, stars } from './menu.js';
 import { createMinimap } from './minimap.js';
+import { REACH, stickInput } from './stick.js';
 
 const params = new URLSearchParams(location.search), BASE = import.meta.env.BASE_URL;
 const save = load(localStorage);
@@ -109,8 +110,7 @@ const rings = Array.from({ length: 10 }, () => { const m = new THREE.Mesh(new TH
 // 아이폰은 진동 API가 없어서 스위치를 누를 때 나는 기본 햅틱을 빌린다 (iOS 버전에 따라 안 될 수 있다)
 const tap = el('label', { ariaHidden: 'true' }, Object.assign(el('input', { type: 'checkbox', tabIndex: -1 }), { switch: true })); tap.firstChild.setAttribute('switch', ''); tap.style.display = 'none'; document.body.append(tap);
 const haptic = () => { if (navigator.vibrate) navigator.vibrate(20); else if (phone) tap.click(); };
-addEventListener('pointerdown', e => { if (e.target.closest?.('button.pad')) haptic(); }, true);
-addEventListener('click', e => { if (e.target.closest?.('button:not(.pad), a.btn')) haptic(); }, true);
+addEventListener('click', e => { if (e.target.closest?.('button, a.btn')) haptic(); }, true);
 
 // 입력
 const keys = new Set(), touch = { steer: 0, go: 0, brake: false, low: false };
@@ -130,19 +130,37 @@ addEventListener('keyup', e => keys.delete(e.code)); addEventListener('blur', ()
 const mute = () => { const m = audio.toggle(); $('mute').setAttribute('aria-pressed', m); $('mute').textContent = m ? '소리 켜기' : '소리 끄기'; };
 $('mute').onclick = mute;
 if (phone) document.body.classList.add('touch');
-const hold = (el, on, off) => { el.addEventListener('pointerdown', e => { el.setPointerCapture(e.pointerId); el.classList.add('on'); on(e); }); for (const t of ['pointerup', 'pointercancel']) el.addEventListener(t, () => { el.classList.remove('on'); off(); }); };
-const knob = $('stick').firstElementChild, steerTo = v => { touch.steer = v; knob.style.transform = `translateX(${v * 48}px)`; };
-let sx = 0; hold($('steer'), e => { sx = e.clientX; }, () => { steerTo(0); sx = 0; });
-$('steer').addEventListener('pointermove', e => { if (sx) steerTo(clamp((e.clientX - sx) / 60, -1, 1)); });
-hold($('gas'), () => { touch.go = 1; }, () => { touch.go = 0; }); hold($('stop'), () => { touch.brake = true; }, () => { touch.brake = false; });
-hold($('back'), () => { touch.go = -1; }, () => { touch.go = 0; }); $('undo').onclick = () => { sim.recover(); rest(false); };
-$('low').onclick = () => { touch.low = !touch.low; $('low').setAttribute('aria-pressed', touch.low); };
+const hold = (el, on, off) => { el.addEventListener('pointerdown', e => { el.setPointerCapture(e.pointerId); el.classList.add('on'); on(e); }); for (const t of ['pointerup', 'pointercancel', 'lostpointercapture']) el.addEventListener(t, () => { el.classList.remove('on'); off(); }); };
+// 한 손은 조이스틱(전진, 방향, 후진), 다른 손은 저속과 멈춤. 저속은 누르는 동안만 걸린다
+const base = $('stick'), knob = base.firstElementChild; let from = null;
+const push = e => {
+  let dx = e.clientX - from.x, dy = e.clientY - from.y; const r = Math.hypot(dx, dy);
+  if (r > REACH) { from.x += dx * (1 - REACH / r); from.y += dy * (1 - REACH / r); dx *= REACH / r; dy *= REACH / r; } // 멀리 끌면 받침이 따라와 되돌리기 쉽다
+  const rest = $('steer').getBoundingClientRect(), half = base.offsetWidth / 2;
+  Object.assign(base.style, { left: `${from.x - rest.left - half}px`, top: `${from.y - rest.top - half}px`, right: 'auto', bottom: 'auto' });
+  knob.style.transform = `translate(${dx}px, ${dy}px)`; Object.assign(touch, stickInput(dx, dy));
+};
+const letStick = () => { from = null; touch.steer = touch.go = 0; base.removeAttribute('style'); knob.style.transform = ''; };
+hold($('steer'), e => { from = { x: e.clientX, y: e.clientY }; push(e); }, letStick);
+$('steer').addEventListener('pointermove', e => { if (from) push(e); });
+// 단추를 정확히 안 눌러도 가까운 쪽이 눌리고, 누른 채 밀어 저속과 멈춤을 오갈 수 있다
+const far = (id, e) => { const q = $(id).getBoundingClientRect(); return Math.hypot(e.clientX - q.left - q.width / 2, e.clientY - q.top - q.height / 2) - q.width / 2; };
+const pedal = id => { if (id && !touch[id === 'stop' ? 'brake' : 'low']) haptic(); touch.brake = id === 'stop'; touch.low = id === 'low'; for (const k of ['stop', 'low']) $(k).classList.toggle('on', k === id); };
+const press = e => pedal(far('stop', e) < far('low', e) ? 'stop' : 'low');
+hold($('pedals'), press, () => pedal(''));
+$('pedals').addEventListener('pointermove', e => { if (touch.low || touch.brake) press(e); });
+const letGo = () => { letStick(); pedal(''); };
+$('undo').onclick = () => { sim.recover(); rest(false); };
+// 왼손, 오른손 바꾸기. 고른 쪽을 기억한다
+const HAND = 'kkulsong-hand', swapHands = right => { document.body.classList.toggle('swapped', right); $('hands').textContent = `조이스틱: ${right ? '오른손' : '왼손'}`; };
+try { swapHands(localStorage.getItem(HAND) === 'right'); } catch { /* 저장 불가면 기본 배치 */ }
+$('hands').onclick = () => { const right = !document.body.classList.contains('swapped'); swapHands(right); try { localStorage.setItem(HAND, right ? 'right' : 'left'); } catch { /* 저장 불가 */ } };
 const on = (...c) => c.some(k => keys.has(k));
 function readInput() {
   if (!started || guiding()) return { throttle: 0, steer: 0, low: false, brake: true };
   if (auto) return autopilot(sim, 7);
   return {
-    throttle: clamp((on('KeyW', 'ArrowUp') ? 1 : 0) - (on('KeyS', 'ArrowDown') ? 1 : 0) + touch.go, -1, 1),
+    throttle: clamp((on('KeyW', 'ArrowUp') ? 1 : 0) - (on('KeyS', 'ArrowDown') ? 1 : 0) + (touch.brake ? 0 : touch.go), -1, 1),
     steer: clamp((on('KeyD', 'ArrowRight') ? 1 : 0) - (on('KeyA', 'ArrowLeft') ? 1 : 0) + touch.steer, -1, 1),
     low: on('ShiftLeft', 'ShiftRight') || touch.low, brake: on('Space') || touch.brake,
   };
@@ -158,7 +176,7 @@ function start() {
 const guiding = () => !$('guide').hidden;
 function guide(on) { $('guide').hidden = !on; keys.clear(); if (on) $('guide-ok').focus({ focusVisible: false }); else document.activeElement?.blur(); }
 function restart() { sim.reset(); rest(false); flights.length = 0; arriveT = 0; lostSeen = 0; seenFalls = 0; seenHits = 0; $('card').hidden = true; world.house.set(0, 0); vegs('cargo'); snap(); document.activeElement?.blur(); }
-function rest(on) { paused = on; $('rest').hidden = !on; keys.clear(); if (on) $('resume').focus(); if (started) audio.pause(on); }
+function rest(on) { paused = on; $('rest').hidden = !on; keys.clear(); letGo(); if (on) $('resume').focus(); if (started) audio.pause(on); }
 // 달리던 판을 접고 첫 화면이나 메뉴로
 function leave() { started = false; document.body.classList.remove('playing'); restart(); camera.clearViewOffset(); camera.near = 0.2; audio.quiet(); }
 const openMenu = m => { leave(); menu.open(m); audio.start(); };
@@ -244,7 +262,7 @@ function tickHud(dt) {
     else if (next = downhillHint(sim, t)) { h = next; warn = true; }
     else if (next = waterSpotHint(sim, t, stageNo < 3)) h = next;
     else if (next = stageHint(sim, save)) h = next;
-    else if (STAGE.climbSlip && -sim.z > STAGE.climb[0] - 9 && -sim.z < STAGE.climb[1] && !readInput().low) h = t ? '진흙 언덕이에요. 저속 버튼을 켜세요' : '진흙 언덕이에요. Shift를 누른 채 저속 기어로 오르세요';
+    else if (STAGE.climbSlip && -sim.z > STAGE.climb[0] - 9 && -sim.z < STAGE.climb[1] && !readInput().low) h = t ? '진흙 언덕이에요. 저속 버튼을 누른 채 오르세요' : '진흙 언덕이에요. Shift를 누른 채 저속 기어로 오르세요';
     else if (next = STAGE.movers?.find(o => o.kind !== 'crop' && o.kind !== 'persimmon' && !(o.kind === 'rock' && Math.abs(bypassDist(sim.x, -sim.z)) < 4) && o.s + sim.z > 1 && o.s + sim.z < 13)) h = { rock: '돌멩이가 길을 막았어요. 빈 쪽으로 피해 가세요', snail: '달팽이가 건너요. 비켜 가세요', chestnut: '알밤이 굴러와요. 틈을 노리세요', snowball: '눈덩이가 언덕을 오가요. 지나간 뒤에 가세요', squirrel: '다람쥐가 도토리를 굴려요. 빈 쪽으로 가세요', acorn: '도토리가 굴러와요. 틈을 노리세요' }[next.kind];
     else if (next = lowWaterHint(sim, t)) h = next;
     else if ((STAGE.frozen ? [...STAGE.ice, STAGE.pond] : STAGE.ice)?.some(q => q[0] + sim.z < 12 && q[3] + sim.z > 0)) h = '빙판이에요. 살살 달리세요';
@@ -252,8 +270,8 @@ function tickHud(dt) {
     else if (Math.abs(sim.gust) > 2) h = '옆바람이 세요. 가운데를 지키세요';
     else if (sim.falls === 0 && Math.abs(sim.speed) > 4.5 && STAGE.canals.some(c => !c.levee && !c.jump && c.a + sim.z > 1 && c.a + sim.z < 14)) h = '널다리예요. 속도를 줄이세요';
     else if (next = STAGE.forks?.find(q => q.a + sim.z > 0 && q.a + sim.z < 14)) h = next.water > 0 ? '갈림길! 오른쪽은 물웅덩이, 왼쪽은 진흙길' : '갈림길! 왼쪽은 물웅덩이, 오른쪽은 진흙길';
-    else if ((sim.surface === 'mud' || sim.surface === 'bog') && !readInput().low) h = t ? '진흙길에서는 저속 버튼을 켜세요' : '진흙길에서는 Shift를 눌러 저속 기어로 가세요';
-    else if (hintT > 1 && !sim.filling) h = t ? '왼쪽을 끌어 방향을 바꾸고, 오른쪽을 눌러 달리세요' : 'W로 달리고, A와 D로 방향을 바꾸세요';
+    else if ((sim.surface === 'mud' || sim.surface === 'bog') && !readInput().low) h = t ? '진흙길에서는 저속 버튼을 누르고 있으세요' : '진흙길에서는 Shift를 눌러 저속 기어로 가세요';
+    else if (hintT > 1 && !sim.filling) h = t ? '조이스틱을 위로 밀어 달리고, 옆으로 기울여 방향을 바꾸세요' : 'W로 달리고, A와 D로 방향을 바꾸세요';
   }
   if ($('hint').textContent !== h && h) $('hint').textContent = h; if (h) $('hint').classList.toggle('warn', warn); $('hint').style.opacity = h ? 1 : 0;
   minimap.update(sim, drive);
