@@ -1,5 +1,5 @@
 // 주행 중 미니맵: 투명한 캔버스에 앞쪽 길, 갈림길, 진창, 물, 다리, 장애물, 도착점만 그린다 (전체 진행은 위쪽 막대가 맡는다)
-import { STAGE, pathX, pathDx, forkK, LANE, partsAt } from './track.js';
+import { STAGE, pathX, pathDx, forkK, LANE, partsAt, bypassX, bypassAt } from './track.js';
 
 const LOOK_BACK = 16;
 const LOOK_AHEAD = 72;
@@ -84,6 +84,7 @@ export function createMinimap(canvas, { force = false } = {}) {
       sumX += x;
       if (x - fk < minX) minX = x - fk;
       if (x + fk > maxX) maxX = x + fk;
+      if (bypassAt(s)) { minX = Math.min(minX, bypassX(s)); maxX = Math.max(maxX, bypassX(s)); }
     }
     const centerX = sumX / (SAMPLES + 1);
     const maxOffset = Math.max(Math.abs(minX - centerX), Math.abs(maxX - centerX)) + 7;
@@ -96,7 +97,7 @@ export function createMinimap(canvas, { force = false } = {}) {
     const roadW = Math.max(6.2, 4.3 * scaleX);
     const edgeW = roadW + 2.8;
 
-    function traceSpan(a, b, sideFn, step = 1.5) {
+    function traceSpan(a, b, sideFn, step = 1.5, xFn = null) {
       const lo = Math.max(a, sMin - 4);
       const hi = Math.min(b, sMax + 4);
       if (hi <= lo) return false;
@@ -104,7 +105,7 @@ export function createMinimap(canvas, { force = false } = {}) {
       ctx.beginPath();
       for (let i = 0; i <= steps; i++) {
         const s = lo + ((hi - lo) * i) / steps;
-        const [wx, ws] = roadPt(s, sideFn ? sideFn(s) : 0);
+        const [wx, ws] = xFn ? [xFn(s), s] : roadPt(s, sideFn ? sideFn(s) : 0);
         const cx = toX(wx), cy = toY(ws);
         if (i === 0) ctx.moveTo(cx, cy); else ctx.lineTo(cx, cy);
       }
@@ -160,6 +161,9 @@ export function createMinimap(canvas, { force = false } = {}) {
       }
     }
 
+    const loops = (STAGE.bypass ?? []).filter(f => f.b >= sMin - 4 && f.a <= sMax + 4);
+    for (const f of loops) if (traceSpan(f.a + 0.1, f.b - 0.1, null, 1.5, bypassX)) ctx.stroke();
+
     // 길 안쪽(크림빛 흙길)
     ctx.strokeStyle = '#f6e8c8';
     ctx.lineWidth = roadW;
@@ -169,6 +173,15 @@ export function createMinimap(canvas, { force = false } = {}) {
         if (traceSpan(f.a, f.b, s => dir * LANE * forkK(s))) ctx.stroke();
       }
     }
+
+    for (const f of loops) if (traceSpan(f.a + 0.1, f.b - 0.1, null, 1.5, bypassX)) ctx.stroke();
+    // 바위 지름길은 회색 점선, 채소밭은 초록
+    for (const f of loops) {
+      ctx.save(); ctx.strokeStyle = '#7d766a'; ctx.lineWidth = roadW * 0.8; ctx.lineCap = 'butt'; ctx.setLineDash([3, 2.5]);
+      if (traceSpan(f.a + 9, f.b - 9, null)) ctx.stroke(); ctx.restore();
+    }
+    ctx.strokeStyle = '#7fb84a';
+    for (const [a, b] of STAGE.fields ?? []) if (b >= sMin - 4 && a <= sMax + 4 && traceSpan(a, b, null)) ctx.stroke();
 
     // 3c. 갈림길 세부 표시 (물 쪽에 파란 웅덩이 + 물방울, 반대쪽에 진흙길)
     for (const f of visForks) {
@@ -345,6 +358,12 @@ export function createMinimap(canvas, { force = false } = {}) {
     // 3h. 장애물 (STAGE.movers, 모르는 kind도 기본 표식)
     for (const o of movers) {
       if (o.s < sMin - 4 || o.s > sMax + 4) continue;
+      if (o.kind === 'crop') { // 채소 줄: 빈틈만 비워 둔다
+        ctx.strokeStyle = '#2f6a24'; ctx.lineWidth = 2;
+        for (const [a, b] of [[-4.6, o.gap - 1.4], [o.gap + 1.4, 4.6]]) { const l = roadPt(o.s, a), r = roadPt(o.s, b); ctx.beginPath(); ctx.moveTo(toX(l[0]), toY(l[1])); ctx.lineTo(toX(r[0]), toY(r[1])); ctx.stroke(); }
+        continue;
+      }
+      if (o.kind === 'persimmon') { for (const p of partsAt(o, sim.time)) if (p.k > 0.3) { ctx.fillStyle = '#f0641c'; ctx.strokeStyle = '#fffaec'; ctx.lineWidth = 1; ctx.beginPath(); ctx.arc(toX(p.x), toY(-p.z), compact ? 2.4 : 2.8, 0, Math.PI * 2); ctx.fill(); ctx.stroke(); } continue; }
       if (o.kind === 'rock') {
         const block = -(o.open || 1);
         for (const d of [0.8, 2.2, 3.6]) {

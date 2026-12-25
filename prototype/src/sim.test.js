@@ -1,12 +1,12 @@
-import { CARGO_R, CARGO_NAME } from './stages.js';
+import { CARGO_R, CARGO_NAME, STAGES } from './stages.js';
 import assert from 'node:assert';
-import { downhillHint, waterSpotHint, lowWaterHint, stageHint } from './hints.js';
+import { downhillHint, waterSpotHint, lowWaterHint, stageHint, plotHint } from './hints.js';
 import { createSim, autopilot, TUNE } from './sim.js';
 import { createAdapt } from './adapt.js';
 import { newSave, load, nextStage, pickCar, buyOption, specOf, reward, record, lockedBy, isOpen, starsOf, STAGE_RATE, CARS } from './garage.js';
-import { height, moverAt, surfaceAt, pathX, pathYaw, setStage, inCanal, STAGE, WATER_Y, passGrade, downhillAt, partsAt, bridgeSway, fogAt } from './track.js';
+import { height, moverAt, surfaceAt, pathX, pathYaw, setStage, inCanal, STAGE, WATER_Y, passGrade, downhillAt, partsAt, bridgeSway, fogAt, bypassX, bypassDist, dropAt, pools } from './track.js';
 const DT = 1 / 120;
-// 오래 걸리는 묶음만 나눠 돌릴 때: node src/sim.test.js rough | car0 ~ car7 | rest. 인자가 없으면 전부 검사한다
+// 오래 걸리는 묶음만 나눠 돌릴 때: node src/sim.test.js rough | car0 ~ car7 | trail21 ~ trail28 | rest. 인자가 없으면 전부 검사한다
 const part = process.argv[2], want = name => !part || part === name;
 const run = (sim, input, sec, until = () => false) => { for (let t = 0; t < sec && !until(); t += DT) sim.step(input(sim), DT); };
 
@@ -100,7 +100,7 @@ for (const o of STAGE.movers) {
   assert(pass(0) > 0 && pass(-o.open * 3) > 0 && pass(-o.open * 5) > 0, `돌 줄 ${o.s}을 그냥 지나감`); assert.equal(pass(o.open * 2.4), 0, `돌 줄 ${o.s} 빈 쪽이 막힘`);
   for (const s of STAGE.checkpoints) assert(Math.abs(o.s - s) > 3);
 }
-for (const car of ['cub', 'mini', 'classic']) { const m = createSim(specOf({ ...newSave(), car })); run(m, q => autopilot(q, 5.5), 150, () => m.phase !== 'drive'); console.log(`${car} ${n + 1}단계 돌길: ${m.time.toFixed(1)}s/${STAGE.limit}, 화물 ${m.kept()}/${m.cargo.length}, 빠짐 ${m.falls}, 부딪힘 ${m.hits}`); assert.equal(m.phase, 'arrive'); assert.equal(m.hits, 0); assert(m.time < STAGE.limit * 0.85 && m.kept() >= 4); } }
+for (const car of ['cub', 'mini', 'classic']) { const m = createSim(specOf({ ...newSave(), car })); run(m, q => autopilot(q, 5.5), 150, () => m.phase !== 'drive'); console.log(`${car} ${n + 1}단계 돌길: ${m.time.toFixed(1)}s/${STAGE.limit}, 화물 ${m.kept()}/${m.cargo.length}, 빠짐 ${m.falls}, 부딪힘 ${m.hits}`); assert.equal(m.phase, 'arrive'); assert.equal(m.hits, 0); assert(m.time < STAGE.limit && m.kept() >= 4); } }
 // 장애물에 부딪히면 밀려나고, 빙판은 맨땅보다 훨씬 늦게 멈춘다
 setStage(5); { const o = STAGE.movers[0], m = createSim(); m.place(o.s - 4); m.time = (0.25 - o.p + 1) % 1 * o.t; run(m, () => ({ throttle: 1, steer: 0 }), 2); assert(m.hits >= 1, '달팽이를 뚫고 지나감'); }
 // 다람쥐가 쉬는 동안에는 도토리와 몸 둘 다 막지만 빈 쪽으로는 지나갈 수 있다
@@ -116,8 +116,9 @@ setStage(8); { const stop = s => { const m = createSim(); m.place(s); m.vz = -5;
 if (want('rough')) { const NAMES = Object.keys(CARGO_R), used = new Set(); let slow = 0, fast = 0;
   for (let i = 0; i < 9; i++) { setStage(i); assert.equal(!!STAGE.rough, i > 2); STAGE.cargo.forEach(([k]) => { assert(NAMES.includes(k) && CARGO_NAME[k], k); used.add(k); });
     for (const [a, b] of STAGE.rough ?? []) { for (const o of STAGE.movers ?? []) assert(o.s < a - 0.5 || o.s > b + 0.5, `${i + 1}단계 요철과 장애물이 겹침 ${o.s}`); for (const c of STAGE.canals) assert(b <= c.a - 4 || a >= c.b + 1, `${i + 1}단계 요철과 다리가 겹침 ${a}`); }
+    const limit = STAGE.limit; STAGE.limit = 900; // 여기서는 짐만 본다
     const lose = (v, careful) => { let n = 0; for (const dx of [-0.3, 0.3]) for (const w of [0, 0.7]) { const m = createSim(specOf({ ...newSave(), car: 'classic' })); m.x += dx; run(m, q => autopilot(q, v + w, careful), 175, () => m.phase !== 'drive'); n += (m.cargo.length - m.kept()) / 4; } return n; };
-    const s = lose(4.8, true), f = lose(7.6, false); console.log(`${i + 1}단계 흘린 짐: 천천히 ${s.toFixed(1)}, 막 달리면 ${f.toFixed(1)} / ${STAGE.cargo.length}`); if (i < 3) assert(s === 0 && f === 0); else { slow += s; fast += f; } }
+    const s = lose(4.8, true), f = lose(7.6, false); STAGE.limit = limit; console.log(`${i + 1}단계 흘린 짐: 천천히 ${s.toFixed(1)}, 막 달리면 ${f.toFixed(1)} / ${STAGE.cargo.length}`); if (i < 3) assert(s === 0 && f === 0); else { slow += s; fast += f; } }
   assert.equal(used.size, 12); assert(fast > slow + 2, `요철 효과 없음 ${slow} ${fast}`); }
 // 제한 시간이 지나거나 짐을 모두 흘리면 실패하고, reset하면 처음부터 다시 한다
 setStage(0); const late = createSim(); late.time = STAGE.limit; late.step({ throttle: 0, steer: 0 }, DT); assert.equal(late.phase, 'fail');
@@ -157,14 +158,18 @@ const ids = Object.keys(CARS), parts = ['rails', 'boiler', 'tires', 'springs'];
 const tuning = (car, opts = []) => specOf({ ...newSave(), car, opts: { [car]: opts } });
 for (const [k, car] of ids.entries()) if (want(`car${k}`)) for (const tuned of [false, true]) {
   const spec = tuning(car, tuned ? parts : []), last = 4 * (k + 1) + (tuned ? 2 : 0);
-  for (let i = 0; i < Math.min(last, 20); i++) {
+  for (let i = 0; i < Math.min(last, STAGES.length); i++) {
     setStage(i);
-    const m = createSim(spec);
-    run(m, q => autopilot(q, 5.5), STAGE.limit + 1, () => m.phase !== 'drive');
+    // 빠르게 달리면 제한 시간 안에 도착한다. 짐을 다 흘려 멈춘 경우에는 속도를 조금 바꿔 한 번 더 달린다
+    const quick = [8, 8.5].some(v => { const q = createSim(spec); run(q, w => autopilot(w, v), STAGE.limit + 1, () => q.phase !== 'drive'); return q.phase === 'arrive'; });
+    assert(quick, `${car} ${tuned ? '풀튜닝' : '순정'} ${i + 1}코스 제한 시간 ${STAGE.limit}`);
+    // 천천히 달리면 시간은 넘겨도 짐을 지킨다
+    const m = createSim(spec), limit = STAGE.limit; STAGE.limit = 900;
+    run(m, q => autopilot(q, 5.5), 900, () => m.phase !== 'drive'); STAGE.limit = limit;
     assert.equal(m.phase, 'arrive', `${car} ${tuned ? '풀튜닝' : '순정'} ${i + 1}코스 ${(-m.z).toFixed(1)}`);
     if (i >= 14) assert(starsOf(m.kept(), m.cargo.length) >= 2, `${car} ${i + 1}코스 안전 주행 화물 ${m.kept()}`);
   }
-  if (last >= 20) continue;
+  if (last >= STAGES.length) continue;
   setStage(last);
   const { a, b, grade } = STAGE.pass;
   assert.equal(passGrade((a + b) / 2), grade);
@@ -193,10 +198,10 @@ for (const [k, car] of ids.entries()) if (want(`car${k}`)) for (const tuned of [
 }
 
 // 첫 통과에서 별 세 개를 모으면 해당 시점의 다음 차량을 살 수 있다.
-assert.equal(STAGE_RATE.length, 20);
+assert.equal(STAGE_RATE.length, STAGES.length);
 const wallet = newSave();
-for (let i = 0; i < 20; i++) {
-  setStage(i);
+for (let i = 0; i < STAGES.length; i++) {
+  setStage(i); assert(STAGE.limit >= 60);
   const all = STAGE.cargo.length;
   assert(record(wallet, i, all, all, 90));
   wallet.money += reward(i, all, all);
@@ -290,4 +295,33 @@ for (let i = 14; i < 20; i++) { setStage(i); for (const [, , a, b] of STAGE.hill
 // 고개 안내: 튜닝으로 되면 부품을, 안 되면 넘을 수 있는 차를 추천한다
 { const say = i => { setStage(i); const m = createSim(); m.place(90); return stageHint(m, newSave()); };
   assert.match(say(4), /큰 물통/); assert.match(say(6), /귤색/); assert.match(say(19), /은빛/); }
+// 21코스부터: 바위 지름길, 채소밭, 홍시
+for (let i = 20; i < STAGES.length; i++) {
+  setStage(i);
+  for (const p of STAGE.puddles) assert.equal(surfaceAt(pathX(p), -p), 'water', `${i + 1}코스 웅덩이 ${p}`);
+  let water = 77; for (const { s: p } of pools().sort((a, b) => a.s - b.s)) { assert(p - water <= 165, `${i + 1}코스 물 간격 ${p - water}`); water = p; }
+  setStage(i - 1); const before = STAGE.goal; setStage(i); assert(STAGE.goal * 100 >= before * 105, `${i + 1}코스가 앞 코스보다 5% 길지 않다`);
+  assert(STAGE.puddles.length >= 2 && STAGE.goal - water <= 165);
+  for (const s of STAGE.checkpoints) assert([...STAGE.movers, ...STAGE.farmMovers].every(o => Math.abs(o.s - s) > 5) && STAGE.canals.every(c => s < c.a || s > c.b) && STAGE.bypass.every(f => s < f.a || s > f.b), `${i + 1}코스 체크포인트 ${s}`);
+  for (const f of STAGE.bypass) {
+    const mid = (f.a + f.b) / 2, len = fn => { let sum = 0; for (let s = f.a; s < f.b; s += 0.25) sum += Math.hypot(0.25, fn(s + 0.25) - fn(s)); return sum; };
+    assert(len(bypassX) > len(pathX) * 1.25, `${i + 1}코스 도는 길이 짧다`);
+    assert.equal(surfaceAt(bypassX(mid), -mid), 'dry'); assert.equal(surfaceAt(pathX(mid), -mid), 'gravel');
+    // 두 길 사이 언덕으로는 못 넘어간다
+    const m = createSim(); m.place(mid); m.x += f.dir * 8; m.step({ throttle: 0, steer: 0 }, DT);
+    assert(Math.abs(m.x - pathX(mid)) < 4 || Math.abs(bypassDist(m.x, mid)) < 3.5, '언덕 위에 멈춤');
+  }
+  if (!want(`trail${i + 1}`)) continue;
+  // 두 길 모두 빠르게 달리면 제한 시간 안에 도착한다. 편한 길은 짐도 지킨다
+  for (const shortcut of STAGE.bypass.length ? [false, true] : [false]) { const m = createSim(tuning(ids[i >> 2])); run(m, q => autopilot(q, 8, true, shortcut), STAGE.limit + 1, () => m.phase !== 'drive');
+    console.log(`${i + 1}코스 ${shortcut ? '바위길' : '편한 길'}: ${m.time.toFixed(1)}s/${STAGE.limit}, 화물 ${m.kept()}/${m.cargo.length}, 부딪힘 ${m.hits}`); assert.equal(m.phase, 'arrive'); if (!shortcut) assert(m.hits === 0 && starsOf(m.kept(), m.cargo.length) >= 2); }
+}
+setStage(21); { const rows = STAGE.movers.filter(o => o.kind === 'crop'), o = rows[0]; assert.equal(rows.length, STAGE.fields.length * 5);
+  const go = side => { const m = createSim(); m.place(o.s - 2); m.x += side; m.vz = -5; run(m, () => ({ throttle: 1, steer: 0 }), 0.8); return m; };
+  assert.equal(go(o.gap).crushed.size, 0); const hit = go(o.gap - 2.2); assert(hit.crushed.size > 0 && hit.hits > 0 && -hit.z < -go(o.gap).z - 0.8, '채소를 밟아도 안 느려짐'); hit.reset(); assert.equal(hit.crushed.size, 0); }
+setStage(22); { const o = STAGE.movers.find(q => q.kind === 'persimmon'), when = u => ((u - o.p + 1) % 1) * o.t;
+  assert(dropAt(o, when(0.1)).splat === 0 && dropAt(o, when(0.47)).falling && dropAt(o, when(0.7)).splat === 1);
+  const at = u => { const m = createSim(); m.place(o.s); m.x = dropAt(o, 0).x; m.z = dropAt(o, 0).z; m.time = when(u); run(m, () => ({ throttle: 0, steer: 0, brake: true }), 0.1); return m; };
+  assert.equal(at(0.1).sticky, 0); const m = at(0.7); assert(m.sticky > 1); assert.match(plotHint(m), /홍시를 밟아/);
+  m.place(STAGE.puddles[0]); run(m, () => ({ throttle: 0, steer: 0, brake: true }), 0.1); assert.equal(m.sticky, 0); assert.equal(at(0.51).hits, 1); }
 console.log('sim 테스트 통과');

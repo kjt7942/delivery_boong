@@ -1,5 +1,5 @@
 import { specOf, CARS, OPTIONS } from './garage.js';
-import { STAGE, LANE, fogAt, gateOpen, pathDist, pools } from './track.js';
+import { STAGE, LANE, fogAt, gateOpen, pathDist, pools, roughAt } from './track.js';
 
 // 물을 보충하는 조작의 이름
 const key = touch => (touch ? '물방울 버튼을' : 'Space를');
@@ -46,11 +46,23 @@ export function downhillHint(sim, touch) {
   return moverHint(sim) || '내리막이에요. 저속 기어로 천천히 내려가세요';
 }
 
+// 바위 지름길, 채소밭, 감나무
+export function plotHint(sim) {
+  const s = -sim.z, near = a => a - s < 15 && a > s - 5;
+  if (sim.sticky > 0) return '끈적한 홍시를 밟아 느려졌어요. 물웅덩이에 들어가면 씻겨요';
+  const split = STAGE.bypass?.find(f => near(f.a)), side = split?.dir > 0 ? '오른쪽' : '왼쪽';
+  if (split) return `갈림길! 곧장 가면 짧은 바위길, ${side}은 멀지만 편한 길이에요`;
+  if (STAGE.bypass && Math.abs(pathDist(sim.x, s)) < 5 && roughAt(s + 3) > 0.1) return '울퉁불퉁한 바위길이에요. 천천히 가야 짐이 안 튀어요';
+  if (STAGE.fields?.some(([a, b]) => s > a - 12 && s < b)) return '채소를 밟으면 느려지고 짐이 튀어요. 빈틈으로 지나가세요';
+  if (STAGE.movers?.some(o => o.kind === 'persimmon' && o.s - s > -1 && o.s - s < 15)) return '홍시가 떨어져요! 바닥의 그림자를 피하세요';
+  return '';
+}
+
 export function stageHint(sim, save) {
   if (sim.phase !== 'drive') return '';
   const s = -sim.z, pass = STAGE.pass;
   if (pass && s > pass.a - 7 && s < pass.b) return specOf(save).climb < pass.grade ? passAdvice(save, pass.grade) : '오르막이에요. 저속 기어로 올라가세요';
-  const mover = moverHint(sim); if (mover) return mover;
+  const mover = moverHint(sim) || plotHint(sim); if (mover) return mover;
   if (STAGE.canals.some(c => c.sway && s > c.a - 10 && s < c.b + 2)) return '흔들다리에서는 가운데로 천천히 가세요';
   if (fogAt(s + 4) > 0.1) return '안개 속에서는 속도를 줄이고 길 가운데를 따라가세요';
   return '';

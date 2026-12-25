@@ -3,7 +3,8 @@ import * as THREE from 'three';
 import { chestnut, snowball } from './rollers.js';
 import { snail } from './snail.js';
 import { acorn, squirrel } from './squirrel.js';
-import { height, moverAt, pathX, pathDx, pathYaw, STAGE } from './track.js';
+import { buildPlots } from './plots.js';
+import { height, moverAt, MOVER_R, pathX, pathDx, pathYaw, STAGE } from './track.js';
 
 const std = (color, o = {}) => new THREE.MeshStandardMaterial({ color, roughness: 0.6, ...o });
 const add = (g, geo, mat, x = 0, y = 0, z = 0) => { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); m.castShadow = m.receiveShadow = true; g.add(m); return m; };
@@ -21,7 +22,10 @@ function sign(kind) {
   else if (kind === 'acorn' || kind === 'squirrel') {
     if (kind === 'squirrel') { P('M66 206Q14 190 26 128Q30 84 60 88Q84 94 70 124Q64 150 84 168', '#c9782f', 8); P('M70 208Q62 152 98 134Q92 98 122 94Q124 78 134 92Q160 100 154 122Q138 134 130 144L158 150L156 162L130 162Q136 196 118 208Z', '#c9782f', 8); P('M134 110v.1', null, 11); P('M84 158Q92 140 104 136', null, 7); g.translate(118, 74); g.scale(0.62, 0.62); }
     P('M64 118Q64 206 128 226Q192 206 192 118Z', '#d98f3a', 10); P('M50 120Q50 60 128 56Q206 60 206 120Q128 138 50 120Z', '#8a5a2c', 10); P('M128 56V34', null, 13); P('M88 72L104 122M128 60V126M168 72L152 122', null, 6); g.setTransform(1, 0, 0, 1, 0, 0);
-  } else if (kind === 'water') { g.fillStyle = '#eaf7ff'; g.fillRect(0, 0, 256, 256); P('M128 30Q200 116 200 158Q196 224 128 226Q60 224 56 158Q56 116 128 30Z', '#3f9fd6', 10, '#1f5f8a'); P('M88 160Q92 192 122 198', null, 11, '#ffffff'); }
+  } else if (kind === 'crop') { g.fillStyle = '#8a5a34'; g.fillRect(0, 170, 256, 86); for (const x of [62, 194]) { P(`M${x - 46} 176Q${x - 60} 104 ${x} 74Q${x + 60} 104 ${x + 46} 176Z`, '#7cbf4a', 9, '#2f5a1c'); P(`M${x} 88V172M${x - 26} 118L${x} 146L${x + 26} 118`, null, 7, '#e6f2b8'); } P('M128 236V112', null, 13, '#d8432a'); P('M106 134L128 106L150 134', null, 13, '#d8432a'); }
+  else if (kind === 'persimmon') { P('M128 74Q214 70 212 134Q206 196 128 198Q50 196 44 134Q42 70 128 74Z', '#f0641c', 10); P('M128 84L88 62M128 84L168 62M128 84L108 104M128 84L148 104', null, 15, '#5f7a2c'); P('M66 222H190', null, 13); P('M70 24V50M128 14V46M186 24V50', null, 10); }
+  else if (kind === 'left' || kind === 'right') { if (kind === 'left') { g.translate(256, 0); g.scale(-1, 1); } P('M84 236V60', null, 17, '#8a8276'); P('M58 86L84 52L110 86', null, 17, '#8a8276'); P('M50 176h.1M112 142h.1M54 122h.1', null, 26, '#6d675c'); P('M84 226Q214 206 204 134Q198 88 160 60', null, 17, '#2f8a3c'); P('M156 98L152 54L196 58', null, 17, '#2f8a3c'); g.setTransform(1, 0, 0, 1, 0, 0); }
+  else if (kind === 'water') { g.fillStyle = '#eaf7ff'; g.fillRect(0, 0, 256, 256); P('M128 30Q200 116 200 158Q196 224 128 226Q60 224 56 158Q56 116 128 30Z', '#3f9fd6', 10, '#1f5f8a'); P('M88 160Q92 192 122 198', null, 11, '#ffffff'); }
   else { P('M60 196Q110 172 92 138T120 78M150 200Q196 172 176 136T204 76', null, 15, '#3f8fc0'); P('M84 60h88l16 34H68z', '#e8502f', 9); }
   const map = new THREE.CanvasTexture(c); map.colorSpace = THREE.SRGBColorSpace; map.anisotropy = 8;
   const o = new THREE.Group(), wood = std(0x9a6b3c, { roughness: 0.85 }); add(o, new THREE.CylinderGeometry(0.07, 0.09, 2.5, 10), wood, 0, 0.95, -0.08);
@@ -31,15 +35,19 @@ function sign(kind) {
 const FACE = new Set(['snail', 'squirrel']); // 가는 쪽을 보는 것
 export function buildMovers(scene) {
   const put = (kind, s, side = 3.5) => { const n = Math.hypot(1, pathDx(s)), x = pathX(s) + side / n, z = -s + side * pathDx(s) / n, o = sign(kind); o.position.set(x, height(x, z), z); o.rotation.set(0, pathYaw(s) - 0.25 * Math.sign(side), 0.04); scene.add(o); };
-  const list = (STAGE.movers ?? []).filter(o => o.kind !== 'rock').map(o => { const v = buildMover(o.kind); scene.add(v.g); return { o, v }; });
+  const plots = buildPlots(scene);
+  const list = (STAGE.movers ?? []).filter(o => MOVER_R[o.kind]).map(o => { const v = buildMover(o.kind); scene.add(v.g); return { o, v }; });
   // 같은 장애물이 이어지면 첫 앞에만 세운다
   let last = {}; for (const { o } of list) { if (!(o.s - last[o.kind] < 16)) put(o.kind, o.s - 9); last[o.kind] = o.s; }
   let row = -99; for (const o of STAGE.movers ?? []) if (o.kind === 'rock') { if (o.s - row > 16) put('rock', o.s - 4.2, -o.open * 3.6); // 피하는 쪽 시야를 가리지 않게 막힌 쪽에 세운다
     row = o.s; }
+  for (const [a] of STAGE.fields ?? []) put('crop', a - 7);
+  for (const o of STAGE.movers ?? []) if (o.kind === 'persimmon') { if (!(o.s - last.kaki < 24)) put('persimmon', o.s - 8); last.kaki = o.s; }
+  for (const f of STAGE.bypass ?? []) put(f.dir > 0 ? 'right' : 'left', f.a - 1, f.dir * -3.6);
   for (const q of STAGE.ice ?? []) put('ice', q[0] - 5);
   // 물을 보충할 수 있는 곳마다 물방울 표지판 (갈림길은 물 있는 쪽 입구)
   if (!STAGE.frozen) { put('water', STAGE.pond[0] - 5, -3.6); for (const p of STAGE.puddles ?? []) put('water', p - 6.5, -3.6); for (const f of STAGE.forks ?? []) put('water', f.a - 2, f.water * 3.8); }
-  return (time, z) => { for (const { o, v } of list) {
+  return (time, z, crushed) => { plots(time, z, crushed); for (const { o, v } of list) {
     const p = moverAt(o, time); v.g.visible = p.k > 0.01; v.g.position.set(p.x, height(p.x, p.z) - (o.kind === 'snail' ? 0.02 : 0.05), p.z); v.g.scale.setScalar(Math.max(0.01, p.k));
     v.g.rotation.y = pathYaw(o.s) + (FACE.has(o.kind) && p.dir < 0 ? Math.PI : 0); v.tick(time, p.side, p, Math.abs(p.z - z));
   } };

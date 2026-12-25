@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import { HDRLoader } from 'three/addons/loaders/HDRLoader.js';
 import { createSim, autopilot, SIZE } from './sim.js';
 import './install.js';
-import { height, GOAL_S, HOUSE, STAGE, CM_PER_UNIT, WATER_Y, clamp, setStage, roughAt } from './track.js';
+import { bypassDist, height, GOAL_S, HOUSE, STAGE, CM_PER_UNIT, WATER_Y, clamp, setStage, roughAt } from './track.js';
 import { STAGES } from './stages.js';
 import { THEMES } from './theme.js';
 import { buildWorld, uTime } from './world.js';
@@ -167,7 +167,7 @@ $('again').onclick = $('retry').onclick = restart; $('pause').onclick = () => re
 $('full').hidden = !document.fullscreenEnabled; $('full').onclick = () => (document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen()).catch(() => {});
 // 새 코스로 넘어온 직후에는 소리가 막혀 있어서 첫 입력에 켠다
 for (const t of ['pointerdown', 'keydown']) addEventListener(t, () => { if (started && !paused) audio.start(); });
-$('track').append(...STAGE.canals.map(c => { const i = el('i'); i.style.cssText = `left:${c.a / GOAL_S * 100}%;width:${(c.b - c.a) / GOAL_S * 100}%`; return i; }), ...[...(STAGE.ice ?? []), ...(STAGE.frozen ? [STAGE.pond] : [])].map(q => { const i = el('i', { className: 'ice' }); i.style.cssText = `left:${q[0] / GOAL_S * 100}%;width:${(q[3] - q[0]) / GOAL_S * 100}%`; return i; }), ...[['bog', STAGE.bogs ?? []], ['fork', (STAGE.forks ?? []).map(q => [q.a, q.b])]].flatMap(([cls, list]) => list.map(([a, b]) => { const i = el('i', { className: cls }); i.style.cssText = `left:${a / GOAL_S * 100}%;width:${(b - a) / GOAL_S * 100}%`; return i; })), el('i', { className: 'done' }), ...(STAGE.movers ?? []).map(o => { const i = el('i', { className: 'mv' }); i.style.left = `${o.s / GOAL_S * 100}%`; return i; }), el('b'));
+$('track').append(...STAGE.canals.map(c => { const i = el('i'); i.style.cssText = `left:${c.a / GOAL_S * 100}%;width:${(c.b - c.a) / GOAL_S * 100}%`; return i; }), ...[...(STAGE.ice ?? []), ...(STAGE.frozen ? [STAGE.pond] : [])].map(q => { const i = el('i', { className: 'ice' }); i.style.cssText = `left:${q[0] / GOAL_S * 100}%;width:${(q[3] - q[0]) / GOAL_S * 100}%`; return i; }), ...[['bog', STAGE.bogs ?? []], ['fork', [...(STAGE.forks ?? []), ...(STAGE.bypass ?? [])].map(q => [q.a, q.b])], ['field', STAGE.fields ?? []]].flatMap(([cls, list]) => list.map(([a, b]) => { const i = el('i', { className: cls }); i.style.cssText = `left:${a / GOAL_S * 100}%;width:${(b - a) / GOAL_S * 100}%`; return i; })), el('i', { className: 'done' }), ...(STAGE.movers ?? []).filter(o => o.kind !== 'crop' && o.kind !== 'persimmon').map(o => { const i = el('i', { className: 'mv' }); i.style.left = `${o.s / GOAL_S * 100}%`; return i; }), el('b'));
 const result = () => { vegs('dots'); [...$('dots').children].forEach((d, i) => d.classList.toggle('lost', sim.cargo[i].state === 'lost')); };
 function showFail() {
   result(); $('stars').replaceChildren(...stars(0));
@@ -241,7 +241,7 @@ function tickHud(dt) {
     else if (next = waterSpotHint(sim, t, stageNo < 3)) h = next;
     else if (next = stageHint(sim, save)) h = next;
     else if (STAGE.climbSlip && -sim.z > STAGE.climb[0] - 9 && -sim.z < STAGE.climb[1] && !readInput().low) h = t ? '진흙 언덕이에요. 저속 버튼을 켜세요' : '진흙 언덕이에요. Shift를 누른 채 저속 기어로 오르세요';
-    else if (next = STAGE.movers?.find(o => o.s + sim.z > 1 && o.s + sim.z < 13)) h = { rock: '돌멩이가 길을 막았어요. 빈 쪽으로 피해 가세요', snail: '달팽이가 건너요. 비켜 가세요', chestnut: '알밤이 굴러와요. 틈을 노리세요', snowball: '눈덩이가 언덕을 오가요. 지나간 뒤에 가세요', squirrel: '다람쥐가 도토리를 굴려요. 빈 쪽으로 가세요', acorn: '도토리가 굴러와요. 틈을 노리세요' }[next.kind];
+    else if (next = STAGE.movers?.find(o => o.kind !== 'crop' && o.kind !== 'persimmon' && !(o.kind === 'rock' && Math.abs(bypassDist(sim.x, -sim.z)) < 4) && o.s + sim.z > 1 && o.s + sim.z < 13)) h = { rock: '돌멩이가 길을 막았어요. 빈 쪽으로 피해 가세요', snail: '달팽이가 건너요. 비켜 가세요', chestnut: '알밤이 굴러와요. 틈을 노리세요', snowball: '눈덩이가 언덕을 오가요. 지나간 뒤에 가세요', squirrel: '다람쥐가 도토리를 굴려요. 빈 쪽으로 가세요', acorn: '도토리가 굴러와요. 틈을 노리세요' }[next.kind];
     else if (next = lowWaterHint(sim, t)) h = next;
     else if ((STAGE.frozen ? [...STAGE.ice, STAGE.pond] : STAGE.ice)?.some(q => q[0] + sim.z < 12 && q[3] + sim.z > 0)) h = '빙판이에요. 살살 달리세요';
     else if (Math.abs(sim.speed) > 4.2 && Math.max(roughAt(-sim.z), roughAt(4 - sim.z)) > 0.1) h = '울퉁불퉁한 길이에요. 천천히 가야 짐이 안 튀어요';
@@ -280,7 +280,7 @@ function tick(dt) {
   if (sim.falls > seenFalls) snap(); seenFalls = sim.falls;
   const lost = sim.cargo.length - sim.kept(); if (lost > lostSeen) { audio.drop(); sim.cargo.forEach((c, i) => $('cargo').children[i]?.classList.toggle('lost', c.state === 'lost')); } lostSeen = lost;
   if (sim.phase === 'fail' && $('card').hidden) showFail();
-  tickArrive(dt); tickCamera(time, dt); world.water.tick(-sim.z); world.farmTick(started ? sim.time : 0, sim.z); world.cull(camera.position.z); tickMovers(started ? sim.time : time, sim.z); world.air.tick(time, sim.gust); audio.update(sim, input.throttle, time, dt); tickHud(dt);
+  tickArrive(dt); tickCamera(time, dt); world.water.tick(-sim.z); world.farmTick(started ? sim.time : 0, sim.z); world.cull(camera.position.z); tickMovers(started ? sim.time : time, sim.z, sim.crushed); world.air.tick(time, sim.gust); audio.update(sim, input.throttle, time, dt); tickHud(dt);
   sky.position.copy(camera.position);
   // 그림자 텍셀에 맞춰 이동해 떨림을 막는다
   const g = SW * 2 / SH * 8; sun.target.position.set(Math.round(sim.x / g) * g, sim.y, Math.round((sim.z - (SW - 13)) / g) * g); sun.position.copy(sun.target.position).addScaledVector(sunDir, 65);

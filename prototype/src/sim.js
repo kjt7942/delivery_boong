@@ -1,5 +1,5 @@
 // 게임 규칙과 물리. three.js에 의존하지 않아 node에서 그대로 테스트한다.
-import { height, surfaceAt, SURFACES, pathX, pathYaw, pathDist, pathDx, passGrade, downhillAt, fogAt, gateOpen, bridgeSway, inCanal, forkAt, forkK, LANE, roughAt, partsAt, clamp, ss, GOAL_S, STAGE, OBSTACLES } from './track.js';
+import { height, surfaceAt, SURFACES, pathX, pathYaw, pathDist, pathDx, passGrade, downhillAt, fogAt, gateOpen, bridgeSway, bypassAt, bypassX, bypassDx, bypassDist, fieldK, dropAt, CROP_EDGE, inCanal, forkAt, forkK, LANE, roughAt, partsAt, clamp, ss, GOAL_S, STAGE, OBSTACLES } from './track.js';
 import { CARGO_R } from './stages.js';
 
 export const TUNE = {
@@ -16,7 +16,7 @@ const STOCK = { power: 1, climb: 0.45, top: 1, steamUse: 1, wall: BED.wall, mud:
 export function createSim(spec) {
   const sim = { cargo: [], spec: { ...STOCK, ...spec } };
   sim.reset = () => {
-    Object.assign(sim, { phase: 'drive', time: 0, steam: 100, cp: 0, wet: 0, mud: 0, filling: false, refill: false, falls: 0, hits: 0, hitT: 0 });
+    Object.assign(sim, { phase: 'drive', time: 0, steam: 100, cp: 0, wet: 0, mud: 0, filling: false, refill: false, falls: 0, hits: 0, hitT: 0, sticky: 0, crushed: new Set() });
     sim.cargo = STAGE.cargo.map(([kind, x, z], i) => ({ id: i, kind, r: CARGO_R[kind], state: 'bed', x, y: CARGO_R[kind], z, vx: 0, vy: 0, vz: 0 }));
     sim.place(0);
   };
@@ -61,7 +61,7 @@ function step(m, input, dt) {
   const tired = T.emptyTop + (1 - T.emptyTop) * fuel; // 증기가 25 아래로 떨어지면 최고 속도도 줄어든다
   const e = 0.6, slope = (height(m.x + fx * e, m.z + fz * e) - height(m.x - fx * e, m.z - fz * e)) / (2 * e);
   const top = (low ? T.topLow : T.topHigh) * sp.top;
-  let a = -slope * T.gravity - surf.drag * vF;
+  let a = -slope * T.gravity - (surf.drag + (m.sticky > 0 ? 1.7 : 0)) * vF; // sticky: 홍시를 밟아 바퀴가 끈적하다
   if (throttle > 0 && !onPass) a += T.accel * sp.power * throttle * power * grip * (m.surface === 'mud' && !low ? Math.min(sp.slip, STAGE.climbSlip ?? 1) : 1) * Math.max(0, Math.min(1 - vF / top, (top * tired - vF) * 2)); // 상한만 낮추고 저속에서 언덕 오르는 힘은 그대로
   else if (throttle < 0) a += vF > 0.3 ? T.brake * grip * throttle : T.accel * 0.6 * throttle * grip * Math.max(0, 1 + vF / T.reverse);
   if (low && downhillAt(s0) && slope < 0 && vF > top * 0.85) {
@@ -97,8 +97,15 @@ function step(m, input, dt) {
   const isle = 1.5 * forkK(-m.z) ** 2, off = isle && pathDist(m.x, -m.z);
   if (isle && Math.abs(off) < isle) { m.x += (off < 0 ? -1 : 1) * (isle - Math.abs(off)) * Math.hypot(1, pathDx(-m.z)); m.vx *= 0.96; }
   // 코스 경계
-  const s = -m.z, side = pathDist(m.x, s);
-  if (Math.abs(side) > 9) { m.x -= Math.sign(side) * (Math.abs(side) - 9) * Math.hypot(1, pathDx(s)); m.vx *= 0.9; m.vz *= 0.9; }
+  const s = -m.z, side = pathDist(m.x, s), split = bypassAt(s);
+  let edge = 9 - (9 - CROP_EDGE) * fieldK(s);
+  if (split) {
+    // 두 길 사이 언덕은 넘지 못하고, 도는 길 바깥쪽 경계는 그 길을 따라간다
+    const d = split.dir, n = Math.hypot(1, pathDx(s)), h = Math.hypot(1, bypassDx(s)), a = pathX(s) + d * 2.6 * n, b = bypassX(s) - d * 2.6 * h, p = d * (m.x - a), q = d * (b - m.x);
+    if (p > 0 && q > 0) { m.x = p < q ? a : b; m.vx *= 0.9; m.vz *= 0.97; }
+    if (side * d > 0) edge = Math.max(9, (d * (bypassX(s) - pathX(s)) + 5 * h) / n);
+  }
+  if (Math.abs(side) > edge) { m.x -= Math.sign(side) * (Math.abs(side) - edge) * Math.hypot(1, pathDx(s)); m.vx *= 0.9; m.vz *= 0.9; }
   if (s < -5) { m.z = 5; m.vz = 0; }
   m.speed = vF; m.spin += vF * dt;
   const ax = (m.vx - oldVx) / dt, az = (m.vz - oldVz) / dt, k = Math.min(1, dt * 14);
@@ -124,6 +131,7 @@ function step(m, input, dt) {
   m.bump = Math.max(m.bump * Math.exp(-6 * dt), Math.abs(ay) / 40);
 
   const wash = m.surface === 'water', move = Math.min(1, Math.abs(vF) / 4);
+  m.sticky = wash ? 0 : Math.max(0, m.sticky - dt); // 물에 들어가면 씻긴다
   m.wet = clamp(m.wet + (wash ? 1.2 : -0.06) * dt, 0, 1);
   m.mud = clamp(m.mud + (wash ? -0.5 : m.surface === 'mud' || m.surface === 'bog' ? 0.22 : m.surface === 'slush' ? 0.05 : 0.012) * move * dt, 0, 1);
 
@@ -144,6 +152,22 @@ function hitMovers(m, { fx, fz }, dt) {
   if (m.phase !== 'drive' || m.fall > 0) return;
   for (const o of OBSTACLES) {
     if (Math.abs(-m.z - o.s) > 6) continue;
+    if (o.kind === 'persimmon') {
+      const p = dropAt(o, m.time), d = Math.hypot(m.x - p.x, m.z - p.z);
+      if (p.splat > 0.4 && d < p.r + 0.3) m.sticky = 1.8;
+      if (p.falling && p.y < 1.3 && d < 1 && !m.hitT) { m.hits++; m.hitT = 1; m.vy -= 1.2; m.sticky = 1.8; } // 머리 위로 떨어졌다
+      continue;
+    }
+    if (o.kind === 'crop') {
+      partsAt(o, 0).forEach((p, i) => {
+        const id = `${o.s}:${i}`;
+        if (m.crushed.has(id) || ![-0.95 * SIZE, 0, 0.95 * SIZE].some(lz => Math.hypot(m.x - fx * lz - p.x, m.z - fz * lz - p.z) < p.r + 0.42 * SIZE)) return;
+        m.crushed.add(id);
+        if (!m.hitT) { m.hits++; m.vx *= 0.6; m.vz *= 0.6; m.vy += 1.5; }
+        m.hitT = 0.4;
+      });
+      continue;
+    }
     const was = partsAt(o, m.time - 0.01);
     partsAt(o, m.time).forEach((p, i) => {
       if (p.k < 0.5) return;
@@ -214,10 +238,20 @@ function dodge(s) {
   if (a && b && b.s - a.s < 16) return W * (a.open + (b.open - a.open) * ss(a.s + 2, b.s - 2, s));
   return W * ((b ? b.open * ss(b.s - 6, b.s - 1, s) : 0) + (a ? a.open * (1 - ss(a.s + 1, a.s + 6, s)) : 0));
 }
+// 밭에서는 줄마다 빈틈으로, 감나무 아래에서는 도착할 때 비어 있을 자리로
+function weave(m, s) {
+  const rows = OBSTACLES.filter(o => o.kind === 'crop' && Math.abs(o.s - s) < 11), b = rows.find(o => o.s > s), a = rows.findLast(o => o.s <= s);
+  if (a || b) return a && b ? a.gap + (b.gap - a.gap) * ss(a.s + 1.2, b.s - 1.6, s) : b ? b.gap * ss(b.s - 8, b.s - 2, s) : a.gap * (1 - ss(a.s + 1.5, a.s + 7, s));
+  const at = -m.z, fruit = OBSTACLES.filter(o => o.kind === 'persimmon' && o.s > at - 0.5 && o.s < at + 9);
+  if (!fruit.length) return null;
+  const now = pathDist(m.x, at), cost = c => Math.abs(c - now) * 0.12 + Math.abs(c) * 0.02 + fruit.reduce((sum, o) => { const eta = (o.s - at) / Math.max(2, m.speed); return sum + ([-0.4, 0, 0.4].some(d => { const p = dropAt(o, m.time + eta + d); return (p.splat > 0.3 || p.falling) && Math.abs(c - o.side) < 1.5; }) ? 1 : 0); }, 0);
+  return [-3.4, -2.6, -1.8, -0.8, 0, 0.9, 1.8, 2.6, 3.4].reduce((best, c) => (cost(c) < cost(best) ? c : best));
+}
+const STILL = new Set(['rock', 'crop', 'persimmon']); // 기다릴 필요 없이 비켜 가는 것
 // 자동 주행: 테스트와 ?auto 데모용
-export function autopilot(m, cruise = 7, careful = true) { // careful: 울퉁불퉁한 길에서 속도를 줄인다
-  const s = -m.z, zig = [0, 3, 6].some(d => dodge(s + d)), look = s + (zig ? 1.6 + Math.abs(m.speed) * 0.3 : 4 + Math.abs(m.speed) * 0.5), lane = forkAt(look + 3), off = (dodge(look) + (lane ? lane.water * LANE * Math.min(1, forkK(look + 3) * 1.5) : 0)) / Math.hypot(1, pathDx(look)); // 갈림길에서는 물 있는 쪽
-  const dx = pathX(look) + off - m.x, dz = -look + off * pathDx(look) - m.z;
+export function autopilot(m, cruise = 7, careful = true, shortcut = false) { // careful: 울퉁불퉁한 길에서 속도를 줄인다, shortcut: 도는 길 대신 바위길로 간다
+  const s = -m.z, around = !shortcut && bypassAt(s + 3), inField = weave(m, s) !== null, zig = inField || !around && [0, 3, 6].some(d => dodge(s + d)), look = s + (zig ? 1.6 + Math.abs(m.speed) * 0.3 : 4 + Math.abs(m.speed) * 0.5), lane = forkAt(look + 3), off = around ? (bypassX(look) - pathX(look)) : (dodge(look) + (weave(m, look) ?? 0) + (lane ? lane.water * LANE * Math.min(1, forkK(look + 3) * 1.5) : 0)) / Math.hypot(1, pathDx(look)), lift = around ? 0 : off * pathDx(look); // 갈림길에서는 물 있는 쪽
+  const dx = pathX(look) + off - m.x, dz = -look + lift - m.z;
   let err = Math.atan2(-dx, -dz) - m.yaw; err = Math.atan2(Math.sin(err), Math.cos(err));
   const pass = STAGE.pass;
   const uphill = pass && s > pass.a - 2 && s < pass.b + 1;
@@ -230,12 +264,12 @@ export function autopilot(m, cruise = 7, careful = true) { // careful: 울퉁불
   );
   const low = uphill || descent || narrow || roughApproach || m.surface === 'mud' || m.surface === 'bog' || m.surface === 'ice' || m.surface === 'frozen' || (STAGE.soggy && m.steam < 20 && m.speed < 2);
   const wet = m.surface === 'water';
-  const busyLane = (OBSTACLES).some(o => o.kind !== 'rock' && o.s - s > -2 && o.s - s < 9); // 건너다니는 것 앞에서는 멈춰 채우지 않는다
+  const busyLane = (OBSTACLES).some(o => !STILL.has(o.kind) && o.s - s > -2 && o.s - s < 9); // 건너다니는 것 앞에서는 멈춰 채우지 않는다
   if (!uphill && !busyLane && m.steam < (wet ? 60 : 3)) m.refill = true; else if (m.steam > (wet ? 95 : 60)) m.refill = false;
   if (!uphill && m.refill) return { throttle: 0, steer: clamp(-err * 2.2, -1, 1), low, brake: true }; // 웅덩이에서 채우고, 바닥나면 그 자리에서 채운다
   // 앞의 장애물이 지나갈 때쯤 길 가운데 있을 것 같으면 멈춰 기다린다
   for (const o of OBSTACLES) {
-    if (o.kind === 'rock') continue;
+    if (STILL.has(o.kind)) continue;
     const gap = o.s - s; if (gap < 1.5 || gap > (m.surface === 'ice' ? 7 : 5.5)) continue;
     const reach = o.kind === 'snail' ? 1.8 : 2; let busy = false;
     for (let t = 0; t < (gap + 2) / 3; t += 0.15) if (partsAt(o, m.time + t).some(p => p.k > 0.3 && Math.abs(p.side - pathDist(m.x, s)) < reach)) busy = true;
@@ -245,5 +279,5 @@ export function autopilot(m, cruise = 7, careful = true) { // careful: 울퉁불
     }
     if (busy) return { throttle: 0, steer: clamp(-err * 2.2, -1, 1), low, brake: true };
   }
-  return { throttle: m.speed < (low || iceAhead(s) ? 3.6 : zig || (careful && Math.max(roughAt(s), roughAt(s + 3)) > 0.1) ? Math.min(cruise, 4) : cruise) ? 1 : 0, steer: clamp(-err * 2.2, -1, 1), low, brake: (descent || narrow || roughApproach) && m.speed > 3.9 };
+  return { throttle: m.speed < (low || iceAhead(s) ? 3.6 : zig || (careful && !around && Math.max(roughAt(s), roughAt(s + 3)) > 0.1) ? Math.min(cruise, STAGE.bypass && !inField ? 5 : 4) : cruise) ? 1 : 0, steer: clamp(-err * 2.2, -1, 1), low, brake: (descent || narrow || roughApproach) && m.speed > 3.9 };
 }

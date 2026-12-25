@@ -4,7 +4,7 @@ import { cupGeometry, cupMat, nutGeometry, nutMat } from './squirrel.js';
 import * as THREE from 'three';
 import { FBXLoader } from 'three/addons/loaders/FBXLoader.js';
 import { mergeGeometries, mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
-import { base, ground, deck, blendAt, pathX, pathDx, pathYaw, pathDist, iceAt, partsAt, gateOpen, bridgeSway, fogAt, height, canalWater, HOUSE, GOAL_S, STAGE, WATER_Y, puddleY, pools, forkK, LANE, noise, ss } from './track.js';
+import { base, ground, deck, blendAt, pathX, pathDx, pathYaw, pathDist, iceAt, partsAt, gateOpen, bridgeSway, fogAt, height, canalWater, HOUSE, GOAL_S, STAGE, WATER_Y, puddleY, pools, forkK, LANE, bypassDist, fieldK, noise, ss } from './track.js';
 import { createWater } from './water.js';
 import { pumpkinGeometry } from './pickup.js';
 
@@ -86,7 +86,9 @@ function scatter(n, min, max, s0 = -14, s1 = GOAL_S + 26, clear = 9.5) {
     const s = range(s0, s1), side = rnd() < 0.5 ? -1 : 1, d = min + (max - min) * rnd() ** 1.4 + LANE * forkK(s); // 갈림길에서는 바깥으로 비킨다
     const x = pathX(s) + side * d * Math.hypot(1, pathDx(s)), z = -s, y = ground(x, z);
     if (Math.hypot(x - HOUSE.x, z - HOUSE.z) < clear || (min >= 5 && blocks(x, z)) || (s > p0 - 6 && s < p1 + 6 && y < WATER_Y + 0.05) || pools().some(p => Math.abs(s - p.s) < 5 && y < puddleY(p.s) + 0.05) || STAGE.canals.some(c => s > c.a - 0.5 && s < c.b + 0.5)) continue;
-    out.push({ x, y, z, d, s });
+    if (d < 15 && fieldK(s) > 0.1) continue; // 밭에는 심은 것만 둔다
+    const by = Math.abs(bypassDist(x, s)); if (by < min) continue; // 도는 길도 비운다
+    out.push({ x, y, z, d: Math.min(d, by), s });
   }
   return out;
 }
@@ -484,6 +486,11 @@ function smallPlants(scene, sun, dense) {
     if (r > 0.16 && q.d - r < 4.4 && STAGE.movers?.some(o => o.kind === 'rock' && Math.abs(o.s - q.s) < 6)) continue; // 돌길에서는 부딪히지 않는 장식 돌이 빈 쪽을 막아 보이지 않게
     stones.push(mat4(q.x, q.y + r * 0.15, q.z, rnd(), rnd() * 6, rnd() * 0.5, r));
   }
+  // 바위 지름길: 길바닥은 잔돌로 덮고, 도는 길 쪽에는 큰 바위를 쌓아 두 길을 가른다
+  for (const f of STAGE.bypass ?? []) for (let i = 0; i < 170; i++) {
+    const s = range(f.a + 11, f.b - 11), heap = i < 34, d = heap ? f.dir * range(4, 6.5) : range(-3.6, 3.2), n = Math.hypot(1, pathDx(s)), x = pathX(s) + d / n, z = -s + d * pathDx(s) / n, r = heap ? range(0.5, 1.15) : range(0.07, 0.24);
+    if (Math.abs(bypassDist(x, s)) > 4) stones.push(mat4(x, ground(x, z) + r * 0.12, z, rnd(), rnd() * 6, rnd() * 0.5, r));
+  }
   // 길을 막은 큰 돌과 그 둘레에 굴러떨어진 잔돌
   const big = (STAGE.movers ?? []).filter(o => o.kind === 'rock').flatMap(o => partsAt(o, 0));
   for (const b of big) for (let i = 0; i < 5; i++) { const a = rnd() * 6.3, d = b.r * range(1, 1.35), x = b.x + Math.cos(a) * d, z = b.z + Math.sin(a) * d, r = range(0.05, 0.17); stones.push(mat4(x, ground(x, z) + r * 0.2, z, rnd(), rnd() * 6, rnd() * 0.5, r)); }
@@ -515,7 +522,9 @@ function flowers(scene, sun) {
 
 // 스캔 식물: 고사리, 애기똥풀 비슷한 셀런다인
 async function scans(scene, sun) {
-  const load = f => new FBXLoader().loadAsync(`${import.meta.env.BASE_URL}mdl/${f}.fbx`);
+  // 모양만 쓰고 재질은 아래에서 새로 입힌다. FBX가 찾는 원본 그림(저장소에 없음)은 빈 그림으로 돌려 404를 막는다
+  const manager = new THREE.LoadingManager(); manager.setURLModifier(u => u.endsWith('.fbx') ? u : 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7');
+  const load = f => new FBXLoader(manager).loadAsync(`${import.meta.env.BASE_URL}mdl/${f}.fbx`);
   const [fern, cel] = await Promise.all([load('FernScan'), load('CelandineScan')]);
   const place = (root, map, spots, size, tint) => {
     root.updateMatrixWorld(true);

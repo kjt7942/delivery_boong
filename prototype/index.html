@@ -97,12 +97,12 @@
   #prev-course { left: var(--l); } #next-course { right: var(--r); } #map .arrow:disabled { visibility: hidden; }
   .stars { display: flex; gap: 2px; font-size: 13px; }
   .stars svg { width: 1.25em; height: 1.25em; fill: #ffffff40; stroke: none; } .stars svg.on { fill: var(--honey); }
-  #ticket { position: absolute; left: 50%; bottom: var(--b); translate: -50% 0; width: min(1040px, calc(100vw - 36px)); display: grid; grid-template-columns: 1fr auto auto; align-items: center; gap: 12px 30px; padding: 20px 24px 22px 28px; border-radius: 28px; background: var(--cream); box-shadow: 0 14px 36px #14200e66; }
+  #ticket { position: absolute; left: 50%; bottom: var(--b); translate: -50% 0; width: min(1040px, calc(100vw - 36px)); display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, auto) auto; align-items: center; gap: 12px 30px; padding: 20px 24px 22px 28px; border-radius: 28px; background: var(--cream); box-shadow: 0 14px 36px #14200e66; }
   #ticket h3 { display: flex; align-items: center; gap: 14px; font-size: clamp(25px, 2.3vw, 32px); font-weight: 400; color: var(--leaf-deep); }
   #ticket h3 .stars { font-size: 20px; } #ticket h3 .stars svg { fill: #ddd3b2; } #ticket h3 .stars svg.on { fill: var(--honey); stroke: var(--honey-deep); stroke-width: 1.4; }
   #ticket p { margin-top: 5px; font-size: 17px; color: var(--soft); }
   #facts { display: grid; grid-template-columns: auto auto; gap: 7px 20px; font-size: 17px; }
-  #facts li { display: flex; align-items: center; gap: 8px; white-space: nowrap; } #facts svg { color: var(--leaf); font-size: 15px; }
+  #facts li { display: flex; align-items: center; gap: 8px; min-width: 0; word-break: keep-all; } #facts svg { color: var(--leaf); font-size: 15px; }
   #start-course { min-height: 72px; padding: 0 36px; font-size: 25px; border-radius: 24px; }
   .veg { display: inline-block; flex: none; width: 27px; height: 27px; background: url(/ui/veg-pea.png) center / contain no-repeat; } /* 그림은 tools/veg-icons.py가 게임 모형을 찍어 만든다 */
   .veg.tomato { background-image: url(/ui/veg-tomato.png); } .veg.squash { background-image: url(/ui/veg-squash.png); } .veg.cabbage { background-image: url(/ui/veg-cabbage.png); } .veg.zucchini { background-image: url(/ui/veg-zucchini.png); } .veg.eggplant { background-image: url(/ui/veg-eggplant.png); } .veg.radish { background-image: url(/ui/veg-radish.png); } .veg.cucumber { background-image: url(/ui/veg-cucumber.png); } .veg.pepper { background-image: url(/ui/veg-pepper.png); } .veg.grape { background-image: url(/ui/veg-grape.png); } .veg.apple { background-image: url(/ui/veg-apple.png); } .veg.pear { background-image: url(/ui/veg-pear.png); } .veg.squash, .veg.cabbage { width: 32px; height: 32px; }
@@ -117,7 +117,7 @@
   #steam.low i { background: #ff7a45; } #steam.low { animation: blink .7s infinite alternate; } @keyframes blink { to { background: #b8391ccc; } }
   #route { position: absolute; left: 50%; top: calc(var(--t) + 6px); translate: -50% 0; width: min(380px, 34vw); text-align: center; }
   #track { position: relative; height: 12px; border-radius: 6px; background: #1d2b17b8; box-shadow: 0 0 0 4px #1d2b17b8; }
-  #track i { position: absolute; top: 0; height: 100%; background: #6fb8d8; border-radius: 3px; } #track .ice { background: #dff4ff; } #track .bog { background: #7a4a24; } #track .fork { background: #a6dc5a; top: -3px; height: 4px; } #track .mv { top: 3px; width: 6px; height: 6px; margin-left: -3px; border-radius: 50%; background: #fff; box-shadow: 0 0 0 2px var(--tomato); } #track .done { left: 0; background: var(--honey); border-radius: 6px; }
+  #track i { position: absolute; top: 0; height: 100%; background: #6fb8d8; border-radius: 3px; } #track .ice { background: #dff4ff; } #track .bog { background: #7a4a24; } #track .fork { background: #a6dc5a; top: -3px; height: 4px; } #track .field { background: #6fa83c; } #track .mv { top: 3px; width: 6px; height: 6px; margin-left: -3px; border-radius: 50%; background: #fff; box-shadow: 0 0 0 2px var(--tomato); } #track .done { left: 0; background: var(--honey); border-radius: 6px; }
   #track b { position: absolute; top: 50%; width: 26px; height: 26px; margin: -13px; border-radius: 50%; background: var(--tomato); border: 4px solid #fff; box-shadow: 0 2px 8px #0006; }
   #clock { display: inline-block; margin-top: 12px; font-size: 27px; font-variant-numeric: tabular-nums; text-shadow: 0 2px 0 #1d2b17, 0 2px 12px #1d2b17; } #clock.low { color: #ffb13d; animation: tick 1s infinite; } @keyframes tick { 20% { scale: 1.18; } 50% { scale: 1; } }
   #pause { position: absolute; right: var(--r); top: var(--t); pointer-events: auto; background: #1d2b17b8; color: #fff; box-shadow: none; } #pause:hover { background: #1d2b17; }

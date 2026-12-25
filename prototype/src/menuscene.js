@@ -7,7 +7,7 @@ import { buildPickup, pumpkinGeometry } from './pickup.js';
 import { buildMover } from './movers.js';
 import { cupGeometry } from './squirrel.js';
 import { createSim } from './sim.js';
-import { noise, ss, clamp } from './track.js';
+import { MOVER_R, noise, ss, clamp } from './track.js';
 import { STAGES } from './stages.js';
 import { THEMES } from './theme.js';
 import { CARS, lookOf } from './garage.js';
@@ -206,7 +206,7 @@ export function createMenuScene(hdr, save, phone) {
         put(sky, puff, std(0xe6eef6, { roughness: 1 })); const a = new Float32Array(210); for (let k = 0; k < 70; k++) a.set([range(-2.6, 2.6), -range(0, 6), range(-1.4, 1.4)], k * 3);
         const fg = new THREE.BufferGeometry(); fg.setAttribute('position', new THREE.BufferAttribute(a, 3)); const f = new THREE.Points(fg, new THREE.PointsMaterial({ color: 0xffffff, size: 0.28 })); f.position.y = -0.8; sky.add(f); fall.push(f);
       } else { const low = s.theme === 'dusk' || s.theme === 'autumn'; put(sky, new THREE.SphereGeometry(1.15, 32, 24), glow(low ? 0xff9a4a : 0xffd24a, 0.75)); for (let k = 0; k < 10; k++) { const a = k / 10 * 6.283, m = put(sky, new THREE.ConeGeometry(0.2, 0.62, 12), glow(low ? 0xff8a3a : 0xffc83a, 0.7), Math.cos(a) * 1.75, Math.sin(a) * 1.75, 0); m.rotation.z = a - Math.PI / 2; } }
-      if (s.movers?.length && s.movers[0].kind !== 'rock') { const v = buildMover(s.movers[0].kind); v.g.position.set(-3.4, 0, 4.4); v.g.rotation.y = -0.6; v.g.scale.setScalar(1.7); g.add(v.g); crawl.push(v); }
+      const live = s.movers?.find(o => MOVER_R[o.kind]); if (live && s.movers[0].kind !== 'rock') { const v = buildMover(live.kind); v.g.position.set(-3.4, 0, 4.4); v.g.rotation.y = -0.6; v.g.scale.setScalar(1.7); g.add(v.g); crawl.push(v); }
       pins.push(new THREE.Vector3(h.x, h.y + 6.2, h.z));
     });
   }

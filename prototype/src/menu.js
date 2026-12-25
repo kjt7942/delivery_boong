@@ -50,12 +50,13 @@ export function createMenu({ save, stageNo, hdr, phone, start, home, bought }) {
     $('course-name').replaceChildren(`${course + 1}. ${nameOf(s)}`, el('span', { className: 'stars', ariaLabel: `별 ${best?.stars ?? 0}개` }, ...stars(best?.stars ?? 0)));
     $('course-intro').innerHTML = s.intro;
     const fact = (i, t) => el('li', {}, ...(typeof i === 'string' ? [icon(i)] : i), t);
-    const kinds = { rock: '지그재그 돌길', snail: '느린 달팽이', chestnut: '굴러오는 알밤', snowball: '눈덩이', squirrel: '도토리 굴리는 다람쥐', acorn: '굴러오는 도토리', gate: '농장 문', duck: '오리 가족', log: '굴러오는 통나무' };
-    const mover = s.farmMovers?.[0] ?? s.movers?.[0];
-    const hazard = s.hills
-      ? [s.farmMovers?.length > 1 ? '농장 문·오리 가족·통나무' : kinds[mover?.kind], s.canals.some(c => c.sway) && '흔들다리', s.fogZones.length && '안개', '오르막·내리막'].filter(Boolean).join(', ')
-      : mover ? `${kinds[mover.kind]}${s.soggy ? ', 질퍽한 길' : ''}${s.ice ? '와 빙판' : ''}`
-        : s.wind ? `옆바람, 다리 ${s.canals.length}개` : s.canals.length ? `다리 ${s.canals.length}개` : '진흙 오르막';
+    const kinds = { rock: '지그재그 돌길', snail: '느린 달팽이', chestnut: '굴러오는 알밤', snowball: '눈덩이', squirrel: '도토리 굴리는 다람쥐', acorn: '굴러오는 도토리', gate: '농장 문', duck: '오리 가족', log: '굴러오는 통나무', persimmon: '떨어지는 홍시' };
+    // 나오는 것을 모두 모으고, 많으면 앞의 둘만 적고 줄인다. 자세한 것은 소개 글에 있다
+    const list = [...new Set([...(s.bypass?.length ? ['바위 지름길'] : []), ...(s.fields?.length ? ['채소밭'] : []), ...[...(s.farmMovers ?? []), ...(s.movers ?? [])].filter(o => kinds[o.kind] && !(s.bypass?.length && o.kind === 'rock')).map(o => kinds[o.kind]),
+      ...(s.canals.some(c => c.sway) ? ['흔들다리'] : []), ...(s.fogZones?.length ? ['안개'] : []), ...(s.hills?.length ? ['내리막'] : []), ...(s.soggy ? ['질퍽한 길'] : []), ...(s.ice ? ['빙판'] : [])])];
+    const mover = list.length > 0;
+    const hazard = list.length > 3 ? `${list.slice(0, 2).join(', ')} 외 ${list.length - 2}가지` : mover ? list.join(', ')
+      : s.wind ? `옆바람, 다리 ${s.canals.length}개` : s.canals.length ? `다리 ${s.canals.length}개` : '진흙 오르막';
     $('facts').replaceChildren(
       fact(Object.entries(count).flatMap(([k, n]) => Array.from({ length: n }, () => el('i', { className: `veg ${k}`, title: CARGO_NAME[k], role: 'img', ariaLabel: CARGO_NAME[k] }))), ''),
       fact('time', best ? `${s.limit}초 (최고 ${best.time}초)` : `${s.limit}초`),
