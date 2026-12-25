@@ -1,86 +1,260 @@
-// 채소밭의 작물과 감나무, 떨어지는 홍시. 자리와 때는 track.js가 정하고 여기서는 그리기만 한다
+// 작물과 홍시의 모양만 그린다. 자리·신호·판정은 track.js 값을 따른다
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { dye } from './snail.js';
-import { STAGE, OBSTACLES, dropAt, partsAt, ground, pathX, pathDx, noise } from './track.js';
+import { dye, surface } from './snail.js';
+import { cropGeo, cropTexture } from './crops.js';
+import { STAGE, OBSTACLES, DROP_H, dropAt, partsAt, ground, pathX, pathDx, noise } from './track.js';
 
-const M = new THREE.Matrix4(), Q = new THREE.Quaternion(), E = new THREE.Euler(), P = new THREE.Vector3(), S = new THREE.Vector3();
-const mat4 = (x, y, z, rx, ry, rz, sx, sy = sx, sz = sx) => M.compose(P.set(x, y, z), Q.setFromEuler(E.set(rx, ry, rz, 'YXZ')), S.set(sx, sy, sz)).clone();
-const std = (o = {}) => new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.6, side: THREE.DoubleSide, ...o });
-const bent = (h, w, lean, turn, color) => { // 휘어진 긴 잎
-  const g = new THREE.PlaneGeometry(w, h, 2, 6).translate(0, h / 2, 0), p = g.attributes.position;
-  for (let i = 0; i < p.count; i++) { const v = p.getY(i) / h; p.setXYZ(i, p.getX(i) * Math.sin(Math.PI * (0.12 + 0.84 * v)), p.getY(i) * (1 - 0.18 * v * lean), lean * v * v * h * 0.6 + Math.abs(p.getX(i)) * 0.3); }
-  g.rotateY(turn); g.computeVertexNormals(); return dye(g, color);
-};
-// 밭에 심긴 모습. 수백 포기가 한꺼번에 보여서 짐 모형보다 훨씬 가볍게 만든다
-const CROPS = {
-  cabbage: () => [[mergeGeometries([dye(new THREE.SphereGeometry(0.4, 14, 9).scale(1, 1.05, 1).translate(0, 0.36, 0), 0x9fc25e).toNonIndexed(), ...Array.from({ length: 16 }, (_, i) => { const out = i < 8;
-    return bent(out ? 0.86 : 0.74, out ? 0.62 : 0.5, out ? 0.75 : 0.2, i * 0.785 + (out ? 0 : 0.4), [out ? 0x3f8a2c : 0x77b445, out ? 0x57a035 : 0x9acb5c][i % 2]).translate(Math.sin(i * 0.785 + (out ? 0 : 0.4)) * (out ? 0.2 : 0.3), 0.02, Math.cos(i * 0.785 + (out ? 0 : 0.4)) * (out ? 0.2 : 0.3)).toNonIndexed(); })]), std({ roughness: 0.5 }), 1, 0]],
-  leek: () => [[mergeGeometries([0, 1, 2].flatMap(k => { const x = Math.cos(k * 2.1) * 0.17, z = Math.sin(k * 2.1) * 0.17; return [dye(new THREE.CylinderGeometry(0.075, 0.085, 0.62, 10, 1).translate(x, 0.3, z), 0xf1efd6).toNonIndexed(), ...[0, 1, 2, 3].map(i => dye(new THREE.ConeGeometry(0.07, 1.05, 8).translate(0, 0.52, 0).rotateZ(0.12 + 0.13 * i).rotateY(i * 1.7 + k).translate(x, 0.52, z), i % 2 ? 0x3f8a3c : 0x58a04a).toNonIndexed())]; })), std({ roughness: 0.45 }), 1, 0]],
-  radish: () => [[mergeGeometries([dye(new THREE.SphereGeometry(0.29, 20, 12).scale(1, 0.95, 1).translate(0, 0.05, 0), 0xf6f4e6).toNonIndexed(), dye(new THREE.SphereGeometry(0.2, 16, 8, 0, 7, 0, 1.4).translate(0, 0.17, 0), 0xa9cf72).toNonIndexed(), ...Array.from({ length: 9 }, (_, i) => bent(0.95 + 0.2 * (i % 3), 0.26, 0.55 + 0.25 * (i % 2), i * 2.4, i % 2 ? 0x4c9a35 : 0x6bb446).translate(0, 0.28, 0).toNonIndexed())]), std(), 1, 0]],
+const { PI, sin, cos, abs, max } = Math;
+const clamp = THREE.MathUtils.clamp, mix = THREE.MathUtils.lerp, smooth = THREE.MathUtils.smoothstep;
+const C = hex => new THREE.Color(hex), blend = (a, b, u) => a.clone().lerp(b, clamp(u, 0, 1));
+const m = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), p3 = new THREE.Vector3(), scale = new THREE.Vector3();
+const pose = (x, y, z, rx, ry, rz, sx, sy = sx, sz = sx) => m.compose(p3.set(x, y, z), q.setFromEuler(e.set(rx, ry, rz, 'YXZ')), scale.set(sx, sy, sz));
+const std = (o = {}) => new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.65, ...o });
+const wax = (o = {}) => new THREE.MeshPhysicalMaterial({ vertexColors: true, roughness: 0.34, clearcoat: 0.35, clearcoatRoughness: 0.25, ...o });
+const batch = (scene, geo, mat, n) => {
+  const mesh = new THREE.InstancedMesh(geo, mat, n);
+  mesh.receiveShadow = true; scene.add(mesh); return mesh;
 };
 
 function field(scene, [a, b, kind]) {
-  const rows = OBSTACLES.filter(o => o.kind === 'crop' && o.s > a && o.s < b), spots = [], at = new Map();
-  const put = (x, z, id) => { if (id) at.set(id, spots.length); const k = 0.9 + 0.25 * noise(x * 3, z * 3); spots.push({ x, y: ground(x, z), z, k, a: noise(x * 5, z * 5) * 6.3 }); };
-  for (const o of rows) partsAt(o, 0).forEach((p, i) => put(p.x, p.z, `${o.s}:${i}`));
-  // 차가 못 가는 길 양옆도 밭으로 채운다
-  for (let s = a + 1; s < b; s += 2.2) for (const side of [-1, 1]) for (let d = 6.7; d < 12; d += 1.5) { const n = Math.hypot(1, pathDx(s)); put(pathX(s) + side * d / n, -s + side * d * pathDx(s) / n); }
-  const pose = (p, lift, flat) => mat4(p.x, p.y + lift * (flat ? 0.3 : 1), p.z, flat ? 0.25 : 0, p.a, 0, p.k * (flat ? 1.25 : 1), p.k * (flat ? 0.22 : 1), p.k * (flat ? 1.25 : 1));
-  const base = new THREE.Matrix4(), meshes = CROPS[kind]().map(([geo, mat, size, lift]) => {
-    const m = new THREE.InstancedMesh(geo, mat, spots.length); m.userData = { size, lift };
-    spots.forEach((p, i) => m.setMatrixAt(i, pose(p, lift, false).multiply(base.makeScale(size, size, size))));
-    m.castShadow = m.receiveShadow = true; m.computeBoundingSphere(); scene.add(m); return m;
+  const spots = [];
+  const put = (x, z, id) => {
+    const r = noise(x * 3.7, z * 3.1), k = 0.83 + 0.36 * r, tilt = id ? 0.13 : 0.23;
+    spots.push({ id, x, z, limit: 11.5 + 2.5 * r, tint: new THREE.Color().setRGB(0.87 + 0.13 * r, 0.89 + 0.11 * r, 0.82 + 0.18 * r),
+      matrix: pose(x, ground(x, z), z, tilt * (noise(x, z) - 0.5), noise(x * 5, z * 5) * 2 * PI, tilt * (r - 0.5), k, k * (0.94 + 0.17 * noise(x, z * 6)), k).clone() });
+  };
+  for (const o of OBSTACLES) if (o.kind === 'crop' && o.s > a && o.s < b) partsAt(o, 0).forEach((p, i) => put(p.x, p.z, `${o.s}:${i}`));
+  for (let s = a + 1; s < b; s += 2.2) for (const side of [-1, 1]) for (let d = 6.7; d < 12; d += 1.5) {
+    const dx = pathDx(s), n = Math.hypot(1, dx); put(pathX(s) + side * d / n, -s + side * d * dx / n);
+  }
+
+  const mat = kind === 'leek' ? wax({ side: THREE.DoubleSide, roughness: 0.75, clearcoat: 0.08, sheen: 0.25, sheenColor: C(0xa8c76b) })
+    : std({ side: THREE.DoubleSide, roughness: 0.93, map: cropTexture(), bumpMap: cropTexture(), bumpScale: 0.018 });
+  const meshes = [cropGeo(kind, false), cropGeo(kind, true), cropGeo(kind, false, true)].map(geo => {
+    const mesh = batch(scene, geo, mat, spots.length);
+    mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage); mesh.count = 0;
+    return mesh;
   });
-  const flat = new Set();
+  meshes[1].castShadow = meshes[2].castShadow = true;
+  // 같은 모양의 저해상도 잎과 교체한다. 포기마다 교체 거리를 조금씩 달리한다
   return (crushed, z) => {
-    for (const m of meshes) m.visible = -z > a - 90 && -z < b + 14;
-    const set = (id, on) => { const i = at.get(id); for (const m of meshes) { const { size, lift } = m.userData; m.setMatrixAt(i, pose(spots[i], lift, on).multiply(base.makeScale(size, size, size))); m.instanceMatrix.needsUpdate = true; } };
-    for (const id of crushed) if (at.has(id) && !flat.has(id)) { flat.add(id); set(id, true); }
-    for (const id of flat) if (!crushed.has(id)) { flat.delete(id); set(id, false); } // 다시 시작하면 되살아난다
+    const active = -z > a - 80 && -z < b + 14;
+    for (const mesh of meshes) { mesh.visible = false; mesh.count = 0; }
+    if (!active) return;
+    const x = pathX(-z);
+    for (const spot of spots) {
+      const dz = z - spot.z;
+      if (dz < -12 || dz > 76) continue;
+      const near = (spot.x - x) ** 2 + dz * dz < spot.limit ** 2;
+      const mesh = meshes[spot.id && crushed.has(spot.id) ? 2 : near ? 1 : 0];
+      mesh.setMatrixAt(mesh.count, spot.matrix); mesh.setColorAt(mesh.count, spot.tint); mesh.count++;
+    }
+    for (const mesh of meshes) if (mesh.count) {
+      mesh.visible = true; mesh.instanceMatrix.needsUpdate = mesh.instanceColor.needsUpdate = true; mesh.computeBoundingSphere();
+    }
   };
 }
 
-// 감나무: 길 옆에 서서 길 위로 가지를 뻗는다
-function tree(scene, s, side) {
-  const n = Math.hypot(1, pathDx(s)), x = pathX(s) + side * 5.6 / n, z = -s + side * 5.6 * pathDx(s) / n, wood = [], leaf = [], fruit = [];
-  const limb = (from, to, r0, r1) => { const a = new THREE.Vector3(...from), c = new THREE.Vector3(...to), mid = a.clone().lerp(c, 0.5).add(new THREE.Vector3(0, 0.35, 0)); wood.push(dye(new THREE.TubeGeometry(new THREE.QuadraticBezierCurve3(a, mid, c), 8, (r0 + r1) / 2, 7), 0x5b4636)); return c; };
-  const g = new THREE.Group(); g.position.set(x, ground(x, z), z);
-  wood.push(dye(new THREE.CylinderGeometry(0.3, 0.52, 4.4, 10, 3).translate(0, 1.9, 0), 0x5b4636));
-  for (let i = 0; i < 9; i++) {
-    const over = i < 5, a = over ? Math.PI * (side > 0 ? 1 : 0) + (i - 2) * 0.3 : i * 1.7, R = over ? 5 + (i % 3) * 1.2 : 2.6, end = limb([0, 3.6 + (i % 3) * 0.25, 0], [Math.cos(a) * R, 5.5 + noise(i, s) * 0.9, Math.sin(a) * R], 0.2, 0.08);
-    for (let k = 0; k < 20; k++) { const t = 0.35 + 0.65 * noise(k * 1.7, i + s), px = end.x * t + (noise(k, i * 3) - 0.5) * 1.8, py = 4 + (end.y - 4) * t + 0.35 + noise(i, k * 3) * 0.9, pz = end.z * t + (noise(k * 2, i) - 0.5) * 1.8;
-      leaf.push(mat4(px, py, pz, noise(k, i) * 3, k * 2.1, noise(i, k) * 2, 0.3 + 0.28 * noise(k, s)));
-      if (k % 2 === 0) fruit.push(mat4(px, py - 0.4, pz, 0, k, 0, 0.3)); }
-  }
-  const mesh = new THREE.Mesh(mergeGeometries(wood.map(q => q.toNonIndexed())), std({ roughness: 0.95 })); g.add(mesh);
-  const many = (geo, mat, list, tint) => { const m = new THREE.InstancedMesh(geo, mat, list.length); list.forEach((q, i) => { m.setMatrixAt(i, q); if (tint) m.setColorAt(i, tint(i)); }); g.add(m); };
-  const c = new THREE.Color();
-  many(leafGeo, new THREE.MeshStandardMaterial({ side: THREE.DoubleSide, roughness: 0.55 }), leaf, i => c.setHSL(0.06 + 0.2 * noise(i * 1.3, s), 0.62, 0.33 + 0.1 * noise(i, 4)));
-  many(kakiGeo(), std({ roughness: 0.3 }), fruit);
-  g.traverse(o => { if (o.isMesh) o.castShadow = o.receiveShadow = true; }); scene.add(g); return g;
+// 납작한 사각형에 가까운 홍시. 어깨는 노랗고 끝 쪽은 익어 짙어진다
+const orange = C(0xff9a25), red = C(0xc63112), gold = C(0xffc56d), dark = C(0x574026), dry = C(0x956743);
+function skinGeo(detail) {
+  return surface(detail ? 22 : 9, detail ? 32 : 14, (u, v) => {
+    const a = 2 * PI * v, lat = PI * u, r = sin(lat) ** 0.78 * (0.97 + 0.041 * cos(4 * a + 0.12) * sin(lat));
+    const y = cos(lat) * 0.73 - 0.1 * (1 - 2 * u) * (1 - sin(lat)) ** 5;
+    const fleck = noise(u * 174, v * 132), tone = blend(orange, red, 0.08 + 0.71 * u + 0.13 * noise(u * 9, v * 13));
+    return [r * cos(a), y, r * sin(a), blend(tone, fleck > 0.86 ? dark : gold, fleck > 0.86 ? 0.19 : 0.13 * (1 - u)), v, u];
+  });
 }
-const leafGeo = new THREE.SphereGeometry(1, 7, 5).scale(1, 0.34, 0.75);
-let kaki; const kakiGeo = () => (kaki ??= mergeGeometries([dye(new THREE.SphereGeometry(1, 20, 14).scale(1, 0.82, 1), 0xf0601a), ...[0, 1, 2, 3].map(i => dye(new THREE.SphereGeometry(0.42, 8, 6).scale(1, 0.22, 0.7).translate(0.36, 0.76, 0).rotateY(i * Math.PI / 2), 0x6f8a3a))]));
-// 터진 홍시: 가장자리가 울퉁불퉁한 납작한 덩어리
-const splatGeo = () => { const g = new THREE.SphereGeometry(1, 36, 10, 0, Math.PI * 2, 0, Math.PI / 2), p = g.attributes.position; for (let i = 0; i < p.count; i++) { const a = Math.atan2(p.getZ(i), p.getX(i)), r = 0.8 + 0.13 * Math.sin(a * 5 + 1) + 0.1 * Math.sin(a * 8); p.setXYZ(i, p.getX(i) * r, p.getY(i) * 0.13, p.getZ(i) * r); } g.computeVertexNormals(); return g; };
+
+const calyx = mergeGeometries([
+  dye(new THREE.CylinderGeometry(0.031, 0.064, 0.25, 6).translate(0.035, 0.72, 0), 0x624126),
+  ...Array.from({ length: 4 }, (_, i) => {
+    const a = i * PI / 2 + 0.24;
+    return surface(8, 4, (u, v) => {
+      const w = (2 * v - 1) * 0.23 * sin(PI * (0.16 + 0.84 * u)) ** 0.72;
+      const r = 0.045 + 0.62 * u, curl = 0.11 * u ** 3 + 0.045 * sin(u * 17 + v * 6) * u;
+      return [cos(a) * r - sin(a) * w, 0.66 + curl - 0.25 * u + abs(w) * 0.3, sin(a) * r + cos(a) * w,
+        blend(dark, dry, 0.14 + 0.56 * u + 0.22 * sin(v * PI) ** 5), v, u];
+    });
+  }),
+]);
+const fruitLow = mergeGeometries([skinGeo(false), calyx]);
+
+const canopy = surface(6, 4, (u, v) => {
+  const d = 2 * v - 1, w = 0.33 * sin(PI * u) ** 0.78 * d * (1 - 0.25 * u);
+  return [w, 0.12 * sin(u * PI) - 0.12 * u * u - 0.12 * abs(w) + 0.035 * sin(u * 18) * d * d, u,
+    blend(C(0x557b30), C(0xabb65f), 0.49 * (1 - abs(d)) ** 5 + 0.18 * (1 + cos(28 * u - abs(d) * 3))), v, u];
+});
+
+function tree(scene, cluster, side) {
+  const s = cluster[Math.floor(cluster.length / 2)].s, dx = pathDx(s), n = Math.hypot(1, dx);
+  const x = pathX(s) + side * 5.8 / n, z = -s + side * 5.8 * dx / n, y = ground(x, z);
+  const g = new THREE.Group(); g.position.set(x, y, z);
+  const wood = [], leaves = [], fruits = [];
+  const bark = C(0x514033), ridge = C(0x93806a);
+  const limb = (from, to, r0, r1, steps, sides) => {
+    const start = new THREE.Vector3(...from), end = new THREE.Vector3(...to);
+    const mid = start.clone().lerp(end, 0.5); mid.y += r0 * 1.5; mid.x += r0;
+    const curve = new THREE.QuadraticBezierCurve3(start, mid, end);
+    const axis = new THREE.Vector3(0, 0, 1), normal = new THREE.Vector3(), up = new THREE.Vector3();
+    wood.push(surface(steps, sides, (u, v) => {
+      const point = curve.getPoint(u), tangent = curve.getTangent(u), a = v * 2 * PI;
+      normal.crossVectors(tangent, axis).normalize(); up.crossVectors(normal, tangent).normalize();
+      const grain = 0.5 + 0.5 * sin(a * (sides < 10 ? 4 : 9) + 0.48 * sin(13 * u + 2 * a));
+      const r = mix(r0, r1, u) * (1 + 0.21 * grain + 0.07 * cos(3 * a + 4 * u));
+      point.addScaledVector(normal, r * cos(a)).addScaledVector(up, r * sin(a));
+      return [point.x, point.y, point.z, blend(bark, ridge, 0.16 + 0.55 * grain + 0.17 * noise(u * 11, v * 19)), v, u];
+    }));
+    return curve;
+  };
+
+  const fork = [-0.1 * side, 5.63, 0.14];
+  limb([0.12 * side, -0.23, 0], fork, 0.47, 0.17, 16, 18);
+  for (let i = 0; i < 5; i++) {
+    const a = i * 2.4, l = 0.57 + 0.4 * noise(i, s);
+    limb([0, 0.55, 0], [l * cos(a), -0.08, l * sin(a)], 0.15, 0.018, 5, 7);
+  }
+  // 꼭지가 떨어질 좌표에 닿는 가는 가지. 잎이 많은 가지는 길 가장자리 위에 둔다
+  for (const o of cluster) {
+    const p = dropAt(o, 0);
+    const tip = [p.x - x, ground(p.x, p.z) - y + DROP_H + 0.65, p.z - z];
+    const branch = limb(fork, [tip[0] * 0.66, tip[1] + 0.85, tip[2] * 0.73], 0.13, 0.035, 12, 9);
+    limb(branch.getPoint(1).toArray(), tip, 0.035, 0.011, 6, 6);
+  }
+
+  for (let i = 0; i < 9; i++) {
+    const a = i * 2.4, l = 1.5 + noise(i, s) * 2.2;
+    const ex = l * cos(a), ey = 5.9 + noise(s, i) * 1.65, ez = l * sin(a);
+    const branch = limb([0, 3.55 + 0.22 * i, 0], [ex, ey, ez], 0.18, 0.024, 10, 8);
+    for (let k = 0; k < 5; k++) {
+      const at = branch.getPoint(0.43 + 0.125 * k);
+      const b = a + (k % 2 ? -1 : 1) * (0.65 + 0.38 * noise(i, k));
+      const tip = [at.x + cos(b) * 1.38, at.y + 0.42 + 0.35 * noise(k, i), at.z + sin(b) * 1.38];
+      const twig = limb(at.toArray(), tip, 0.062, 0.011, 5, 6);
+      for (let j = 0; j < 8; j++) {
+        const r = twig.getPoint(0.26 + 0.102 * j), len = 0.48 + 0.40 * noise(k * 4 + j, i);
+        leaves.push(pose(r.x, r.y, r.z, -0.35 + 1.18 * noise(i + j, k), b + (j % 2 ? -0.9 : 0.9), 0.47 * sin(i + j), len).clone());
+        if (j === 3 && (i + k) % 2 === 0) {
+          limb(r.toArray(), [r.x, r.y - 0.13, r.z], 0.023, 0.014, 2, 5);
+          fruits.push(pose(r.x, r.y - 0.33, r.z, 0.13 * sin(i), k, -0.18, 0.23 + 0.11 * noise(i, k)).clone());
+        }
+      }
+    }
+  }
+  const trunk = new THREE.Mesh(mergeGeometries(wood), std({ roughness: 0.94, side: THREE.DoubleSide }));
+  trunk.castShadow = trunk.receiveShadow = true; g.add(trunk);
+  for (const [geo, mat, list, tint] of [
+    [canopy, std({ side: THREE.DoubleSide }), leaves, i => new THREE.Color().setHSL(0.11 + 0.12 * noise(i, s), 0.46, 0.45 + 0.18 * noise(i, 7))],
+    [fruitLow, std({ roughness: 0.38, side: THREE.DoubleSide }), fruits, i => new THREE.Color().setRGB(0.87 + 0.13 * noise(i, s), 0.65 + 0.35 * noise(i, 4), 0.82)],
+  ]) {
+    const mesh = batch(g, geo, mat, list.length);
+    list.forEach((matrix, i) => { mesh.setMatrixAt(i, matrix); mesh.setColorAt(i, tint(i)); });
+    mesh.castShadow = geo === canopy; mesh.computeBoundingSphere();
+  }
+  scene.add(g); return { g, s };
+}
+
+// 둥근 과육 덩어리, 눌어붙은 껍질, 꼭지, 흩어진 즙을 한 번에 그린다
+function splatGeo() {
+  const pulp = C(0xee6728), juice = C(0xaf330c), flesh = C(0xf99842);
+  const jelly = surface(8, 36, (u, v) => {
+    const a = v * 2 * PI, r = u * (0.71 + 0.082 * sin(a * 2 + 0.7) + 0.053 * cos(a * 3) + 0.025 * sin(a * 6 + 1));
+    const swell = 0.19 + 0.057 * cos(a * 2 + u * 7) * sin(PI * u) + 0.03 * sin(6 * a) * u;
+    return [r * cos(a), 0.014 + swell * (1 - u ** 1.5) ** 1.05, r * sin(a),
+      blend(pulp, u < 0.67 ? flesh : juice, 0.13 + 0.27 * u + 0.29 * noise(u * 10, v * 16)), v, u];
+  });
+  const peel = Array.from({ length: 4 }, (_, i) => surface(6, 4, (u, v) => {
+    const w = 2 * v - 1, a = i * 2.4 + w * (0.12 + 0.26 * sin(PI * u)) + 0.11 * cos(u * 5 + i);
+    const r = 0.27 + 0.34 * u + 0.09 * noise(i, 5) + 0.036 * cos(v * 13 + i) * u ** 3;
+    const y = 0.046 + 0.15 * sin(PI * (0.35 + 0.56 * u)) + (0.07 * w * w - 0.024 * sin(11 * v)) * sin(PI * u);
+    return [r * cos(a), y, r * sin(a), blend(red, orange, 0.16 + 0.25 * sin(PI * u) + 0.22 * noise(i + u * 26, v * 19)), v, u];
+  }));
+  const drips = Array.from({ length: 8 }, (_, i) => {
+    const a = i * 2.4 + 0.4, r = 0.68 + 0.42 * noise(i, 42), w = 0.029 + 0.098 * noise(i, 36) ** 1.55;
+    return dye(new THREE.SphereGeometry(1, 12, 2, 0, 2 * PI, 0, PI / 2)
+      .scale(w * 1.7, w * 0.47, w).rotateY(-a).translate(r * cos(a), 0, r * sin(a)), blend(juice, pulp, 0.61 + 0.27 * noise(i, 13)));
+  });
+  return mergeGeometries([jelly, ...peel, ...drips, calyx.clone().scale(0.41, 0.32, 0.41).rotateZ(0.31).rotateY(0.65).translate(0.27, 0.023, 0.12)]);
+}
+
+function shadowAlpha() {
+  const n = 48, data = new Uint8Array(n * n * 4);
+  for (let i = 0; i < n * n; i++) {
+    const r = Math.hypot(2 * (i % n + 0.5) / n - 1, 2 * (Math.floor(i / n) + 0.5) / n - 1);
+    data[i * 4 + 1] = 255 * (1 - smooth(r, 0.52, 0.99));
+  }
+  const tex = new THREE.DataTexture(data, n, n);
+  tex.magFilter = tex.minFilter = THREE.LinearFilter; tex.needsUpdate = true; return tex;
+}
 
 function persimmons(scene) {
   const list = OBSTACLES.filter(o => o.kind === 'persimmon'); if (!list.length) return () => {};
-  const skin = std({ roughness: 0.28 }), jam = new THREE.MeshPhysicalMaterial({ color: 0xe8480f, roughness: 0.12, clearcoat: 1 }), spot = splatGeo(), disc = new THREE.CircleGeometry(1, 28).rotateX(-Math.PI / 2);
-  const trees = list.filter((_, i) => i % 3 === 1).map((o, i) => ({ g: tree(scene, o.s, i % 2 ? 1 : -1), s: o.s }));
+  const trees = [];
+  for (let i = 0; i < list.length; i += 3) trees.push(tree(scene, list.slice(i, i + 3), i % 2 ? 1 : -1));
+  const skin = wax({ clearcoat: 0.8, sheen: 0.4, sheenColor: C(0xff723a), sheenRoughness: 0.55 });
+  const skinHi = skinGeo(true), sepals = std({ side: THREE.DoubleSide, roughness: 0.91 });
+  const stain = splatGeo(), disc = new THREE.PlaneGeometry(2, 2).rotateX(-PI / 2), alphaMap = shadowAlpha();
+  const droplet = dye(new THREE.SphereGeometry(1, 10, 5), 0xf86a24), dp = droplet.attributes.position;
+  for (let i = 0; i < dp.count; i++) {
+    const x = dp.getX(i), taper = 0.88 + 0.49 * x;
+    dp.setXYZ(i, x, dp.getY(i) * taper, dp.getZ(i) * taper);
+  }
+  droplet.computeVertexNormals();
+  const drops = batch(scene, droplet, wax({ roughness: 0.19, clearcoat: 0.75 }), 18 * list.length);
+  drops.instanceMatrix.setUsage(THREE.DynamicDrawUsage); drops.count = 0;
   const items = list.map(o => {
-    const fruit = new THREE.Mesh(kakiGeo(), skin), mark = new THREE.Mesh(disc, new THREE.MeshBasicMaterial({ color: 0x3a1206, transparent: true, depthWrite: false })), jelly = new THREE.Mesh(spot, jam), p = dropAt(o, 0), y = ground(p.x, p.z);
-    fruit.castShadow = jelly.receiveShadow = true; mark.position.set(p.x, y + 0.09, p.z); jelly.position.set(p.x, y + 0.02, p.z); jelly.rotation.y = o.s * 3; scene.add(fruit, mark, jelly); return { o, fruit, mark, jelly, y };
+    const p = dropAt(o, 0), y = ground(p.x, p.z), ripeness = noise(o.s, o.side);
+    const fruit = new THREE.Group(), body = new THREE.Mesh(skinHi, skin.clone()), cap = new THREE.Mesh(calyx, sepals);
+    body.material.color.setRGB(0.88 + 0.12 * ripeness, 0.62 + 0.38 * ripeness, 0.77 + 0.20 * ripeness);
+    body.castShadow = cap.castShadow = true; fruit.add(body, cap);
+    const mark = new THREE.Mesh(disc, new THREE.MeshBasicMaterial({ color: 0x341707, alphaMap, transparent: true, depthWrite: false }));
+    const jam = new THREE.Mesh(stain, wax({ side: THREE.DoubleSide, roughness: 0.21, clearcoat: 0.9, transparent: true, depthWrite: false, forceSinglePass: true }));
+    const d = 0.45, slope = new THREE.Vector3(ground(p.x - d, p.z) - ground(p.x + d, p.z), 2 * d, ground(p.x, p.z - d) - ground(p.x, p.z + d)).normalize();
+    mark.position.set(p.x, y + 0.09, p.z); jam.position.set(p.x, y + 0.04, p.z);
+    mark.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), slope);
+    jam.quaternion.copy(mark.quaternion); jam.rotateY(o.s * 3);
+    jam.receiveShadow = true; scene.add(fruit, mark, jam);
+    return { o, fruit, body, cap, mark, jam, y };
   });
   return (time, z) => {
-    for (const t of trees) t.g.visible = -z > t.s - 110 && -z < t.s + 14;
-    for (const { o, fruit, mark, jelly, y } of items) {
-      const near = -z > o.s - 80 && -z < o.s + 12, p = dropAt(o, time); fruit.visible = near && p.splat === 0; mark.visible = near && p.warn > 0.02; jelly.visible = near && p.splat > 0.02;
+    drops.count = 0;
+    for (const { g, s } of trees) g.visible = -z > s - 81 && -z < s + 17;
+    for (const { o, fruit, body, cap, mark, jam, y } of items) {
+      const near = -z > o.s - 67 && -z < o.s + 13, p = dropAt(o, time);
+      const phase = ((time / o.t + o.p) % 1 + 1) % 1, impact = max(0, (phase - 0.52) * o.t);
+      const squish = p.splat && impact < 0.105, warn = p.warn;
+      fruit.visible = near && (!p.splat || squish); mark.visible = near && warn > 0.02; jam.visible = near && p.splat > 0.02;
       if (!near) continue;
-      const shake = p.falling ? 0 : p.warn * 0.09 * Math.sin(time * 34); fruit.position.set(p.x + shake, y + 0.3 + p.y, p.z); fruit.scale.setScalar(p.falling || p.warn ? 0.4 : 0.32);
-      mark.scale.setScalar(0.35 + 0.6 * p.warn); mark.material.opacity = 0.62 * p.warn; jelly.scale.setScalar(p.r * (0.25 + 0.75 * p.splat));
+      body.castShadow = cap.castShadow = abs(z - p.z) < 23;
+      if (fruit.visible) {
+        const f = p.falling ? clamp((phase - 0.42) * 10, 0, 1) : squish ? 1 : 0;
+        const squash = squish ? smooth(impact, 0, 0.075) : 0, stretch = sin(PI * f / 2);
+        const fy = (1 + 0.34 * stretch) * (1 - 0.88 * squash), fx = 1 - 0.09 * stretch + 0.93 * squash;
+        const shake = (p.falling || squish ? (1 - f) : 1) * warn * sin(time * 34 + o.s);
+        fruit.position.set(p.x + 0.056 * shake, y + 0.31 * fy + p.y, p.z + 0.036 * shake);
+        fruit.rotation.set((0.14 * shake + 1.52 * f) * (1 - squash), o.s + f * 2.1, 0.19 * shake + 0.48 * sin(PI * f));
+        fruit.scale.set(0.40 * fx, 0.40 * fy, 0.40 * fx);
+      }
+      mark.scale.setScalar(0.35 + 0.6 * warn); mark.material.opacity = 0.73 * warn;
+      if (jam.visible) {
+        const spread = smooth(impact, 0, 0.27);
+        jam.scale.set(p.r * mix(0.42, 1.13, spread), mix(1.13, 0.74, spread), p.r * mix(0.42, 1.13, spread));
+        jam.material.opacity = p.splat * smooth(impact, 0, 0.1);
+        if (impact < 0.52 && abs(z - p.z) < 32) for (let i = 0; i < 18; i++) {
+          const a = i * 2.39996 + o.s, t = impact - 0.027 * noise(i, o.s);
+          const lift = 1.15 + 1.8 * noise(i, o.s + 3), speed = 1.3 + 2.2 * noise(i, o.s + 7);
+          const rise = t * (lift - 6 * t);
+          if (rise <= 0) continue;
+          const r = 0.24 + t * speed, size = (0.011 + 0.065 * noise(i, o.s + 9) ** 1.6) * (1 - t * 1.1);
+          const x = p.x + r * cos(a), dz = p.z + r * sin(a);
+          const pitch = Math.atan2(lift - 12 * t, speed), stretch = 1.38 + 1.75 * noise(i * 2.1, o.s);
+          drops.setMatrixAt(drops.count++, pose(x, ground(x, dz) + 0.085 + rise, dz, 0, -a, pitch, size * stretch, size, size));
+        }
+      }
     }
+    drops.visible = drops.count > 0;
+    if (drops.count) { drops.instanceMatrix.needsUpdate = true; drops.computeBoundingSphere(); }
   };
 }
 

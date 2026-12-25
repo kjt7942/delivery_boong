@@ -13,7 +13,7 @@ const nameOf = s => s.name ?? s.title;
 // start(코스 번호): 출발, home(): 첫 화면으로, bought(): 샀을 때 소리
 export function createMenu({ save, stageNo, hdr, phone, start, home, bought }) {
   const ids = Object.keys(CARS);
-  const tops = { climb: 1.13, top: 1.8, eco: 3.4 };
+  const tops = { climb: 1.13, top: 1.8, eco: 4.6 };
   const stat = s => ({ climb: s.climb, top: s.top, eco: 1 / s.steamUse });
   let stage3d, mode = '', car = ids.indexOf(save.car), course = stageNo;
 
@@ -52,8 +52,8 @@ export function createMenu({ save, stageNo, hdr, phone, start, home, bought }) {
     const fact = (i, t) => el('li', {}, ...(typeof i === 'string' ? [icon(i)] : i), t);
     const kinds = { rock: '지그재그 돌길', snail: '느린 달팽이', chestnut: '굴러오는 알밤', snowball: '눈덩이', squirrel: '도토리 굴리는 다람쥐', acorn: '굴러오는 도토리', gate: '농장 문', duck: '오리 가족', log: '굴러오는 통나무', persimmon: '떨어지는 홍시' };
     // 나오는 것을 모두 모으고, 많으면 앞의 둘만 적고 줄인다. 자세한 것은 소개 글에 있다
-    const list = [...new Set([...(s.bypass?.length ? ['바위 지름길'] : []), ...(s.fields?.length ? ['채소밭'] : []), ...[...(s.farmMovers ?? []), ...(s.movers ?? [])].filter(o => kinds[o.kind] && !(s.bypass?.length && o.kind === 'rock')).map(o => kinds[o.kind]),
-      ...(s.canals.some(c => c.sway) ? ['흔들다리'] : []), ...(s.fogZones?.length ? ['안개'] : []), ...(s.hills?.length ? ['내리막'] : []), ...(s.soggy ? ['질퍽한 길'] : []), ...(s.ice ? ['빙판'] : [])])];
+    const list = [...new Set([...(s.bypass?.length ? ['바위 지름길'] : []), ...(s.canals.some(c => c.levee) ? ['논둑길'] : []), ...(s.bees?.length ? [s.frozen ? '쫓아오는 큰 눈덩이' : '벌떼'] : []), ...(s.canals.some(c => c.jump) ? ['끊어진 다리'] : []), ...(s.fields?.length ? ['채소밭'] : []), ...[...(s.farmMovers ?? []), ...(s.movers ?? [])].filter(o => kinds[o.kind] && !(s.bypass?.length && o.kind === 'rock')).map(o => kinds[o.kind]),
+      ...(s.canals.some(c => c.sway) ? ['흔들다리'] : []), ...(s.fogZones?.length ? [s.frozen ? '눈보라' : '안개'] : []), ...(s.hills?.length ? ['내리막'] : []), ...(s.soggy ? ['질퍽한 길'] : []), ...(s.ice?.length ? ['빙판'] : []), ...(s.drifts?.length ? ['눈더미'] : [])])];
     const mover = list.length > 0;
     const hazard = list.length > 3 ? `${list.slice(0, 2).join(', ')} 외 ${list.length - 2}가지` : mover ? list.join(', ')
       : s.wind ? `옆바람, 다리 ${s.canals.length}개` : s.canals.length ? `다리 ${s.canals.length}개` : '진흙 오르막';

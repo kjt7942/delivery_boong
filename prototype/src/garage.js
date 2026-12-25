@@ -10,6 +10,9 @@ export const CARS = {
   bigboy: { name: '파랑 왕발 픽업', desc: '새 차! 큰 덩치로 밀고 가요', price: 19500, color: 0x2f6fc4, alt: 0xc23b3b, spec: { climb: 0.675, power: 1.3, top: 1.18, steamUse: 0.6, wall: 0.45 } },
   hiker: { name: '주황 탐험 픽업', desc: '새 차! 험한 길에 강해요', price: 22000, color: 0xe8762c, alt: 0x2f8f7f, spec: { climb: 0.750, power: 1.4, top: 1.22, steamUse: 0.52, wall: 0.47 } },
   porter: { name: '하얀 일꾼 트럭', desc: '힘이 세고 물을 아껴 쓰는 일꾼이에요', price: 26000, color: 0xf4f6f4, alt: 0x3a7bd5, spec: { climb: 0.825, power: 1.5, top: 1.26, steamUse: 0.42, wall: 0.52 } },
+  six: { name: '까만 육륜 대장', desc: '새 차! 바퀴가 여섯 개인 크고 긴 픽업이에요', price: 30000, color: 0x1b1d21, alt: 0xb3261e, spec: { climb: 0.900, power: 1.6, top: 1.3, steamUse: 0.36, wall: 0.56 } },
+  tractor: { name: '초록 일등 트랙터', desc: '새 차! 큰 뒷바퀴로 어떤 비탈도 힘차게 올라요', price: 35000, color: 0x2f8f35, alt: 0x2369b8, spec: { climb: 0.975, power: 1.7, top: 1.32, steamUse: 0.31, wall: 0.6 } },
+  monster: { name: '불꽃 황소 몬스터', desc: '새 차! 넓적한 왕발통 네 개로 달리는 몬스터트럭이에요', price: 40000, color: 0xd8261c, alt: 0x2b46b8, spec: { climb: 1.05, power: 1.8, top: 1.4, steamUse: 0.26, wall: 0.64, lift: 0.39 } },
 };
 export const OPTIONS = {
   rails: { name: '높은 난간', desc: '짐이 덜 떨어져요', price: 400 },
@@ -18,7 +21,9 @@ export const OPTIONS = {
   springs: { name: '튼튼한 서스펜션', desc: '짐이 덜 흔들려요', price: 600 },
   paint: { name: '새 색칠', desc: '색만 바꿔요', price: 200 },
 };
-export const STAGE_RATE = [1, 1.3, 1.5, 2, 2.5, 3, 3.5, 4, 4.5, 5, 5.5, 6, 6.5, 7, 7.5, 8, 8.5, 9, 9.5, 10, 10.5, 11, 11.5, 12, 12.5, 13, 13.5, 14];
+export const STAGE_RATE = [1, 1.3, 1.5, 2, 2.5, 3, 3.5, 4, 4.5, 5, 5.5, 6, 6.5, 7, 7.5, 8, 8.5, 9, 9.5, 10, 10.5, 11, 11.5, 12, 12.5, 13, 13.5, 14, 14.5, 15, 15.5, 16, 16.5, 17, 17.5];
+// 코스 네 개마다 다음 차가 필요하다. 33~35코스는 풀튜닝한 8번 차도 못 넘고 순정 9번 차부터 넘는다
+export const carFor = i => Object.keys(CARS)[i >> 2];
 export const reward = (stage, kept, all) => Math.round((kept * 100 + (kept === all ? 200 : 0)) * (STAGE_RATE[stage] ?? STAGE_RATE.at(-1))); // 새 코스는 마지막 배율
 
 // v2: 8코스 자리에 도토리길이 들어와 첫눈 온 텃밭 기록을 한 칸 뒤로 옮긴다
@@ -37,8 +42,9 @@ export const store = (storage, s) => { try { storage.setItem('kkulsong-garage', 
 export const lockedBy = (s, id) => { const ids = Object.keys(CARS), prev = ids[ids.indexOf(id) - 1]; return !s.cars.includes(id) && prev && !s.cars.includes(prev) ? prev : null; };
 export const tierOf = id => Object.keys(CARS).indexOf(id);
 // 첫 코스 말고는 앞 코스에서 별을 하나라도 받아야 열린다 (이미 깬 코스는 그대로 열려 있다)
+Object.values(CARS).forEach((c, i) => { c.name = `${i + 1}.${c.name}`; }); // 화면에 보이는 이름 앞에 차 번호를 붙인다
 export const carName = i => Object.values(CARS)[i].name;
-export const isOpen = (s, i) => i === 0 || !!s.best[i] || s.best[i - 1]?.stars > 0;
+export const isOpen = (s, i) => s.free || i === 0 || !!s.best[i] || s.best[i - 1]?.stars > 0;
 // 새로 도전할 코스: 아직 못 깬 첫 코스. 모두 깼으면 마지막 코스
 export const nextStage = (s, count) => { for (let i = 0; i < count; i++) if (!s.best[i]) return i; return count - 1; };
 // 차를 사거나 갈아탄다. 잠겨 있거나 돈이 모자라면 false

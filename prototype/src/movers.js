@@ -17,6 +17,8 @@ function sign(kind) {
   g.fillStyle = '#ffd24a'; g.fillRect(0, 0, 256, 256);
   if (kind === 'snail') { P('M44 190Q90 176 190 186Q214 178 212 130Q236 126 236 148Q234 206 190 208H56Q38 206 44 190Z', '#fff1d0', 9); P('M212 130L202 92M224 128L234 92', null, 9); P('M118 74a56 56 0 1 0 .1 0', '#e2703a', 9); P('M118 156q-30-6-24-32q12-26 40-12q18 20-2 34', null, 9); }
   else if (kind === 'chestnut') { P('M150 40Q226 84 224 142Q218 214 150 214Q82 214 76 142Q74 84 150 40Z', '#8a3f1b', 9); P('M84 172Q150 142 218 172Q200 214 150 214Q100 214 84 172Z', '#ecd2a2', 7); P('M24 92H64M14 136H58M24 180H70', null, 11); }
+  else if (kind === 'avalanche') { P('M150 40a92 92 0 1 0 .1 0', '#ffffff', 10); P('M116 92q26-24 56-10M196 160q16-14 12-42', null, 9, '#9db6cc'); P('M22 84H54M10 132H48M22 182H58', null, 13, '#d8432a'); }
+  else if (kind === 'drift') { g.fillStyle = '#7fa6c4'; g.fillRect(0, 0, 256, 256); P('M0 214Q30 150 78 158Q112 92 160 132Q214 116 256 190V256H0Z', '#ffffff', 9, '#4a6a86'); P('M128 26V84M103 40L153 70M153 40L103 70', null, 9, '#ffffff'); }
   else if (kind === 'snowball') { P('M150 58a78 78 0 1 0 .1 0', '#ffffff', 9); P('M122 104q20-20 44-10M184 172q16-10 14-34', null, 8, '#9db6cc'); P('M24 92H56M14 136H52M24 180H60', null, 11); }
   else if (kind === 'rock') { P('M34 92Q40 48 82 52Q124 54 122 94Q120 116 78 116Q36 116 34 92Z', '#a9a294', 9); P('M134 182Q138 138 180 142Q224 144 222 184Q220 206 178 206Q136 206 134 182Z', '#a9a294', 9); P('M84 222Q70 168 116 148Q176 122 168 66', null, 13, '#d8432a'); P('M146 84L169 56L190 86', null, 13, '#d8432a'); }
   else if (kind === 'acorn' || kind === 'squirrel') {
@@ -25,6 +27,9 @@ function sign(kind) {
   } else if (kind === 'crop') { g.fillStyle = '#8a5a34'; g.fillRect(0, 170, 256, 86); for (const x of [62, 194]) { P(`M${x - 46} 176Q${x - 60} 104 ${x} 74Q${x + 60} 104 ${x + 46} 176Z`, '#7cbf4a', 9, '#2f5a1c'); P(`M${x} 88V172M${x - 26} 118L${x} 146L${x + 26} 118`, null, 7, '#e6f2b8'); } P('M128 236V112', null, 13, '#d8432a'); P('M106 134L128 106L150 134', null, 13, '#d8432a'); }
   else if (kind === 'persimmon') { P('M128 74Q214 70 212 134Q206 196 128 198Q50 196 44 134Q42 70 128 74Z', '#f0641c', 10); P('M128 84L88 62M128 84L168 62M128 84L108 104M128 84L148 104', null, 15, '#5f7a2c'); P('M66 222H190', null, 13); P('M70 24V50M128 14V46M186 24V50', null, 10); }
   else if (kind === 'left' || kind === 'right') { if (kind === 'left') { g.translate(256, 0); g.scale(-1, 1); } P('M84 236V60', null, 17, '#8a8276'); P('M58 86L84 52L110 86', null, 17, '#8a8276'); P('M50 176h.1M112 142h.1M54 122h.1', null, 26, '#6d675c'); P('M84 226Q214 206 204 134Q198 88 160 60', null, 17, '#2f8a3c'); P('M156 98L152 54L196 58', null, 17, '#2f8a3c'); g.setTransform(1, 0, 0, 1, 0, 0); }
+  else if (kind === 'levee' || kind === 'high') { P('M0 176H256V256H0Z', '#5fa9c8'); for (const x of [26, 62, 198, 232]) P(`M${x} 214V168M${x} 194L${x - 13} 172M${x} 194L${x + 13} 172`, null, 8, '#3f8a2c'); if (kind === 'high') { P('M34 234Q92 226 104 118H152Q164 226 222 234Z', '#a9743f', 9); P('M128 92V34M104 58L128 32L152 58', null, 14, '#d8432a'); } else P('M96 246Q176 190 118 136T138 40', null, 40, '#a9743f'); }
+  else if (kind === 'leap') { P('M10 196H92L108 158L30 176ZM246 196H176V214H246Z', '#a9743f', 8); P('M70 128Q138 26 206 146', null, 14, '#d8432a'); P('M176 134L208 150L222 116', null, 14, '#d8432a'); P('M108 226Q124 212 140 226T172 226', null, 9, '#3f8fc0'); }
+  else if (kind === 'bees') { P('M128 84Q196 84 196 142Q196 204 128 206Q60 204 60 142Q60 84 128 84Z', '#f6b21c', 10); P('M98 92V198M128 86V204M158 92V198', null, 15); P('M112 84Q60 20 44 62Q40 96 108 90M144 84Q196 20 212 62Q216 96 148 90', '#ffffff', 8); P('M196 142L226 142', null, 9); }
   else if (kind === 'water') { g.fillStyle = '#eaf7ff'; g.fillRect(0, 0, 256, 256); P('M128 30Q200 116 200 158Q196 224 128 226Q60 224 56 158Q56 116 128 30Z', '#3f9fd6', 10, '#1f5f8a'); P('M88 160Q92 192 122 198', null, 11, '#ffffff'); }
   else { P('M60 196Q110 172 92 138T120 78M150 200Q196 172 176 136T204 76', null, 15, '#3f8fc0'); P('M84 60h88l16 34H68z', '#e8502f', 9); }
   const map = new THREE.CanvasTexture(c); map.colorSpace = THREE.SRGBColorSpace; map.anisotropy = 8;
@@ -44,9 +49,12 @@ export function buildMovers(scene) {
   for (const [a] of STAGE.fields ?? []) put('crop', a - 7);
   for (const o of STAGE.movers ?? []) if (o.kind === 'persimmon') { if (!(o.s - last.kaki < 24)) put('persimmon', o.s - 8); last.kaki = o.s; }
   for (const f of STAGE.bypass ?? []) put(f.dir > 0 ? 'right' : 'left', f.a - 1, f.dir * -3.6);
+  for (const c of STAGE.canals) { if (c.levee) put(c.high ? 'high' : 'levee', c.a - 5); if (c.jump) put('leap', c.a - 25); }
+  for (const [a] of STAGE.bees ?? []) put(STAGE.frozen ? 'avalanche' : 'bees', a - 4, -3.6);
+  for (const [a] of STAGE.drifts ?? []) put('drift', a - 5);
   for (const q of STAGE.ice ?? []) put('ice', q[0] - 5);
   // 물을 보충할 수 있는 곳마다 물방울 표지판 (갈림길은 물 있는 쪽 입구)
-  if (!STAGE.frozen) { put('water', STAGE.pond[0] - 5, -3.6); for (const p of STAGE.puddles ?? []) put('water', p - 6.5, -3.6); for (const f of STAGE.forks ?? []) put('water', f.a - 2, f.water * 3.8); }
+  { if (!STAGE.frozen) put('water', STAGE.pond[0] - 5, -3.6); for (const p of STAGE.puddles ?? []) put('water', p - 6.5, -3.6); for (const f of STAGE.forks ?? []) put('water', f.a - 2, f.water * 3.8); }
   return (time, z, crushed) => { plots(time, z, crushed); for (const { o, v } of list) {
     const p = moverAt(o, time); v.g.visible = p.k > 0.01; v.g.position.set(p.x, height(p.x, p.z) - (o.kind === 'snail' ? 0.02 : 0.05), p.z); v.g.scale.setScalar(Math.max(0.01, p.k));
     v.g.rotation.y = pathYaw(o.s) + (FACE.has(o.kind) && p.dir < 0 ? Math.PI : 0); v.tick(time, p.side, p, Math.abs(p.z - z));

@@ -1,5 +1,5 @@
 // 주행 중 미니맵: 투명한 캔버스에 앞쪽 길, 갈림길, 진창, 물, 다리, 장애물, 도착점만 그린다 (전체 진행은 위쪽 막대가 맡는다)
-import { STAGE, pathX, pathDx, forkK, LANE, partsAt, bypassX, bypassAt } from './track.js';
+import { STAGE, pathX, pathDx, forkK, LANE, partsAt, bypassX, bypassAt, leveeOff } from './track.js';
 
 const LOOK_BACK = 16;
 const LOOK_AHEAD = 72;
@@ -277,9 +277,24 @@ export function createMinimap(canvas, { force = false } = {}) {
       }
     }
 
+    // 눈더미는 하얀 길
+    for (const [a, b] of STAGE.drifts ?? []) if (b > sMin - 4 && a < sMax + 4) { ctx.strokeStyle = '#ffffff'; ctx.lineWidth = roadW * 1.15; if (traceSpan(a, b, null)) ctx.stroke(); }
+    // 벌떼(겨울에는 큰 눈덩이) 구간은 노란 길, 쫓아오는 벌떼는 점으로
+    for (const [a, b] of STAGE.bees ?? []) {
+      if (b < sMin - 4 || a > sMax + 4) continue;
+      ctx.strokeStyle = '#f6b21c'; ctx.lineWidth = roadW * 0.9;
+      if (traceSpan(a, b, null)) ctx.stroke();
+      if (sim.bee !== null && sim.bee > a - 10 && sim.bee < b) { ctx.fillStyle = '#2b1c10'; ctx.strokeStyle = '#ffd24a'; ctx.lineWidth = 1.6; ctx.beginPath(); ctx.arc(toX(pathX(sim.bee)), toY(sim.bee), 3.4, 0, Math.PI * 2); ctx.fill(); ctx.stroke(); }
+    }
     // 3f. 다리 상판 (도랑 물 위에 나무 널다리)
     for (const c of canals) {
       if (c.b < sMin - 4 || c.a > sMax + 4) continue;
+      if (c.jump) continue; // 끊어진 다리는 물만 보인다
+      if (c.levee) {
+        ctx.strokeStyle = c.high ? '#d8742f' : '#a9743f'; ctx.lineWidth = Math.max(4, roadW * 0.62);
+        if (traceSpan(c.a, c.b, leveeOff)) ctx.stroke();
+        continue;
+      }
       const bw = Math.max(5.4, (c.half ?? 1.55) * 2.2 * scaleX);
       ctx.lineCap = 'butt';
       ctx.strokeStyle = '#6c3e18';

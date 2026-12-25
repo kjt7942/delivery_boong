@@ -97,17 +97,23 @@ function radish() {
     rough: mesh(...leaves, stalk([[-0.7, 0.03, 0], [-0.8, 0.04, 0], [-0.9, 0.05, 0]], 0.16, 0.12, 6, LIME, LIME)), mat: { roughness: 0.42, clearcoat: 0.3, clearcoatRoughness: 0.4 }, half: [1.3, 0.55, 0.55], settle: 0.08 };
 }
 // 속이 꽉 찬 배추: 통 모양으로 겹겹이 오므린 잎. 아래는 넓은 흰 줄기, 위로 갈수록 초록이고 주름지며 끝이 둥글다
-function cabbage() {
+function cabbageRings(nu, nv, rings) {
   const rib = C(0xf7f6e6), inner = C(0xf3e884), mid = C(0xa6cc4e), outer = C(0x3f8a2a), deep = C(0x2c6a20);
-  const leaf = (g0, r, tall, close, k, half) => surface(26, 26, (u, v) => {
+  const leaf = (g0, r, tall, close, k, half) => surface(nu, nv, (u, v) => {
     const q = v * 2 - 1, w = half * (0.62 + 0.5 * sin(PI * (0.12 + u * 0.7))) * (1 - 0.12 * ss(u, 0.75, 1)), a = g0 + q * w, frill = ss(u, 0.3, 0.9) * (0.3 + 0.7 * q * q);
     const d = r * (0.62 + 0.38 * sin(PI * Math.min(0.5, 0.08 + u * 0.8))) * (1 - close * ss(u, 0.55, 1.02)) + 0.035 * frill * sin(q * 17 + u * 9 + g0 * 5) + 0.022 * ss(u, 0.35, 0.7) * sin(u * 34 + abs(q) * 9) - 0.05 * exp(-((q / 0.3) ** 2)) * u;
     const y = -0.92 + tall * u * (1 - 0.09 * q ** 4 * u) + 0.03 * frill * cos(q * 14 + g0), stem = 1 - ss(abs(q), 0.6 * (1 - u * 1.25), 0.6 * (1 - u * 1.25) + 0.2), vein = exp(-(((abs(q) - ((u * 5 + 0.4 * abs(q)) % 1) * 0.9) / 0.07) ** 2)) * 0.35 * ss(u, 0.2, 0.5);
     const c = mix(mix(inner, mid, ss(k, 0, 1)), mix(outer, deep, noise(q * 6 + g0 * 3, u * 8)), ss(k, 0.4, 2) * ss(u + 0.25 * abs(q), 0.35, 1)); return [cos(a) * d, y, sin(a) * d, mix(mix(c, rib, vein), rib, stem * (1 - 0.6 * u)), u, v];
   });
   const ring = (n, off, ...p) => Array.from({ length: n }, (_, i) => leaf(i / n * 2 * PI + off, ...p));
-  return { skin: mesh(ball(16, 24, (a, h) => [sin(h) * 0.42, cos(h) * 0.72 + 0.08, inner]), ...ring(4, 0, 0.6, 1.86, 0.86, 0, 1), ...ring(4, 0.7, 0.7, 1.84, 0.62, 0.8, 1), ...ring(5, 0.3, 0.8, 1.74, 0.42, 1.5, 1), ...ring(4, 1.1, 0.88, 1.55, 0.14, 2, 1.12)), rough: stalk([[0, -0.75, 0], [0, -0.86, 0], [0, -0.95, 0]], 0.2, 0.3, 7, rib, C(0xe6dfb8)), mat: { roughness: 0.5, clearcoat: 0.2, clearcoatRoughness: 0.45 }, half: [0.9, 0.95, 0.9], settle: 0.04 };
+  return [ball(max(6, nu * 0.6 | 0), nv, (a, h) => [sin(h) * 0.42, cos(h) * 0.72 + 0.08, inner]), ...rings.flatMap(q => ring(...q))];
 }
+const HEAD = [[4, 0, 0.6, 1.86, 0.86, 0, 1], [4, 0.7, 0.7, 1.84, 0.62, 0.8, 1], [5, 0.3, 0.8, 1.74, 0.42, 1.5, 1], [4, 1.1, 0.88, 1.55, 0.14, 2, 1.12]];
+function cabbage() {
+  return { skin: mesh(...cabbageRings(26, 26, HEAD)), rough: stalk([[0, -0.75, 0], [0, -0.86, 0], [0, -0.95, 0]], 0.2, 0.3, 7, C(0xf7f6e6), C(0xe6dfb8)), mat: { roughness: 0.5, clearcoat: 0.2, clearcoatRoughness: 0.45 }, half: [0.9, 0.95, 0.9], settle: 0.04 };
+}
+// 밭의 배추: 짐칸 배추와 같은 잎을 성기게 만들고, 활짝 벌어진 겉잎을 두른다. 바닥이 0, 키가 약 1
+export const fieldCabbage = detail => cabbageRings(detail ? 12 : 6, detail ? 9 : 6, [...(detail ? HEAD.slice(1) : HEAD.slice(2)), [5, 0.2, 0.92, 1.12, -0.38, 1.7, 0.72]]).map(g => g.scale(0.56, 0.56, 0.56).translate(0, 0.5, 0));
 // 꿀송이농장의 샤인머스캣: 길쭉한 연두색 알이 아래로 갈수록 좁아지는 송이. 알마다 꽃 진 자리와 뽀얀 분이 있다
 function grape() {
   const a = C(0x9cc63a), b = C(0xc6dc5c), sun = C(0xe6e27a), bloom = C(0xe9f2c4), tip = C(0x8a7a3a), beans = []; let n = 0;

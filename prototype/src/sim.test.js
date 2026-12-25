@@ -3,10 +3,10 @@ import assert from 'node:assert';
 import { downhillHint, waterSpotHint, lowWaterHint, stageHint, plotHint } from './hints.js';
 import { createSim, autopilot, TUNE } from './sim.js';
 import { createAdapt } from './adapt.js';
-import { newSave, load, nextStage, pickCar, buyOption, specOf, reward, record, lockedBy, isOpen, starsOf, STAGE_RATE, CARS } from './garage.js';
-import { height, moverAt, surfaceAt, pathX, pathYaw, setStage, inCanal, STAGE, WATER_Y, passGrade, downhillAt, partsAt, bridgeSway, fogAt, bypassX, bypassDist, dropAt, pools } from './track.js';
+import { newSave, load, nextStage, pickCar, buyOption, specOf, reward, record, lockedBy, isOpen, starsOf, carFor, STAGE_RATE, CARS } from './garage.js';
+import { height, moverAt, surfaceAt, pathX, pathYaw, setStage, inCanal, STAGE, WATER_Y, passGrade, downhillAt, partsAt, jumpAt, leveeOff, bridgeSway, fogAt, bypassX, bypassDist, dropAt, pools } from './track.js';
 const DT = 1 / 120;
-// 오래 걸리는 묶음만 나눠 돌릴 때: node src/sim.test.js rough | car0 ~ car7 | trail21 ~ trail28 | rest. 인자가 없으면 전부 검사한다
+// 오래 걸리는 묶음만 나눠 돌릴 때: node src/sim.test.js rough | car0 ~ car10 | trail21 ~ trail35 | rest. 인자가 없으면 전부 검사한다
 const part = process.argv[2], want = name => !part || part === name;
 const run = (sim, input, sec, until = () => false) => { for (let t = 0; t < sec && !until(); t += DT) sim.step(input(sim), DT); };
 
@@ -157,7 +157,7 @@ assert(ratio < 1.3);
 const ids = Object.keys(CARS), parts = ['rails', 'boiler', 'tires', 'springs'];
 const tuning = (car, opts = []) => specOf({ ...newSave(), car, opts: { [car]: opts } });
 for (const [k, car] of ids.entries()) if (want(`car${k}`)) for (const tuned of [false, true]) {
-  const spec = tuning(car, tuned ? parts : []), last = 4 * (k + 1) + (tuned ? 2 : 0);
+  const spec = tuning(car, tuned ? parts : []), last = k > 7 ? STAGES.length : 4 * (k + 1) + (tuned && k < 7 ? 2 : 0); // 33코스부터는 풀튜닝한 8번 차도 못 넘는다
   for (let i = 0; i < Math.min(last, STAGES.length); i++) {
     setStage(i);
     // 빠르게 달리면 제한 시간 안에 도착한다. 짐을 다 흘려 멈춘 경우에는 속도를 조금 바꿔 한 번 더 달린다
@@ -205,7 +205,7 @@ for (let i = 0; i < STAGES.length; i++) {
   const all = STAGE.cargo.length;
   assert(record(wallet, i, all, all, 90));
   wallet.money += reward(i, all, all);
-  if ((i + 1) % 4 === 0) assert(pickCar(wallet, ids[(i + 1) / 4]), `${i + 1}코스 보상으로 다음 차 구입 불가`);
+  if ((i + 1) % 4 === 0 && ids[(i + 1) / 4]) assert(pickCar(wallet, ids[(i + 1) / 4]), `${i + 1}코스 보상으로 다음 차 구입 불가`);
 }
 for (let i = 9; i < 14; i++) {
   setStage(i);
@@ -297,12 +297,12 @@ for (let i = 14; i < 20; i++) { setStage(i); for (const [, , a, b] of STAGE.hill
   assert.match(say(4), /큰 물통/); assert.match(say(6), /귤색/); assert.match(say(19), /은빛/); }
 // 21코스부터: 바위 지름길, 채소밭, 홍시
 for (let i = 20; i < STAGES.length; i++) {
-  setStage(i);
+  setStage(i); const dry = i < 28 ? 165 : 180;
   for (const p of STAGE.puddles) assert.equal(surfaceAt(pathX(p), -p), 'water', `${i + 1}코스 웅덩이 ${p}`);
-  let water = 77; for (const { s: p } of pools().sort((a, b) => a.s - b.s)) { assert(p - water <= 165, `${i + 1}코스 물 간격 ${p - water}`); water = p; }
-  setStage(i - 1); const before = STAGE.goal; setStage(i); assert(STAGE.goal * 100 >= before * 105, `${i + 1}코스가 앞 코스보다 5% 길지 않다`);
-  assert(STAGE.puddles.length >= 2 && STAGE.goal - water <= 165);
-  for (const s of STAGE.checkpoints) assert([...STAGE.movers, ...STAGE.farmMovers].every(o => Math.abs(o.s - s) > 5) && STAGE.canals.every(c => s < c.a || s > c.b) && STAGE.bypass.every(f => s < f.a || s > f.b), `${i + 1}코스 체크포인트 ${s}`);
+  let water = 77; for (const { s: p } of pools().sort((a, b) => a.s - b.s)) { assert(p - water <= dry, `${i + 1}코스 물 간격 ${p - water}`); water = p; }
+  setStage(i - 1); const before = STAGE.goal; setStage(i); if (i < 28) assert(STAGE.goal * 100 >= before * 105, `${i + 1}코스가 앞 코스보다 5% 길지 않다`); else assert(Math.abs(STAGE.goal / before - 1) < 0.03, `${i + 1}코스 길이가 앞 코스와 다르다`); // 29코스부터는 길이 대신 장애물로 어렵게
+  assert(STAGE.puddles.length >= 2 && STAGE.goal - water <= dry);
+  for (const s of STAGE.checkpoints) assert([...STAGE.movers, ...STAGE.farmMovers].every(o => Math.abs(o.s - s) > 5) && STAGE.canals.every(c => s < c.a || s > c.b) && STAGE.bypass.every(f => s < f.a || s > f.b) && (STAGE.bees ?? []).every(([a, b]) => s < a || s > b), `${i + 1}코스 체크포인트 ${s}`);
   for (const f of STAGE.bypass) {
     const mid = (f.a + f.b) / 2, len = fn => { let sum = 0; for (let s = f.a; s < f.b; s += 0.25) sum += Math.hypot(0.25, fn(s + 0.25) - fn(s)); return sum; };
     assert(len(bypassX) > len(pathX) * 1.25, `${i + 1}코스 도는 길이 짧다`);
@@ -313,8 +313,8 @@ for (let i = 20; i < STAGES.length; i++) {
   }
   if (!want(`trail${i + 1}`)) continue;
   // 두 길 모두 빠르게 달리면 제한 시간 안에 도착한다. 편한 길은 짐도 지킨다
-  for (const shortcut of STAGE.bypass.length ? [false, true] : [false]) { const m = createSim(tuning(ids[i >> 2])); run(m, q => autopilot(q, 8, true, shortcut), STAGE.limit + 1, () => m.phase !== 'drive');
-    console.log(`${i + 1}코스 ${shortcut ? '바위길' : '편한 길'}: ${m.time.toFixed(1)}s/${STAGE.limit}, 화물 ${m.kept()}/${m.cargo.length}, 부딪힘 ${m.hits}`); assert.equal(m.phase, 'arrive'); if (!shortcut) assert(m.hits === 0 && starsOf(m.kept(), m.cargo.length) >= 2); }
+  for (const shortcut of STAGE.bypass.length ? [false, true] : [false]) { const m = createSim(tuning(carFor(i))); run(m, q => autopilot(q, 8, true, shortcut), STAGE.limit + 1, () => m.phase !== 'drive');
+    console.log(`${i + 1}코스 ${shortcut ? '바위길' : '편한 길'}: ${m.time.toFixed(1)}s/${STAGE.limit}, 화물 ${m.kept()}/${m.cargo.length}, 부딪힘 ${m.hits}`); assert.equal(m.phase, 'arrive'); if (!shortcut) assert(m.falls === 0 && m.hits <= (STAGE.bees?.length ? 1 : 0) && starsOf(m.kept(), m.cargo.length) >= 2); }
 }
 setStage(21); { const rows = STAGE.movers.filter(o => o.kind === 'crop'), o = rows[0]; assert.equal(rows.length, STAGE.fields.length * 5);
   const go = side => { const m = createSim(); m.place(o.s - 2); m.x += side; m.vz = -5; run(m, () => ({ throttle: 1, steer: 0 }), 0.8); return m; };
@@ -324,4 +324,30 @@ setStage(22); { const o = STAGE.movers.find(q => q.kind === 'persimmon'), when =
   const at = u => { const m = createSim(); m.place(o.s); m.x = dropAt(o, 0).x; m.z = dropAt(o, 0).z; m.time = when(u); run(m, () => ({ throttle: 0, steer: 0, brake: true }), 0.1); return m; };
   assert.equal(at(0.1).sticky, 0); const m = at(0.7); assert(m.sticky > 1); assert.match(plotHint(m), /홍시를 밟아/);
   m.place(STAGE.puddles[0]); run(m, () => ({ throttle: 0, steer: 0, brake: true }), 0.1); assert.equal(m.sticky, 0); assert.equal(at(0.51).hits, 1); }
+// 29코스부터: 논둑길에서 벗어나면 빠지고, 끊어진 다리는 빨라야 넘고, 벌떼는 느리면 짐을 뺏는다
+if (want('rest')) for (let i = 28; i < STAGES.length; i++) {
+  setStage(i); const car = carFor(i);
+  for (const c of STAGE.canals.filter(q => q.levee)) for (let s = c.a + 6; s < c.b - 6; s += 4) {
+    const on = pathX(s) + leveeOff(s); assert(!inCanal(on, -s) && inCanal(on + 2.6, -s) && inCanal(on - 2.6, -s), `${i + 1}코스 논둑 ${s}`); }
+  const wet = createSim(), levee = STAGE.canals.find(q => q.levee), mid = (levee.a + levee.b) / 2;
+  wet.place(mid); wet.x = pathX(mid) + leveeOff(mid) + 3; run(wet, () => ({ throttle: 0, steer: 0 }), 1.5); assert.equal(wet.falls, 1); assert(-wet.z < levee.a, '논둑 앞에서 다시 출발');
+  for (const c of STAGE.canals.filter(q => q.jump)) {
+    assert.equal(jumpAt(c.a - 10, 24), c);
+    const leap = v => { const m = createSim(tuning(car)); m.place(c.a - 0.3); m.vx = -Math.sin(m.yaw) * v; m.vz = -Math.cos(m.yaw) * v; run(m, q => ({ throttle: 0, steer: autopilot(q).steer }), 3, () => m.falls || -m.z > c.b + 2); return m; };
+    const over = leap(c.need + 0.4); assert(over.falls === 0 && -over.z > c.b + 2 && over.kept() >= over.cargo.length - 1, `${i + 1}코스 다리 ${c.a} 넘기`);
+    assert.equal(leap(c.need - 0.6).falls, 1, `${i + 1}코스 다리 ${c.a} 느리면 빠짐`);
+  }
+  for (const [a, b, v] of STAGE.bees ?? []) {
+    const slow = createSim(tuning(car)); slow.place(a + 1); run(slow, () => ({ throttle: 0, steer: 0, brake: true }), 8); assert(slow.kept() <= slow.cargo.length - 2, `${i + 1}코스 벌떼가 짐을 안 뺏음`);
+    const fast = createSim(tuning(car)); fast.place(a - 12); run(fast, q => autopilot(q, 8), 20, () => -fast.z > b + 1); assert(-fast.z > b && fast.hits <= 1, `${i + 1}코스 벌떼 ${a} 못 피함 ${fast.hits}`);
+  }
+}
+// 겨울 코스: 온천은 얼지 않아 물이 빨리 차고, 눈더미는 느리고, 고개는 9번 차 순정부터 넘는다
+if (want('rest')) for (let i = 32; i < 35; i++) {
+  setStage(i); assert(STAGE.frozen && STAGE.theme === 'snow');
+  assert(tuning(ids[8]).climb >= STAGE.pass.grade && tuning(ids[7], parts).climb < STAGE.pass.grade);
+  assert(fill(STAGE.puddles[0]) > fill(10) + 15 && waterSpotHint(Object.assign(createSim(), { z: -STAGE.puddles[0] + 8, steam: 20 }), true, false).includes('온천'));
+  for (const [a, b] of STAGE.drifts) assert.equal(surfaceAt(pathX((a + b) / 2), -(a + b) / 2), 'drift');
+  for (const q of STAGE.ice) assert.equal(surfaceAt(pathX((q[1] + q[2]) / 2), -(q[1] + q[2]) / 2), 'ice');
+}
 console.log('sim 테스트 통과');

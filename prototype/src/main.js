@@ -3,24 +3,26 @@ import * as THREE from 'three';
 import { HDRLoader } from 'three/addons/loaders/HDRLoader.js';
 import { createSim, autopilot, SIZE } from './sim.js';
 import './install.js';
-import { bypassDist, height, GOAL_S, HOUSE, STAGE, CM_PER_UNIT, WATER_Y, clamp, setStage, roughAt } from './track.js';
+import { pools, puddleY, pathX, bypassDist, height, GOAL_S, HOUSE, STAGE, CM_PER_UNIT, WATER_Y, clamp, setStage, roughAt } from './track.js';
 import { STAGES } from './stages.js';
 import { THEMES } from './theme.js';
-import { buildWorld, uTime } from './world.js';
+import { buildWorld, snowCover, uTime } from './world.js';
 import { buildMovers } from './movers.js';
+import { buildPaddies } from './paddy.js';
 import { buildPickup } from './pickup.js';
 import { createPost } from './post.js';
 import { createAudio } from './audio.js';
 import { createAdapt } from './adapt.js';
-import { load, nextStage, store, specOf, lookOf, reward, record, starsOf } from './garage.js';
-import { stageHint, downhillHint, waterSpotHint, lowWaterHint } from './hints.js';
+import { CARS, load, nextStage, store, specOf, lookOf, reward, record, starsOf } from './garage.js';
+import { stageHint, downhillHint, rushHint, waterSpotHint, lowWaterHint } from './hints.js';
 import { createMenu, $, el, won, stars } from './menu.js';
 import { createMinimap } from './minimap.js';
 
 const params = new URLSearchParams(location.search), BASE = import.meta.env.BASE_URL;
 const save = load(localStorage);
+if (import.meta.env.DEV) { save.free = true; save.cars = Object.keys(CARS); save.money = Math.max(save.money, 99999); } // 개발 서버에서만 모든 차와 코스를 연다. 배포판에는 들어가지 않는다
 const stageNo = clamp((parseInt(params.get('stage')) || nextStage(save, STAGES.length) + 1) - 1, 0, STAGES.length - 1); setStage(stageNo);
-const theme = THEMES[STAGE.theme] ?? THEMES.dawn, low = params.get('q') === 'low', auto = params.has('auto'), phone = matchMedia('(pointer: coarse)').matches;
+const theme = THEMES[STAGE.mood ?? STAGE.theme] ?? THEMES.dawn, low = params.get('q') === 'low', auto = params.has('auto'), phone = matchMedia('(pointer: coarse)').matches;
 
 const renderer = new THREE.WebGLRenderer({ canvas: $('view'), antialias: low, powerPreference: 'high-performance' });
 renderer.setPixelRatio(Math.min(devicePixelRatio, low ? 1 : 2));
@@ -62,7 +64,8 @@ scene.add(sky);
 const hdr = await new HDRLoader().loadAsync(BASE + 'tex/env.hdr');
 hdr.mapping = THREE.EquirectangularReflectionMapping; scene.environment = hdr; scene.environmentIntensity = theme.env;
 const world = await buildWorld(scene, camera, sunDir, theme, low, phone), sim = createSim(specOf(save)), audio = createAudio();
-const tickMovers = buildMovers(scene);
+const ready = new Set(scene.children), tickMovers = buildMovers(scene), tickPaddies = buildPaddies(scene, phone);
+if (theme.snow) for (const o of scene.children) if (!ready.has(o)) snowCover(o); // 나중에 놓은 표지판, 채소, 논둑에도 눈이 쌓인다
 let truck = buildPickup(scene, lookOf(save), SIZE), look = JSON.stringify(lookOf(save));
 // 차고에서 차나 부품이 바뀌었으면 달릴 차를 다시 만든다
 function fitTruck() {
@@ -183,7 +186,7 @@ function cameraGoal(t) {
     wantL.set(sim.x - Math.cos(a) * k, sim.y + (wide ? 0.85 : 0.95), sim.z + Math.sin(a) * k);
   }
   else if (sim.phase === 'arrive') { const q = world.house.group.localToWorld(wantP.set(5.5, 0, 18.5)); q.y = Math.max(height(q.x, q.z) + 1.2, sim.y + 2.7); world.house.group.localToWorld(wantL.set(innerWidth > innerHeight ? -4.2 : -0.5, 0, 5)); wantL.y = sim.y + 2.2; }
-  else { const v = clamp(sim.speed / 9, 0, 1), D = 5.1 + v * 0.8, o = innerWidth > innerHeight ? 0.7 : 0.2; wantP.set(sim.x - f.x * D + rx * o, sim.y + 1.8, sim.z - f.z * D + rz * o); wantL.set(sim.x + f.x * 3 + rx * o * 0.5, sim.y + 0.85, sim.z + f.z * 3 + rz * o * 0.5); }
+  else { const v = clamp(sim.speed / 9, 0, 1), up = (sim.spec.lift ?? 0) * 0.3, D = 5.1 + v * 0.8 + up, o = innerWidth > innerHeight ? 0.7 : 0.2; wantP.set(sim.x - f.x * D + rx * o, sim.y + 1.8 + up * 1.3, sim.z - f.z * D + rz * o); wantL.set(sim.x + f.x * 3 + rx * o * 0.5, sim.y + 0.85 + up * 0.4, sim.z + f.z * 3 + rz * o * 0.5); }
   if (sim.fall > 0) { wantP.y = Math.max(height(wantP.x, wantP.z), sim.y) + 4.2; wantL.set(sim.x, sim.y + 0.8, sim.z); } // 빠지면 위에서 내려다본다
   wantP.y = Math.max(wantP.y, height(wantP.x, wantP.z) + 0.7);
 }
@@ -217,7 +220,7 @@ function tickArrive(dt) {
     const best = !auto && record(save, stageNo, n, all, sim.time);
     save.money += pay; store(localStorage, save);
     $('pay').textContent = `+${won(pay)}`;
-    $('time').textContent = `${best ? '새 기록! ' : ''}${sim.time.toFixed(1)}초${sim.falls ? `, 도랑에 ${sim.falls}번 빠짐` : ''}`; $('card').hidden = false; if ($('next').hidden) $('again').focus({ focusVisible: false }); else document.activeElement?.blur(); // 다음 코스가 있으면 Enter가 그리로 간다(keydown 처리)
+    $('time').textContent = `${best ? '새 기록! ' : ''}${sim.time.toFixed(1)}초${sim.falls ? `, ${STAGE.frozen ? `얼음판에 ${sim.falls}번 떨어짐` : `물에 ${sim.falls}번 빠짐`}` : ''}`; $('card').hidden = false; if ($('next').hidden) $('again').focus({ focusVisible: false }); else document.activeElement?.blur(); // 다음 코스가 있으면 Enter가 그리로 간다(keydown 처리)
   }
 }
 
@@ -236,7 +239,8 @@ function tickHud(dt) {
   const idle = drive && Math.abs(sim.speed) < 0.5; hintT = idle ? hintT + dt : 0; const t = document.body.classList.contains('touch');
   let h = '', next, warn = false;
   if (drive && !auto) {
-    if (sim.fall > 0) h = '도랑에 빠졌어요. 다리 앞에서 다시 출발해요';
+    if (sim.fall > 0) h = STAGE.frozen ? '얼음판에 떨어졌어요. 앞에서 다시 출발해요' : '물에 빠졌어요. 앞에서 다시 출발해요';
+    else if (next = rushHint(sim)) { h = next; warn = true; }
     else if (next = downhillHint(sim, t)) { h = next; warn = true; }
     else if (next = waterSpotHint(sim, t, stageNo < 3)) h = next;
     else if (next = stageHint(sim, save)) h = next;
@@ -246,7 +250,7 @@ function tickHud(dt) {
     else if ((STAGE.frozen ? [...STAGE.ice, STAGE.pond] : STAGE.ice)?.some(q => q[0] + sim.z < 12 && q[3] + sim.z > 0)) h = '빙판이에요. 살살 달리세요';
     else if (Math.abs(sim.speed) > 4.2 && Math.max(roughAt(-sim.z), roughAt(4 - sim.z)) > 0.1) h = '울퉁불퉁한 길이에요. 천천히 가야 짐이 안 튀어요';
     else if (Math.abs(sim.gust) > 2) h = '옆바람이 세요. 가운데를 지키세요';
-    else if (sim.falls === 0 && Math.abs(sim.speed) > 4.5 && STAGE.canals.some(c => c.a + sim.z > 1 && c.a + sim.z < 14)) h = '널다리예요. 속도를 줄이세요';
+    else if (sim.falls === 0 && Math.abs(sim.speed) > 4.5 && STAGE.canals.some(c => !c.levee && !c.jump && c.a + sim.z > 1 && c.a + sim.z < 14)) h = '널다리예요. 속도를 줄이세요';
     else if (next = STAGE.forks?.find(q => q.a + sim.z > 0 && q.a + sim.z < 14)) h = next.water > 0 ? '갈림길! 오른쪽은 물웅덩이, 왼쪽은 진흙길' : '갈림길! 왼쪽은 물웅덩이, 오른쪽은 진흙길';
     else if ((sim.surface === 'mud' || sim.surface === 'bog') && !readInput().low) h = t ? '진흙길에서는 저속 버튼을 켜세요' : '진흙길에서는 Shift를 눌러 저속 기어로 가세요';
     else if (hintT > 1 && !sim.filling) h = t ? '왼쪽을 끌어 방향을 바꾸고, 오른쪽을 눌러 달리세요' : 'W로 달리고, A와 D로 방향을 바꾸세요';
@@ -269,10 +273,11 @@ function tick(dt) {
   while (emitAcc > 1) {
     emitAcc--;
     if (Math.random() < 0.12 + 0.45 * Math.abs(input.throttle) + (sim.filling ? 0.4 : 0)) emit('steam', truck.spout(), sim.vx * 0.35, 0.9, sim.vz * 0.35, 0.3);
-    const k = { water: 'water', mud: 'mud', bog: 'mud', slush: 'mud', dry: theme.snow ? 'snow' : 'dust', gravel: theme.snow ? 'snow' : 'dust', ice: 'snow', frozen: 'snow' }[sim.surface];
+    const k = { water: 'water', mud: 'mud', bog: 'mud', slush: 'mud', dry: theme.snow ? 'snow' : 'dust', gravel: theme.snow ? 'snow' : 'dust', ice: 'snow', frozen: 'snow', drift: 'snow' }[sim.surface];
     if (k && v > 1.5 && Math.random() < v / (k === 'dust' || k === 'snow' ? 16 : 7)) emit(k, truck.wheelAt(Math.random() < 0.5 ? 0 : 1), -sim.vx * 0.1, k === 'dust' ? 0.3 : 2, -sim.vz * 0.1, k === 'dust' ? 0.5 : 1.8);
   }
   tickParts(dt);
+  if (STAGE.frozen) for (const p of pools()) if (Math.abs(p.s + sim.z) < 40 && Math.random() < 0.25) emit('steam', { x: pathX(p.s) + jit(3.5), y: puddleY(p.s) + 0.1, z: -p.s + jit(3.5) }, 0, 0.7, 0, 0.3); // 온천에서 김이 난다
   ringT += dt; if (sim.surface === 'water' && v > 0.4 && ringT > 0.22) { ringT = 0; const r = rings.reduce((a, b) => (a.userData.t > b.userData.t ? a : b)); r.userData.t = 0; r.position.x = sim.x; r.position.z = sim.z; }
   for (const r of rings) { r.userData.t += dt; const u = r.userData.t / 1.6; r.visible = u < 1; r.scale.setScalar((0.8 + u * 2.4) * SIZE); r.material.opacity = 0.07 * (1 - u); }
   if (sim.fall > 0 && !wasFall) { STAGE.frozen ? audio.bump() : audio.splash(); for (let i = 0; i < 26; i++) emit(STAGE.frozen ? 'snow' : 'water', { x: sim.x, y: sim.y + 0.3, z: sim.z }, 0, 3.4, 0, 3.4); } wasFall = sim.fall > 0;
@@ -280,7 +285,7 @@ function tick(dt) {
   if (sim.falls > seenFalls) snap(); seenFalls = sim.falls;
   const lost = sim.cargo.length - sim.kept(); if (lost > lostSeen) { audio.drop(); sim.cargo.forEach((c, i) => $('cargo').children[i]?.classList.toggle('lost', c.state === 'lost')); } lostSeen = lost;
   if (sim.phase === 'fail' && $('card').hidden) showFail();
-  tickArrive(dt); tickCamera(time, dt); world.water.tick(-sim.z); world.farmTick(started ? sim.time : 0, sim.z); world.cull(camera.position.z); tickMovers(started ? sim.time : time, sim.z, sim.crushed); world.air.tick(time, sim.gust); audio.update(sim, input.throttle, time, dt); tickHud(dt);
+  tickArrive(dt); tickCamera(time, dt); world.water.tick(-sim.z); world.farmTick(started ? sim.time : 0, sim.z); world.cull(camera.position.z); tickMovers(started ? sim.time : time, sim.z, sim.crushed); tickPaddies(time, sim); world.air.tick(time, sim.gust); audio.update(sim, input.throttle, time, dt); tickHud(dt);
   sky.position.copy(camera.position);
   // 그림자 텍셀에 맞춰 이동해 떨림을 막는다
   const g = SW * 2 / SH * 8; sun.target.position.set(Math.round(sim.x / g) * g, sim.y, Math.round((sim.z - (SW - 13)) / g) * g); sun.position.copy(sun.target.position).addScaledVector(sunDir, 65);

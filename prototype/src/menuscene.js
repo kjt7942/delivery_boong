@@ -5,7 +5,12 @@ import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.j
 import { mergeGeometries, mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
 import { buildPickup, pumpkinGeometry } from './pickup.js';
 import { buildMover } from './movers.js';
-import { cupGeometry } from './squirrel.js';
+import { cupGeometry, cupMat, nutGeometry, nutMat } from './squirrel.js';
+import {
+  uMapTime, organic, stoneGeometry, createRockMaterial, breezeMat,
+  createLandMaterial, createWaterMaterial, buildCropGeometries,
+  buildFoliageGeometries, buildPropGeometries,
+} from './mapdecor.js';
 import { createSim } from './sim.js';
 import { MOVER_R, noise, ss, clamp } from './track.js';
 import { STAGES } from './stages.js';
@@ -18,18 +23,19 @@ const std = (color, o = {}) => new THREE.MeshStandardMaterial({ color, roughness
 const at = (geo, x, y, z) => geo.translate(x, y, z);
 const M = new THREE.Matrix4(), Q = new THREE.Quaternion(), E = new THREE.Euler();
 const mat4 = (x, y, z, ry = 0, s = 1, rx = 0, rz = 0, sy = s, sz = s) => M.compose(new THREE.Vector3(x, y, z), Q.setFromEuler(E.set(rx, ry, rz, 'YXZ')), new THREE.Vector3(s, sy, sz)).clone();
-const many = (parent, geo, mat, list, tint) => {
+const many = (parent, geo, mat, list, tint, cast = true) => {
   if (!list.length) return;
-  if (list.length > 60) { // 많은 것은 가로로 나눠, 화면 밖 묶음은 그리지 않는다
-    const cells = new Map(); list.forEach((x, i) => { const k = Math.floor(x.elements[12] / 24); if (!cells.has(k)) cells.set(k, []); cells.get(k).push(i); });
-    if (cells.size > 1) { for (const ids of cells.values()) one(parent, geo, mat, ids.map(i => list[i]), tint && ((c, i) => tint(c, ids[i]))); return; }
+  if (list.length > 48) { // 많은 것은 가로로 나눠, 화면 밖 묶음은 그리지 않는다
+    const cells = new Map(); list.forEach((x, i) => { const k = Math.floor(x.elements[12] / 28); if (!cells.has(k)) cells.set(k, []); cells.get(k).push(i); });
+    if (cells.size > 1) { for (const ids of cells.values()) one(parent, geo, mat, ids.map(i => list[i]), tint && ((c, i) => tint(c, ids[i])), cast); return; }
   }
-  one(parent, geo, mat, list, tint);
+  one(parent, geo, mat, list, tint, cast);
 };
-const one = (parent, geo, mat, list, tint) => {
+const one = (parent, geo, mat, list, tint, cast = true) => {
   const m = new THREE.InstancedMesh(geo, mat, list.length), c = new THREE.Color();
   list.forEach((x, i) => { m.setMatrixAt(i, x); if (tint) m.setColorAt(i, tint(c, i)); });
-  m.castShadow = m.receiveShadow = true; m.computeBoundingSphere(); parent.add(m);
+  m.castShadow = cast; m.receiveShadow = true; m.computeBoundingSphere(); parent.add(m);
+  return m;
 };
 const put = (parent, geo, mat, x = 0, y = 0, z = 0) => { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); m.castShadow = m.receiveShadow = true; parent.add(m); return m; };
 const colored = (geo, color) => { const g = geo.index ? geo.toNonIndexed() : geo, n = g.attributes.position.count, a = new Float32Array(n * 3), c = new THREE.Color(color); for (let i = 0; i < n; i++) c.toArray(a, i * 3); g.setAttribute('color', new THREE.BufferAttribute(a, 3)); g.deleteAttribute('uv'); return g; };
@@ -71,7 +77,7 @@ export function createMenuScene(hdr, save, phone) {
   const bayX = i => i * BAY, cars = {}, disks = [];
   const buildCar = id => {
     if (cars[id]) for (const o of [cars[id].root, ...cars[id].cargo]) o.removeFromParent();
-    cars[id] = buildPickup(barn, lookOf({ ...save, car: id }));
+    cars[id] = buildPickup(barn, lookOf({ ...save, car: id }), 1, true); // 차고에서는 운전사를 정교하게
   };
   {
     const x0 = -9, x1 = bayX(ids.length - 1) + 9, W = x1 - x0, wood = plankMat(), Z = -4.6, planks = [], beams = [];
@@ -132,88 +138,655 @@ export function createMenuScene(hdr, save, phone) {
   // ───── 농장 지도 ─────
   const N = STAGES.length, site = i => new THREE.Vector3(i * GAP, 0, Math.sin(i * 1.9 + 0.4) * 5.5);
   const curve = new THREE.CatmullRomCurve3([site(-1).setX(-GAP * 0.8), ...STAGES.map((_, i) => site(i)), site(N).setX((N + 0.8) * GAP)], false, 'centripetal');
-  const uOf = i => (i + 1) / (N + 1), road = curve.getPoints((N + 1) * 36), RIV = GAP * 1.5;
-  const roadD = (x, z) => { let d = 1e9; for (const p of road) d = Math.min(d, (p.x - x) ** 2 + (p.z - z) ** 2); return Math.sqrt(d); };
-  const riverD = (x, z) => N > 2 ? Math.abs(x - RIV - Math.sin(z * 0.14) * 2.4) : 99;
-  const plots = []; for (let i = -1; i < N; i++) for (const s of [-1, 1]) if (i !== 1) plots.push({ x: i * GAP + GAP / 2, z: s * 14 + (site(i).z + site(i + 1).z) / 2, i: plots.length });
-  const inPlot = (x, z, m = 0) => plots.find(p => Math.abs(p.x - x) < 5 + m && Math.abs(p.z - z) < 4 + m);
-  const landH = (x, z, d = roadD(x, z)) => {
-    const far = ss(3, 12, d), p = inPlot(x, z), flat = plots.reduce((m, q) => Math.min(m, ss(0, 5, Math.max(Math.abs(q.x - x) - 5.4, Math.abs(q.z - z) - 4.6))), 1);
-    let y = far * ((noise(x * 0.07 + 5, z * 0.07) - 0.25) * 4 + noise(x * 0.3, z * 0.3) * 0.5) * (0.12 + 0.88 * flat) + ss(22, 46, Math.abs(z)) * 7 * noise(x * 0.05, 3);
-    if (p) y += Math.sin(z * Math.PI / 0.8) * 0.12; // 이랑
-    return y - 1.5 * (1 - ss(1.6, 3.8, riverD(x, z)));
-  };
-  const HOUSE_Z = -8.5, siteTint = { dawn: 0xa9c95a, dusk: 0xd09a4a, night: 0x35607a, rain: 0x4f8f6a, storm: 0x5f5488, meadow: 0x9fd456, autumn: 0xc9762f, oak: 0xc9a83e, snow: 0xf4f8ff }, pins = [], spin = [], fall = [], flash = [], crawl = [];
-  const homes = STAGES.map((s, i) => { const p = site(i); return new THREE.Vector3(p.x, 0, p.z + HOUSE_Z); });
-  {
-    const x0 = -46, x1 = (N - 1) * GAP + 46, geo = new THREE.PlaneGeometry(x1 - x0, 110, Math.round((x1 - x0) * 1.9), 210).rotateX(-Math.PI / 2).translate((x0 + x1) / 2, 0, -10), p = geo.attributes.position, col = new Float32Array(p.count * 3), uv = geo.attributes.uv, c = new THREE.Color(), k = new THREE.Color();
-    for (let i = 0; i < p.count; i++) {
-      const x = p.getX(i), z = p.getZ(i), d = roadD(x, z); p.setY(i, landH(x, z, d)); uv.setXY(i, x * 0.12, z * 0.12);
-      c.set(0x6f9c34).lerp(k.set(0xa3b045), noise(x * 0.12, z * 0.12)).lerp(k.set(0x477a2b), ss(0.55, 0.9, noise(x * 0.25 + 7, z * 0.25)));
-      homes.forEach((h, j) => { const q = Math.hypot(x - h.x, z - h.z - 3); c.lerp(k.set(siteTint[STAGES[j].theme] ?? 0xa9c95a), (1 - ss(6, 11.5, q + noise(x * 0.5, z * 0.5) * 2)) * 0.85); });
-      if (inPlot(x, z)) c.set(0x7a4f2c).lerp(k.set(0x9a6a3c), 0.5 + 0.5 * Math.sin(z * Math.PI / 0.8));
-      c.lerp(k.set(0xc4935a), 1 - ss(1.5, 2.3, d + noise(x * 0.9, z * 0.9) * 0.5)); if (d < 2) c.multiplyScalar(1 - 0.16 * Math.exp(-(((d - 0.72) / 0.22) ** 2)));
-      c.lerp(k.set(0xc9b083), (1 - ss(2.8, 4.4, riverD(x, z))) * (d < 2 ? 0 : 0.9)); c.toArray(col, i * 3);
+  const uOf = i => (i + 1) / (N + 1), road = curve.getPoints((N + 1) * 36);
+
+  // 길 점들을 x 구간 통에 담아 거리 계산을 O(1)로 줄인다 (열기 시간 단축)
+  const RX0 = -GAP * 2, RBIN = 4, rBins = [];
+  for (const p of road) { const b = Math.max(0, Math.floor((p.x - RX0) / RBIN)); (rBins[b] ??= []).push(p); }
+  const roadD = (x, z) => {
+    const b0 = Math.floor((x - RX0) / RBIN); let d = 196;
+    for (let b = Math.max(0, b0 - 3); b <= Math.min(rBins.length - 1, b0 + 3); b++) {
+      const arr = rBins[b]; if (!arr) continue;
+      for (let i = 0; i < arr.length; i++) { const dx = arr[i].x - x, dz = arr[i].z - z, q = dx * dx + dz * dz; if (q < d) d = q; }
     }
-    geo.setAttribute('color', new THREE.BufferAttribute(col, 3)); geo.computeVertexNormals();
-    const tl = new THREE.TextureLoader(), t = tl.load(`${BASE}tex/forest_ground_04_Diffuse.webp`), nm = tl.load(`${BASE}tex/mossy_rock_nor_gl.webp`); for (const q of [t, nm]) { q.wrapS = q.wrapT = THREE.RepeatWrapping; q.anisotropy = 8; }
-    const land = std(0xffffff, { map: t, normalMap: nm, normalScale: new THREE.Vector2(0.5, 0.5), vertexColors: true, roughness: 0.95 });
-    land.onBeforeCompile = sh => { sh.fragmentShader = sh.fragmentShader.replace('#include <map_fragment>', 'vec3 av=texture2D(map,vMapUv,9.).rgb+.02, tx=texture2D(map,vMapUv).rgb+.02; diffuseColor.rgb*=mix(vec3(1.),clamp(tx/av,.4,1.7),.45);'); };
-    put(map, geo, land).castShadow = false;
-    if (N > 2) { const w = put(map, new THREE.PlaneGeometry(13, 110, 1, 1).rotateX(-Math.PI / 2), new THREE.MeshPhysicalMaterial({ color: 0x3f9cb0, roughness: 0.08, metalness: 0.1, transparent: true, opacity: 0.86, normalMap: nm, normalScale: new THREE.Vector2(0.12, 0.12) }), RIV, -0.62, -10); w.castShadow = false; }
-    const wood = plankMat(), deckP = [], posts = [], fence = [];
-    for (let k = -9; k <= 9; k++) { const i = Math.round(road.findIndex(q => q.x > RIV + k * 0.52)); if (N > 2 && i > 0) { const q = road[i], a = Math.atan2(-(road[i + 1].z - road[i - 1].z), road[i + 1].x - road[i - 1].x); deckP.push(mat4(q.x, 0.06, q.z, a + Math.PI / 2, 4.2, 0, 0, 0.14, 0.48)); if (k % 3 === 0) for (const s of [-1, 1]) posts.push(mat4(q.x + Math.sin(a) * s * 2.1, 0.4, q.z + Math.cos(a) * s * 2.1, 0, 1.4, 0, Math.PI / 2, 0.14, 0.14)); } }
-    for (const q of plots) for (const s of [-1, 1]) for (let i = 0; i < 5; i++) { fence.push(mat4(q.x - 5.4 + i * 2.7, landH(q.x - 5.4 + i * 2.7, q.z + s * 4.7) + 0.5, q.z + s * 4.7, 0, 1.3, 0, Math.PI / 2, 0.16, 0.16)); if (i < 4) for (const y of [0.45, 0.85]) fence.push(mat4(q.x - 4.05 + i * 2.7, landH(q.x - 4.05 + i * 2.7, q.z + s * 4.7) + y, q.z + s * 4.7, 0, 2.7, 0, 0, 0.12, 0.07)); }
-    many(map, new THREE.BoxGeometry(1, 1, 1), wood, [...deckP, ...posts], c => c.setHSL(0.085, 0.42, 0.52)); many(map, new THREE.BoxGeometry(1, 1, 1), wood, fence, c => c.setHSL(0.1, 0.25, 0.78));
-    // 밭마다 다른 작물
-    const veg = std(0xffffff, { vertexColors: true, roughness: 0.5, side: THREE.DoubleSide }), crops = [[], [], [], []];
-    for (const q of plots) for (let x = -4.4; x <= 4.5; x += 1.25) for (let r = 0; r < 5; r++) { const px = q.x + x + range(-0.1, 0.1), pz = q.z - 3 + r * 1.6; crops[q.i % 4].push(mat4(px, landH(px, pz) + 0.05, pz, rnd() * 6, range(0.8, 1.05))); }
-    const onion = mergeGeometries([colored(new THREE.CylinderGeometry(0.1, 0.13, 0.7, 8).translate(0, 0.35, 0), 0xf2efda), ...[0, 1, 2, 3].map(i => colored(new THREE.ConeGeometry(0.09, 1.5, 6).translate(0, 1.3, 0).rotateZ(0.28).rotateY(i * 1.57), 0x4c9440))]);
-    const vine = mergeGeometries([colored(new THREE.CylinderGeometry(0.04, 0.04, 1.7, 6).translate(0, 0.85, 0), 0x9a7442), colored(lumpy(0.55, 3, 0.7, 5).scale(1, 1.3, 1).translate(0, 0.95, 0), 0x4f8f36), ...[[0.45, 0.7, 0.3], [-0.42, 1.1, 0.35], [0.1, 1.4, 0.5], [0.4, 1.15, -0.35], [-0.3, 0.6, -0.42]].map(p => colored(new THREE.SphereGeometry(0.17, 12, 8).translate(...p), 0xe04024))]);
-    const gourd = mergeGeometries([colored(pumpkinGeometry(0.5, 10, 30, 14).translate(0, 0.35, 0), 0xea8420), colored(new THREE.CylinderGeometry(0.04, 0.07, 0.24, 6).translate(0, 0.76, 0), 0x6f7436), ...[0, 1, 2].map(i => colored(new THREE.SphereGeometry(0.34, 10, 4, 0, 6.3, 0, 1.1).scale(1, 0.4, 1).translate(0.62, 0.12, 0).rotateY(i * 2.1 + 0.4), 0x5a9438))]);
-    [cabbage, vine, gourd, onion].forEach((g, i) => many(map, g, veg, crops[i]));
-    // 브로콜리 숲과 들꽃
-    const trees = [], fl = [];
-    for (let i = 0; i < 1400 && trees.length < 17 * (N + 3); i++) { const x = range(x0, x1), z = range(-50, 20), d = roadD(x, z); if (d < 6.5 || inPlot(x, z, 2) || riverD(x, z) < 5 || (z > 12 && rnd() < 0.7) || homes.some(h => Math.hypot(x - h.x, z - h.z) < 8.5)) continue; trees.push(mat4(x, landH(x, z, d) - 0.15, z, rnd() * 6, range(0.8, 1.75))); }
-    for (let i = 0; i < 700 * (N + 2) / 3; i++) { const x = range(x0, x1), z = range(-30, 22), d = roadD(x, z); if (d < 2.6 || inPlot(x, z, 1) || riverD(x, z) < 3.5) continue; fl.push(mat4(x, landH(x, z, d) + 0.14, z, 0, range(0.7, 1.5))); }
-    many(map, broccoli, veg, trees, (c, i) => c.setHSL(0.27, 0.1 + 0.2 * noise(i, 2), 0.75 + 0.2 * noise(i * 1.7, 6)));
-    many(map, new THREE.IcosahedronGeometry(0.1, 1), std(0xffffff), fl, (c, i) => c.set([0xffffff, 0xffd84a, 0xff9fb8, 0xc9b0ff][i % 4]));
+    return Math.sqrt(d);
+  };
 
-    const tuft = mergeGeometries(Array.from({ length: 5 }, (_, i) => new THREE.ConeGeometry(0.05, 0.62, 3).translate(0, 0.28, 0).rotateZ(0.45).rotateY(i * 1.26))), tufts = [];
-    for (let i = 0; i < (phone ? 900 : 1700) * (N + 2) / 3; i++) { const x = range(x0, x1), z = range(-34, 24), d = roadD(x, z); if (d < 2.1 || inPlot(x, z, 0.3) || riverD(x, z) < 3.3) continue; tufts.push(mat4(x, landH(x, z, d) - 0.05, z, rnd() * 6, range(0.7, 1.7))); }
-    many(map, tuft, std(0xffffff), tufts, (c, i) => c.setHSL(0.21 + 0.06 * noise(i * 0.7, 3), 0.55, 0.26 + 0.12 * noise(i * 1.3, 8)));
+  // 시냇물은 8코스 간격(1.5, 9.5, 17.5...)마다 흐르고, 코스 수가 늘면 저절로 추가된다
+  const riverSlots = new Set(); if (N > 2) for (let i = 1; i < N - 1; i += 8) riverSlots.add(i);
+  const rivers = [...riverSlots].map(i => (i + 0.5) * GAP);
+  const streamX = (rx, z) => rx + Math.sin(z * 0.14 + rx * 0.04) * 2.4;
+  const riverD = (x, z) => {
+    if (!rivers.length) return 99;
+    let d = 99;
+    for (let i = 0; i < rivers.length; i++) { const q = Math.abs(x - streamX(rivers[i], z)); if (q < d) d = q; }
+    return d;
+  };
 
-    // 코스마다 집과 날씨
-    const jarG = new THREE.LatheGeometry(new THREE.SplineCurve([[0.62, 0], [0.88, 0.45], [1, 1.05], [0.92, 1.6], [0.7, 1.95], [0.78, 2.08]].map(q => new THREE.Vector2(...q))).getPoints(30), 48), lidG = new THREE.LatheGeometry(new THREE.SplineCurve([[0.86, 0], [0.88, 0.08], [0.6, 0.24], [0.2, 0.34], [0.17, 0.44], [0.001, 0.47]].map(q => new THREE.Vector2(...q))).getPoints(20), 40);
-    const glaze = c => new THREE.MeshPhysicalMaterial({ color: c, roughness: 0.35, clearcoat: 0.8, side: THREE.DoubleSide }), lit = new THREE.MeshStandardMaterial({ color: 0x5a3a10, emissive: 0xffb040, emissiveIntensity: 2.4 }), door = std(0x3f7fae, { roughness: 0.5 }), frame = std(0xe9d2a0);
-    const cupM = std(0xffffff, { vertexColors: true, roughness: 0.85, side: THREE.DoubleSide }); let cupG;
-    const puff = mergeGeometries([[0, 0, 0, 1.5], [1.5, -0.2, 0.2, 1.1], [-1.5, -0.25, 0, 1.15], [0.7, 0.6, -0.2, 1.1], [-0.7, 0.5, 0.2, 1], [2.4, -0.45, 0, 0.65], [-2.4, -0.45, 0.1, 0.7]].map(([x, y, z, r]) => lumpy(r, 4, 0.12, 2).translate(x, y, z)));
+  const HOUSE_Z = -8.5, homes = STAGES.map((_, i) => { const p = site(i); return new THREE.Vector3(p.x, 0, p.z + HOUSE_Z); });
+  const hasCargo = (s, kind) => s?.cargo?.some(q => (Array.isArray(q) ? q[0] : q) === kind);
+  const hasDuck = s => s?.farmMovers?.some(o => o.kind === 'duck');
+  const hasKaki = s => s?.movers?.some(o => o.kind === 'persimmon');
+
+  // 밭과 오리 연못 배치: 오리 코스 옆이나 초원 어귀에는 둥근 오리 연못을, 나머지는 6종 작물 밭을 둔다
+  const plots = [], plotGrid = new Map(), ponds = []; let lastPond = -9;
+  for (let i = -1; i < N; i++) for (const s of [-1, 1]) {
+    if (riverSlots.has(i)) continue;
+    const px = i * GAP + GAP / 2, pz = s * 14 + (site(i).z + site(i + 1).z) / 2;
+    const stA = STAGES[clamp(i, 0, N - 1)], stB = STAGES[clamp(i + 1, 0, N - 1)];
+    const wantPond = s < 0 && i >= 0 && i < N - 1 && i - lastPond > 4 && (hasDuck(stA) || hasDuck(stB) || i === 5);
+    if (wantPond) { lastPond = i; ponds.push({ x: px, z: pz, r: 4.5, wy: -0.22 }); continue; }
+    let crop = (plots.length + (s > 0 ? 2 : 0)) % 6; // 0배추 1샤인머스캣 2호박 3토마토 4무·대파 5해바라기
+    if ((hasCargo(stA, 'grape') || hasCargo(stB, 'grape') || i === 0) && s < 0 && i % 2 === 0) crop = 1;
+    else if (['dusk', 'autumn'].includes(stA?.theme) && s > 0 && i % 2) crop = 2;
+    const obj = { x: px, z: pz, s, slot: i, crop, i: plots.length };
+    plots.push(obj);
+    if (!plotGrid.has(i)) plotGrid.set(i, []);
+    plotGrid.get(i).push(obj);
+  }
+  const nearPlots = x => {
+    const k = Math.round((x - GAP / 2) / GAP);
+    return [plotGrid.get(k - 1), plotGrid.get(k), plotGrid.get(k + 1)];
+  };
+  const inPlot = (x, z, m = 0) => {
+    for (const arr of nearPlots(x)) if (arr) for (let i = 0; i < arr.length; i++) {
+      const p = arr[i]; if (Math.abs(p.x - x) < 5 + m && Math.abs(p.z - z) < 4 + m) return p;
+    }
+    return null;
+  };
+  const nearPond = (x, z, m = 0) => {
+    for (let i = 0; i < ponds.length; i++) { const p = ponds[i], d = Math.hypot(x - p.x, z - p.z); if (d < p.r + m) return { p, d }; }
+    return null;
+  };
+
+  // 지형 높이: 길과 집터·밭은 평탄하게 다지고, 강바닥은 항상 수면보다 깊게 파서 모래톱 끊김을 막는다
+  const WATER_Y = -0.48;
+  const landH = (x, z, d = roadD(x, z)) => {
+    const far = ss(2.8, 11.5, d), rd = riverD(x, z), bank = ss(2.1, 6.4, rd);
+    let flat = 1, pHit = null;
+    for (const arr of nearPlots(x)) if (arr) for (let i = 0; i < arr.length; i++) {
+      const q = arr[i];
+      flat = Math.min(flat, ss(0, 4.6, Math.max(Math.abs(q.x - x) - 5.4, Math.abs(q.z - z) - 4.6)));
+      if (!pHit && Math.abs(q.x - x) < 5 && Math.abs(q.z - z) < 4) pHit = q;
+    }
+    // 집터와 마당도 평평하게 골라 장독대가 들뜨지 않게 한다
+    const hi = clamp(Math.round(x / GAP), 0, N - 1);
+    for (let j = Math.max(0, hi - 1); j <= Math.min(N - 1, hi + 1); j++) {
+      const h = homes[j]; flat = Math.min(flat, ss(4.8, 9.2, Math.hypot(x - h.x, z - h.z - 0.8)));
+    }
+    let pondCarve = 0;
+    for (let i = 0; i < ponds.length; i++) {
+      const pd = Math.hypot(x - ponds[i].x, z - ponds[i].z);
+      if (pd < 9.5) { flat = Math.min(flat, ss(5.2, 9.2, pd)); pondCarve = Math.max(pondCarve, 1 - ss(2.3, 4.7, pd)); }
+    }
+    const backHill = ss(19, 48, -z) * (3.6 + 5.2 * noise(x * 0.045 + 3, z * 0.045)) + ss(34, 58, -z) * 3.6 * noise(x * 0.09 + 11, 4);
+    const foreHill = ss(18, 42, z) * 4.4 * noise(x * 0.05 + 7, 2);
+    let y = bank * (far * ((noise(x * 0.07 + 5, z * 0.07) - 0.24) * 3.8 + noise(x * 0.28, z * 0.28) * 0.45) * (0.1 + 0.9 * flat) + (backHill + foreHill) * (0.2 + 0.8 * flat));
+    if (pHit) y += 0.1 + Math.sin(z * Math.PI / 0.8) * 0.13;
+    y -= 1.56 * (1 - ss(1.4, 4.2, rd));
+    y -= 1.12 * pondCarve;
+    return y;
+  };
+  for (const pd of ponds) pd.wy = -0.24;
+
+  const siteTint = {
+    dawn: 0x97c954, dusk: 0xd49a4c, night: 0x3b6680, rain: 0x528e6c,
+    storm: 0x5e5888, meadow: 0x94cf50, autumn: 0xcd7832, oak: 0xc6a23e, snow: 0xdde8f6,
+  };
+  const pins = [], spin = [], fall = [], flash = [], crawl = [], swim = [], smoke = [], flies = [];
+  let smokeMesh, flyMesh;
+
+  {
+    const tl = new THREE.TextureLoader();
+    const loadT = (f, srgb = false) => { const t = tl.load(`${BASE}tex/${f}`); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 8; if (srgb) t.colorSpace = THREE.SRGBColorSpace; return t; };
+    const tGrass = loadT('forest_ground_04_Diffuse.webp', true), nGrass = loadT('forest_ground_04_nor_gl.webp');
+    const tMud = loadT('forest_ground_06_Diffuse.webp', true), tRock = loadT('mossy_rock_Diffuse.webp', true), nRock = loadT('mossy_rock_nor_gl.webp');
+
+    // 1. 지형 격자를 한 번만 계산해 가로 조각으로 나눠 화면 밖 조각을 통째로 가린다
+    const x0 = -48, x1 = (N - 1) * GAP + 48, z0 = -65, z1 = 45;
+    const step = phone ? 0.68 : 0.56, NX = Math.round((x1 - x0) / step), NZ = Math.round((z1 - z0) / step);
+    const dx = (x1 - x0) / NX, dz = (z1 - z0) / NZ, stride = NZ + 1, total = (NX + 1) * stride;
+    const GY = new Float32Array(total), GC = new Float32Array(total * 3), GS = new Float32Array(total * 4), GN = new Float32Array(total * 3);
+    const c = new THREE.Color(), k = new THREE.Color();
+
+    for (let ix = 0; ix <= NX; ix++) {
+      const x = x0 + ix * dx, hi = clamp(Math.round(x / GAP), 0, N - 1);
+      for (let iz = 0; iz <= NZ; iz++) {
+        const z = z0 + iz * dz, id = ix * stride + iz, d = roadD(x, z), rd = riverD(x, z);
+        GY[id] = landH(x, z, d);
+        c.set(0x6c9c33).lerp(k.set(0x9fb244), noise(x * 0.11, z * 0.11)).lerp(k.set(0x447829), ss(0.52, 0.9, noise(x * 0.24 + 7, z * 0.24)));
+        let weatherW = 0;
+        for (let j = Math.max(0, hi - 1); j <= Math.min(N - 1, hi + 1); j++) {
+          const h = homes[j], th = STAGES[j].theme, q = Math.hypot(x - h.x, z - h.z - 2.6);
+          const w = 1 - ss(6.2, 13.5, q + noise(x * 0.45, z * 0.45) * 2.2);
+          if (w > 0.001) {
+            c.lerp(k.set(siteTint[th] ?? 0x97c954), w * 0.84);
+            if (th === 'snow') weatherW = Math.max(weatherW, w);
+            else if (th === 'rain' || th === 'storm') weatherW = Math.min(weatherW, -w * 0.9);
+          }
+        }
+        // 마당 앞길도 본길과 자연스럽게 이어지게 흙길 마스크를 살짝 보탠다
+        const hNear = homes[hi];
+        const apron = (1 - ss(1.1, 2.5, Math.abs(x - hNear.x))) * (z > hNear.z + 1.2 && z < site(hi).z + 0.6 ? 0.58 : 0);
+        const roadM = Math.max(1 - ss(0.2, 2.55, d), apron);
+        let plotM = 0;
+        for (const arr of nearPlots(x)) if (arr) for (let m = 0; m < arr.length; m++) {
+          const pq = arr[m], pm = 1 - ss(0, 0.85, Math.max(Math.abs(pq.x - x) - 4.7, Math.abs(pq.z - z) - 3.85));
+          if (pm > plotM) plotM = pm;
+        }
+        let bankM = 1 - ss(2.2, 4.9, rd);
+        for (let m = 0; m < ponds.length; m++) bankM = Math.max(bankM, 1 - ss(3.8, 5.6, Math.hypot(x - ponds[m].x, z - ponds[m].z)));
+        c.toArray(GC, id * 3);
+        GS[id * 4] = roadM; GS[id * 4 + 1] = plotM; GS[id * 4 + 2] = bankM; GS[id * 4 + 3] = weatherW;
+      }
+    }
+    for (let ix = 0; ix <= NX; ix++) {
+      const i0 = Math.max(0, ix - 1), i1 = Math.min(NX, ix + 1), spanX = (i1 - i0) * dx;
+      for (let iz = 0; iz <= NZ; iz++) {
+        const j0 = Math.max(0, iz - 1), j1 = Math.min(NZ, iz + 1), spanZ = (j1 - j0) * dz, id = ix * stride + iz;
+        const nx = (GY[i0 * stride + iz] - GY[i1 * stride + iz]) / spanX;
+        const nz = (GY[ix * stride + j0] - GY[ix * stride + j1]) / spanZ;
+        const inv = 1 / Math.hypot(nx, 1, nz);
+        GN[id * 3] = nx * inv; GN[id * 3 + 1] = inv; GN[id * 3 + 2] = nz * inv;
+      }
+    }
+    const landMat = createLandMaterial(tGrass, nGrass, tMud, tRock);
+    const COLS = Math.max(80, Math.round(76 / dx));
+    for (let cx0 = 0; cx0 < NX; cx0 += COLS) {
+      const cx1 = Math.min(NX, cx0 + COLS), cw = cx1 - cx0, vCount = (cw + 1) * stride;
+      const pos = new Float32Array(vCount * 3), nrm = new Float32Array(vCount * 3), uv = new Float32Array(vCount * 2);
+      const col = new Float32Array(vCount * 3), srf = new Float32Array(vCount * 4), idx = [];
+      let ptr = 0;
+      for (let ix = cx0; ix <= cx1; ix++) {
+        const x = x0 + ix * dx;
+        for (let iz = 0; iz <= NZ; iz++) {
+          const z = z0 + iz * dz, gid = ix * stride + iz;
+          pos[ptr * 3] = x; pos[ptr * 3 + 1] = GY[gid]; pos[ptr * 3 + 2] = z;
+          nrm[ptr * 3] = GN[gid * 3]; nrm[ptr * 3 + 1] = GN[gid * 3 + 1]; nrm[ptr * 3 + 2] = GN[gid * 3 + 2];
+          uv[ptr * 2] = x * 0.13; uv[ptr * 2 + 1] = z * 0.13;
+          col[ptr * 3] = GC[gid * 3]; col[ptr * 3 + 1] = GC[gid * 3 + 1]; col[ptr * 3 + 2] = GC[gid * 3 + 2];
+          srf[ptr * 4] = GS[gid * 4]; srf[ptr * 4 + 1] = GS[gid * 4 + 1]; srf[ptr * 4 + 2] = GS[gid * 4 + 2]; srf[ptr * 4 + 3] = GS[gid * 4 + 3];
+          ptr++;
+        }
+      }
+      for (let ix = 0; ix < cw; ix++) for (let iz = 0; iz < NZ; iz++) {
+        const a = ix * stride + iz, b = a + stride;
+        idx.push(a, a + 1, b, b, a + 1, b + 1);
+      }
+      const cg = new THREE.BufferGeometry();
+      cg.setIndex(idx);
+      cg.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+      cg.setAttribute('normal', new THREE.BufferAttribute(nrm, 3));
+      cg.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
+      cg.setAttribute('color', new THREE.BufferAttribute(col, 3));
+      cg.setAttribute('surf', new THREE.BufferAttribute(srf, 4));
+      cg.computeBoundingSphere();
+      const cm = new THREE.Mesh(cg, landMat); cm.receiveShadow = true; map.add(cm);
+    }
+
+    // 2. 굽이치는 시냇물 리본과 둥근 오리 연못 물결
+    const waterMat = createWaterMaterial(nRock, sunDir);
+    for (const rx of rivers) {
+      const ZS = 88, WS = 8, HW = 3.85, vp = [], ve = [], vu = [], vi = [];
+      for (let j = 0; j <= ZS; j++) {
+        const v = j / ZS, z = z0 + v * (z1 - z0), cx = streamX(rx, z);
+        for (let i = 0; i <= WS; i++) {
+          const u = i / WS;
+          vp.push(cx + (u * 2 - 1) * HW, WATER_Y, z);
+          ve.push(1 - Math.abs(u * 2 - 1));
+          vu.push(u, v * 12);
+        }
+      }
+      for (let j = 0; j < ZS; j++) for (let i = 0; i < WS; i++) {
+        const a = j * (WS + 1) + i, b = a + WS + 1;
+        vi.push(a, b, a + 1, b, b + 1, a + 1); // 윗면(+y)을 향하게 감는다
+      }
+      const wg = new THREE.BufferGeometry();
+      wg.setIndex(vi);
+      wg.setAttribute('position', new THREE.Float32BufferAttribute(vp, 3));
+      wg.setAttribute('edge', new THREE.Float32BufferAttribute(ve, 1));
+      wg.setAttribute('uv', new THREE.Float32BufferAttribute(vu, 2));
+      wg.computeBoundingSphere();
+      const wm = new THREE.Mesh(wg, waterMat); wm.renderOrder = 2; map.add(wm);
+    }
+    for (const pd of ponds) {
+      const RS = 24, KR = 4, vp = [pd.x, pd.wy, pd.z], ve = [1], vu = [0.5, 0.5], vi = [];
+      for (let r = 1; r <= KR; r++) {
+        const f = r / KR;
+        for (let i = 0; i <= RS; i++) {
+          const a = (i / RS) * Math.PI * 2;
+          vp.push(pd.x + Math.cos(a) * pd.r * f, pd.wy, pd.z + Math.sin(a) * pd.r * f);
+          ve.push(1 - f * f); vu.push(0.5 + 0.5 * Math.cos(a) * f, 0.5 + 0.5 * Math.sin(a) * f);
+        }
+      }
+      for (let i = 0; i < RS; i++) vi.push(0, 1 + i + 1, 1 + i);
+      for (let r = 1; r < KR; r++) {
+        const o0 = 1 + (r - 1) * (RS + 1), o1 = o0 + RS + 1;
+        for (let i = 0; i < RS; i++) vi.push(o0 + i, o0 + i + 1, o1 + i, o1 + i, o0 + i + 1, o1 + i + 1);
+      }
+      const pg = new THREE.BufferGeometry();
+      pg.setIndex(vi);
+      pg.setAttribute('position', new THREE.Float32BufferAttribute(vp, 3));
+      pg.setAttribute('edge', new THREE.Float32BufferAttribute(ve, 1));
+      pg.setAttribute('uv', new THREE.Float32BufferAttribute(vu, 2));
+      pg.computeBoundingSphere();
+      const pm = new THREE.Mesh(pg, waterMat); pm.renderOrder = 2; map.add(pm);
+    }
+
+    // 3. 아치형 널다리(받침 들보·말뚝·새끼줄 난간)와 4면 나무 울타리
+    const wood = plankMat(), deckP = [], beams = [], posts = [], ropes = [], fence = [], UP = new THREE.Vector3(0, 1, 0);
+    const span = (a, b, r) => { const d = b.clone().sub(a), l = d.length(); return new THREE.Matrix4().compose(a.clone().add(b).multiplyScalar(0.5), new THREE.Quaternion().setFromUnitVectors(UP, d.normalize()), new THREE.Vector3(r, l, r)); };
+    for (const rx of rivers) {
+      const ci = road.findIndex(q => q.x > streamX(rx, q.z));
+      if (ci < 14) continue;
+      for (const s of [-1, 1]) {
+        let prevTop = null, prevBeam = null;
+        for (let k = -9; k <= 9; k++) {
+          const idx = clamp(ci + k, 1, road.length - 2), q = road[idx];
+          const a = Math.atan2(-(road[idx + 1].z - road[idx - 1].z), road[idx + 1].x - road[idx - 1].x);
+          const arch = Math.cos((k / 9.5) * Math.PI * 0.5) * 0.24;
+          const nx = Math.sin(a), nz = Math.cos(a);
+          if (s < 0) deckP.push(mat4(q.x, 0.06 + arch, q.z, a + Math.PI / 2 + range(-0.018, 0.018), 4.3 + range(-0.1, 0.14), 0, 0, 0.14, 0.52));
+          if (k % 3 === 0) {
+            const px = q.x + nx * s * 2.15, pz = q.z + nz * s * 2.15, topY = 0.92 + arch;
+            posts.push(mat4(px, topY - 0.65, pz, 0, 1.5, 0, Math.PI / 2, 0.15, 0.15));
+            const top = new THREE.Vector3(px, topY, pz);
+            if (prevTop) {
+              const mid = prevTop.clone().add(top).multiplyScalar(0.5); mid.y -= 0.12;
+              ropes.push(span(prevTop, mid, 0.042), span(mid, top, 0.042));
+            }
+            prevTop = top;
+            const bm = new THREE.Vector3(q.x + nx * s * 1.45, -0.06 + arch, q.z + nz * s * 1.45);
+            if (prevBeam) beams.push(span(prevBeam, bm, 0.11));
+            prevBeam = bm;
+          }
+        }
+      }
+    }
+    // 오리 연못의 작은 나무 선착장
+    for (const pd of ponds) {
+      for (let k = 0; k < 4; k++) deckP.push(mat4(pd.x - 3.6 + k * 0.52, pd.wy + 0.18, pd.z, Math.PI / 2, 1.45, 0, 0, 0.1, 0.42));
+      for (const s of [-0.58, 0.58]) posts.push(mat4(pd.x - 2.05, pd.wy + 0.15, pd.z + s, 0, 0.95, 0, Math.PI / 2, 0.11, 0.11));
+    }
+    // 4면 나무 울타리 (길 쪽 가운데에는 작은 출입구를 비운다)
+    for (const q of plots) {
+      for (const s of [-1, 1]) {
+        const zf = q.z + s * 4.55, gateSide = s === -q.s;
+        for (let i = 0; i < 5; i++) {
+          const xf = q.x - 5.2 + i * 2.6;
+          fence.push(mat4(xf, landH(xf, zf) + 0.48, zf, 0, 1.24, 0, Math.PI / 2, 0.15, 0.15));
+          if (i < 4 && !(gateSide && (i === 1 || i === 2) && Math.abs(i - 1.5) < 0.6)) {
+            if (gateSide && i === 1) continue; // 출입구 한 칸 비움
+            const xm = xf + 1.3;
+            for (const y of [0.42, 0.8]) fence.push(mat4(xm, landH(xm, zf) + y, zf, 0, 2.6, 0, 0, 0.11, 0.065));
+          }
+        }
+      }
+      for (const s of [-1, 1]) {
+        const xf = q.x + s * 5.2;
+        for (let i = 0; i < 3; i++) {
+          const zf = q.z - 4.55 + (i + 0.5) * 3.03;
+          if (i < 2) { const zp = q.z - 4.55 + (i + 1) * 3.03; fence.push(mat4(xf, landH(xf, zp) + 0.48, zp, 0, 1.2, 0, Math.PI / 2, 0.14, 0.14)); }
+          for (const y of [0.42, 0.8]) fence.push(mat4(xf, landH(xf, zf) + y, zf, Math.PI / 2, 3.04, 0, 0, 0.11, 0.065));
+        }
+      }
+    }
+    const tmpC = new THREE.Color();
+    many(map, new RoundedBoxGeometry(1, 1, 1, 1, 0.03), wood, [...deckP, ...posts], (cl, i) => cl.set(0xa47142).lerp(tmpC.set(0xc6935d), noise(i * 1.7, 5)));
+    many(map, new THREE.CylinderGeometry(1, 1, 1, 7), std(0x634529, { roughness: 0.9 }), beams);
+    many(map, new THREE.CylinderGeometry(1, 1, 1, 6), std(0xd8bc7e, { roughness: 0.95 }), ropes);
+    many(map, new THREE.BoxGeometry(1, 1, 1), wood, fence, (cl, i) => cl.set(0xc4ae88).lerp(tmpC.set(0xdcc9a6), noise(i * 1.3, 4)));
+
+    // 4. 6종 작물 밭 + 허수아비와 건초 더미
+    const cropGeos = buildCropGeometries(phone || SMALL), crops = Array.from({ length: 6 }, () => []);
+    const vegMat = breezeMat(sunDir, 0.022, { vertexColors: true, roughness: 0.5 });
+    const propG = buildPropGeometries(phone || SMALL), scarecrows = [], bales = [];
+    for (const q of plots) {
+      const stepX = q.crop === 1 ? 1.55 : 1.28, rows = q.crop === 1 ? 4 : 5;
+      for (let x = -4.2; x <= 4.3; x += stepX) for (let r = 0; r < rows; r++) {
+        const px = q.x + x + range(-0.08, 0.08), pz = q.z - 3 + r * (6 / (rows - 1));
+        crops[q.crop].push(mat4(px, landH(px, pz) + 0.03, pz, q.crop === 1 ? 0 : rnd() * 6.28, range(0.84, 1.08)));
+      }
+      if (q.i % 3 === 0) scarecrows.push(mat4(q.x + range(-1.4, 1.4), landH(q.x, q.z) + 0.05, q.z + range(-0.6, 0.6), range(-0.45, 0.45), range(0.92, 1.06)));
+      if (q.i % 2 === 1) {
+        const bx = q.x + (q.i % 4 === 1 ? 5.95 : -5.95), bz = q.z - q.s * 3.2, by = landH(bx, bz);
+        bales.push(mat4(bx, by + 0.36, bz, 0.25, 0.92), mat4(bx + 0.86, by + 0.34, bz + 0.28, -0.4, 0.88));
+        if (!phone) bales.push(mat4(bx + 0.4, by + 1.02, bz + 0.12, 0.12, 0.86));
+      }
+    }
+    cropGeos.forEach((g, i) => many(map, g, vegMat, crops[i]));
+    const solidVertexMat = std(0xffffff, { vertexColors: true, roughness: 0.72, side: THREE.DoubleSide });
+    many(map, propG.scarecrow, solidVertexMat, scarecrows);
+    many(map, new RoundedBoxGeometry(1.36, 0.74, 0.86, 3, 0.13), strawMat(), bales);
+
+    // 5. 계절·테마별 숲(활엽수·전나무·홍시 감나무), 덤불, 이끼 바위, 부들 갈대, 들꽃, 풀포기
+    const fol = buildFoliageGeometries(phone || SMALL), dens = phone ? 0.58 : 1;
+    const roundTrees = [], roundThemes = [], pineTrees = [], pineThemes = [], kakiTrees = [];
+    const bushes = [], bushThemes = [], rocks = [], reeds = [], flowers = [], tufts = [];
+    const themeNear = x => STAGES[clamp(Math.round(x / GAP), 0, N - 1)]?.theme ?? 'meadow';
+    const stageNear = x => STAGES[clamp(Math.round(x / GAP), 0, N - 1)];
+    // 카메라가 +z 위에서 내려다보므로 밭과 집의 앞쪽(+z 시야선)에는 큰 나무를 두지 않는다
+    const blocksView = (x, z) => {
+      for (const arr of nearPlots(x)) if (arr) for (let i = 0; i < arr.length; i++) {
+        const p = arr[i]; if (Math.abs(x - p.x) < 6.8 && z > p.z - 5.2 && z < p.z + 8.6) return true;
+      }
+      const hi = clamp(Math.round(x / GAP), 0, N - 1);
+      for (let j = Math.max(0, hi - 1); j <= Math.min(N - 1, hi + 1); j++) {
+        const h = homes[j]; if (Math.abs(x - h.x) < 7.6 && z > h.z - 5.5 && z < h.z + 11.5) return true;
+      }
+      return false;
+    };
+    const blocked = (x, z, d, padPlot = 2.1, padHome = 8.6) =>
+      d < 6.2 || blocksView(x, z) || inPlot(x, z, padPlot) || nearPond(x, z, 2.2) || riverD(x, z) < 5.0 || homes.some(h => Math.hypot(x - h.x, z - h.z) < padHome);
+
+    // 감나무 코스·가을 코스 주변에는 홍시가 달린 감나무를 먼저 심는다
     STAGES.forEach((s, i) => {
-      const h = homes[i], g = new THREE.Group(), pump = ['dusk', 'storm', 'autumn'].includes(s.theme); h.y = landH(h.x, h.z); g.position.copy(h); map.add(g);
-      const pot = (x, z, r, c) => { if (pump) { const q = r * 1.2; put(g, pumpkinGeometry(1, 12, 60, 26), glaze(c), x, q * 0.7, z).scale.setScalar(q); put(g, new THREE.CylinderGeometry(0.12, 0.26, 0.6, 9), std(0x6f7436), x, q * 1.42, z).scale.setScalar(r); } else { put(g, jarG, glaze(c), x, 0, z).scale.setScalar(r); if (s.theme === 'oak') put(g, cupG ??= cupGeometry(), cupM, x, 1.5 * r, z).scale.set(r * 1.1, r * 1.35, r * 1.1); else put(g, lidG, glaze(c), x, 2.06 * r, z).scale.setScalar(r); } };
-      const [c1, c2] = pump ? [0xe27420, 0xeea038] : s.theme === 'oak' ? [0xb06a24, 0xc98a3c] : [0x8a4a2a, 0xb06a38]; pot(0, 0, 2, c1); pot(-3.2, -1, 1.15, c2); pot(3.1, -1.3, 1.35, c1);
-      const disc = new THREE.CylinderGeometry(1, 1, 0.24, 36).rotateX(Math.PI / 2), fz = pump ? 2.35 : 1.95; put(g, disc, frame, 0, 1.15, fz).scale.set(0.92, 0.92, 1); put(g, disc, door, 0, 1.15, fz + 0.06).scale.set(0.76, 0.76, 1);
-      for (const q of [-1, 1]) { const w = new THREE.Group(); w.rotation.y = q * 0.72; g.add(w); put(w, disc, frame, 0, 2.6, fz + (pump ? -0.14 : 0.02)).scale.set(0.42, 0.42, 1); put(w, disc, lit, 0, 2.6, fz + (pump ? -0.08 : 0.08)).scale.set(0.31, 0.31, 1); }
-      const sky = new THREE.Group(); sky.position.set(h.x + 3.6, h.y + 7.6, h.z - 1); map.add(sky); spin.push(sky);
-      const glow = (c, e) => new THREE.MeshStandardMaterial({ color: c, emissive: c, emissiveIntensity: e, roughness: 0.6 });
-      if (s.theme === 'night') { const m = new THREE.Shape(); m.absarc(0, 0, 1.5, 0.9, 5.4, false); m.quadraticCurveTo(-0.5, 0, 0.93, 1.17); put(sky, new THREE.ExtrudeGeometry(m, { depth: 0.3, bevelSize: 0.12, bevelThickness: 0.12, bevelSegments: 4, curveSegments: 40 }), glow(0xffe48a, 0.9)); for (const [x, y] of [[1.6, 0.9], [2.2, -0.4], [1.1, -1.1]]) put(sky, new THREE.OctahedronGeometry(0.2), glow(0xfff4c0, 1.2), x, y, 0); }
-      else if (THEMES[s.theme]?.rain) {
-        const storm = s.theme === 'storm'; put(sky, puff, std(storm ? 0x6c6590 : 0xc3d2dc, { roughness: 1 }));
-        const n = 90, a = new Float32Array(n * 6); for (let k = 0; k < n; k++) { const x = range(-2.6, 2.6), y = -range(0, 6), z = range(-1.4, 1.4); a.set([x, y, z, x - 0.05, y - 0.55, z], k * 6); }
-        const rg = new THREE.BufferGeometry(); rg.setAttribute('position', new THREE.BufferAttribute(a, 3)); const r = new THREE.LineSegments(rg, new THREE.LineBasicMaterial({ color: 0xd4efff, transparent: true, opacity: 0.8 })); r.position.y = -0.8; sky.add(r); fall.push(r);
-        if (storm) { const b = new THREE.Shape([[0.2, 0], [-0.7, -1.7], [-0.05, -1.6], [-0.6, -3.1], [0.9, -1.2], [0.2, -1.25], [0.8, 0]].map(q => new THREE.Vector2(...q))), bolt = put(sky, new THREE.ExtrudeGeometry(b, { depth: 0.2, bevelSize: 0.05, bevelThickness: 0.05 }), glow(0xffdf4a, 1.6), 0.2, -1, 1.2); flash.push(bolt); }
+      if (!hasKaki(s) && s.theme !== 'autumn') return;
+      const h = homes[i];
+      for (const [ox, oz] of [[-7.8, -3.8], [8.0, -4.0], [-4.8, -7.2], [5.2, -7.0]]) {
+        const tx = h.x + ox, tz = h.z + oz, d = roadD(tx, tz);
+        if (d > 4.6 && !inPlot(tx, tz, 1.8) && riverD(tx, tz) > 4.6 && !nearPond(tx, tz, 1.8)) {
+          kakiTrees.push(mat4(tx, landH(tx, tz, d) - 0.1, tz, rnd() * 6.28, range(1.0, 1.38)));
+        }
+      }
+    });
+
+    const wantTrees = Math.round((phone ? 12 : 18) * (N + 3));
+    for (let i = 0; i < wantTrees * 8 && roundTrees.length + pineTrees.length < wantTrees; i++) {
+      const x = range(x0 + 4, x1 - 4), z = range(-56, 20), d = roadD(x, z);
+      if (blocked(x, z, d, 2.1, 8.6) || (z > 6 && rnd() < 0.8)) continue;
+      const th = themeNear(x), st = stageNear(x), y = landH(x, z, d) - 0.14, sc = range(0.85, 1.72);
+      if ((hasKaki(st) || th === 'autumn') && rnd() < 0.24) {
+        kakiTrees.push(mat4(x, y, z, rnd() * 6.28, sc * 0.95));
+      } else if ((th === 'snow' || th === 'rain' || th === 'storm' || th === 'night' || z < -28) && rnd() < (th === 'snow' ? 0.68 : 0.36)) {
+        pineTrees.push(mat4(x, y, z, rnd() * 6.28, sc * range(0.95, 1.16)));
+        pineThemes.push(th);
+      } else {
+        roundTrees.push(mat4(x, y, z, rnd() * 6.28, sc));
+        roundThemes.push(th);
+      }
+    }
+
+    // 덤불과 이끼 바위, 길가 잔돌, 물가 갈대
+    for (let i = 0; i < Math.round(13 * (N + 2) * dens); i++) {
+      const x = range(x0 + 4, x1 - 4), z = range(-40, 20), d = roadD(x, z);
+      if (d < 3.4 || inPlot(x, z, 1) || nearPond(x, z, 0.8) || riverD(x, z) < 3.9 || homes.some(h => Math.hypot(x - h.x, z - h.z) < 6.4)) continue;
+      bushes.push(mat4(x, landH(x, z, d) - 0.06, z, rnd() * 6.28, range(0.65, 1.35)));
+      bushThemes.push(themeNear(x));
+    }
+    for (let i = 0; i < Math.round(11 * (N + 2) * dens); i++) {
+      const x = range(x0 + 4, x1 - 4), z = range(-44, 22), d = roadD(x, z);
+      if (d < 2.35 || inPlot(x, z, 0.7) || nearPond(x, z, 0.4) || riverD(x, z) < 2.6 || homes.some(h => Math.hypot(x - h.x, z - h.z) < 5.8)) continue;
+      const r = d < 3.6 ? range(0.18, 0.42) : range(0.35, 1.05);
+      rocks.push(mat4(x, landH(x, z, d) + r * 0.14, z, rnd() * 6.28, r, range(-0.2, 0.2), range(-0.2, 0.2), r * range(0.7, 1), r));
+    }
+    for (const rx of rivers) for (let z = -52; z <= 32; z += phone ? 2.8 : 1.9) for (const s of [-1, 1]) {
+      const bx = streamX(rx, z) + s * range(3.15, 4.35), d = roadD(bx, z);
+      if (d < 3.6) continue;
+      if (rnd() < 0.72) reeds.push(mat4(bx, landH(bx, z, d) - 0.05, z + range(-0.5, 0.5), rnd() * 6.28, range(0.8, 1.32)));
+      if (rnd() < 0.55) { const r = range(0.28, 0.74); rocks.push(mat4(bx - s * 0.35, landH(bx - s * 0.35, z, d) + r * 0.12, z + range(-0.7, 0.7), rnd() * 6.28, r)); }
+    }
+    for (const pd of ponds) for (let k = 0; k < (phone ? 14 : 22); k++) {
+      const a = (k / (phone ? 14 : 22)) * Math.PI * 2 + range(-0.1, 0.1);
+      if (Math.abs(Math.cos(a) + 1) < 0.24) continue; // 작은 선착장 자리는 비운다
+      const bx = pd.x + Math.cos(a) * (pd.r + range(-0.25, 0.45)), bz = pd.z + Math.sin(a) * (pd.r + range(-0.25, 0.45));
+      if (k % 2 === 0) reeds.push(mat4(bx, landH(bx, bz) - 0.04, bz, rnd() * 6.28, range(0.78, 1.24)));
+      else { const r = range(0.26, 0.62); rocks.push(mat4(bx, landH(bx, bz) + r * 0.14, bz, rnd() * 6.28, r)); }
+    }
+
+    // 들꽃(눈 지역 제외)과 풀포기
+    for (let i = 0; i < Math.round(170 * (N + 2) / 3 * dens); i++) {
+      const x = range(x0 + 2, x1 - 2), z = range(-32, 22), d = roadD(x, z);
+      if (themeNear(x) === 'snow' || d < 2.45 || inPlot(x, z, 0.8) || nearPond(x, z, 0.8) || riverD(x, z) < 3.6) continue;
+      flowers.push(mat4(x, landH(x, z, d) - 0.02, z, rnd() * 6.28, range(0.78, 1.32)));
+    }
+    for (let i = 0; i < Math.round((phone ? 780 : 1450) * (N + 2) / 3); i++) {
+      const x = range(x0 + 2, x1 - 2), z = range(-36, 24), d = roadD(x, z);
+      if (d < 2.15 || inPlot(x, z, 0.35) || nearPond(x, z, 0.6) || riverD(x, z) < 3.35) continue;
+      tufts.push(mat4(x, landH(x, z, d) - 0.04, z, rnd() * 6.28, range(0.75, 1.55)));
+    }
+
+    // sRGB 팔레트를 선형 공간으로 변환해 계절별 색감이 하얗게 날아가지 않고 깊고 따뜻하게 표현되게 한다
+    const TREE_PAL = {
+      dawn: [0x58a038, 0x72b642, 0x8cc64c],
+      meadow: [0x4e9832, 0x6ab03d, 0x84c248],
+      dusk: [0x689e36, 0x8eae3c, 0xbe9636],
+      autumn: [0xd64a22, 0xee7c24, 0xf2b02e],
+      oak: [0xae6426, 0xd28c2e, 0xa08832],
+      night: [0x367056, 0x488666, 0x569460],
+      rain: [0x407e48, 0x549458, 0x64a256],
+      storm: [0x3c724c, 0x4e865e, 0x5e9262],
+      snow: [0x7ea29c, 0x9cb6b4, 0xb8ced4],
+    };
+    const foliageTone = (cl, th, i) => {
+      const pal = TREE_PAL[th] ?? TREE_PAL.meadow;
+      return cl.set(pal[i % 3]).lerp(tmpC.set(pal[(i + 1) % 3]), noise(i * 1.9, 5));
+    };
+    const treeMat = breezeMat(sunDir, 0.014, { vertexColors: true, roughness: 0.62 });
+    const softWindMat = breezeMat(sunDir, 0.045, { vertexColors: true, roughness: 0.58 });
+    many(map, fol.roundTree, treeMat, roundTrees, (cl, i) => foliageTone(cl, roundThemes[i], i));
+    many(map, fol.pineTree, treeMat, pineTrees, (cl, i) => {
+      const th = pineThemes[i], t = noise(i * 1.9, 4);
+      return th === 'snow' ? cl.set(0x8fa6b2).lerp(tmpC.set(0xb8cad8), t) : cl.set(0x2c6442).lerp(tmpC.set(0x467e50), t);
+    });
+    many(map, fol.persimmonTree, treeMat, kakiTrees);
+    many(map, fol.bush, treeMat, bushes, (cl, i) => foliageTone(cl, bushThemes[i], i + 31));
+    many(map, stoneGeometry(phone ? 1 : 2), createRockMaterial(tRock, nRock), rocks, (cl, i) => cl.set(0x9a9488).lerp(tmpC.set(0xc8c2b4), noise(i * 1.1, 2)));
+    many(map, fol.reed, softWindMat, reeds);
+    many(map, fol.flower, softWindMat, flowers, (cl, i) => cl.set([0xf4f0e4, 0xffd23c, 0xf692b2, 0xc8aef8][i % 4]), false);
+    many(map, fol.tuft, softWindMat, tufts, (cl, i) => {
+      const x = tufts[i].elements[12], th = themeNear(x), t = noise(i * 1.3, 8);
+      if (th === 'snow') return cl.set(0x8ca2b2).lerp(tmpC.set(0xb4c6d4), t);
+      if (th === 'autumn' || th === 'oak') return cl.set(0x7c8a32).lerp(tmpC.set(0xb48c32), t);
+      return cl.set(0x48842c).lerp(tmpC.set(0x74ab3c), t);
+    }, false);
+
+    // 6. 연못과 첫 시냇물의 헤엄치는 오리 가족
+    const addDuckFamily = (cx, wy, cz, rad, phase) => {
+      const mom = new THREE.Mesh(propG.duck, solidVertexMat); mom.castShadow = true; map.add(mom);
+      const kids = Array.from({ length: phone ? 2 : 3 }, () => { const m = new THREE.Mesh(propG.duckling, solidVertexMat); map.add(m); return m; });
+      swim.push({ cx, wy, cz, rad, phase, mom, kids });
+    };
+    if (rivers.length) addDuckFamily(streamX(rivers[0], -12.5), WATER_Y - 0.04, -12.5, 1.45, 0.4);
+    ponds.forEach((pd, i) => addDuckFamily(pd.x + 0.35, pd.wy - 0.04, pd.z, 1.9, i * 1.7));
+
+    // 7. 코스마다 집(장독대 돌단·5개 항아리/호박·디딤돌·십자 창살·처마·우체통·수확 상자)과 날씨
+    // 반복되는 집 부품은 모두 InstancedMesh로 묶어 드로콜을 크게 아낀다
+    const jarSeg = phone ? 28 : 38;
+    const jarG = new THREE.LatheGeometry(new THREE.SplineCurve([[0.62, 0], [0.88, 0.45], [1, 1.05], [0.92, 1.6], [0.7, 1.95], [0.78, 2.08]].map(q => new THREE.Vector2(...q))).getPoints(24), jarSeg);
+    const lidG = new THREE.LatheGeometry(new THREE.SplineCurve([[0.86, 0], [0.88, 0.08], [0.6, 0.24], [0.2, 0.34], [0.17, 0.44], [0.001, 0.47]].map(q => new THREE.Vector2(...q))).getPoints(16), phone ? 24 : 32);
+    const bandG = new THREE.TorusGeometry(0.99, 0.036, 6, jarSeg).rotateX(Math.PI / 2);
+    const gourdG = pumpkinGeometry(1, 12, phone ? 36 : 48, phone ? 16 : 22);
+    const stalkG = new THREE.LatheGeometry([[0.28, 0], [0.19, 0.1], [0.13, 0.3], [0.11, 0.5], [0.15, 0.56], [0.001, 0.57]].map(q => new THREE.Vector2(...q)), 8);
+    const cupG = cupGeometry(phone ? 28 : 40, phone ? 64 : 96), nutG = nutGeometry(16, 22);
+    const discG = new THREE.CylinderGeometry(1, 1, 0.24, 28).rotateX(Math.PI / 2);
+
+    const stoneMat = std(0xd4c9b8, { map: tRock, normalMap: nRock, normalScale: new THREE.Vector2(0.45, 0.45), roughness: 0.86 });
+    const glazeMat = new THREE.MeshPhysicalMaterial({ color: 0xffffff, roughness: 0.34, clearcoat: 0.82, clearcoatRoughness: 0.22, side: THREE.DoubleSide });
+    const rindMat = new THREE.MeshPhysicalMaterial({ color: 0xffffff, roughness: 0.38, clearcoat: 0.48, clearcoatRoughness: 0.32 });
+    const litWarm = new THREE.MeshStandardMaterial({ color: 0x5c3b12, emissive: 0xffb246, emissiveIntensity: 2.6 });
+    const litBright = new THREE.MeshStandardMaterial({ color: 0x6a4414, emissive: 0xffbe52, emissiveIntensity: 4.4 });
+    const doorMat = std(0x3776a6, { roughness: 0.48 }), frameMat = std(0xe5cb96, { roughness: 0.72 }), brassMat = std(0xdba642, { metalness: 0.88, roughness: 0.28 });
+    const snowMat = std(0xdde6f2, { roughness: 0.82 });
+
+    const terraces = [], steps = [], jars = [], jarCols = [], bands = [], lids = [], lidCols = [], oakCups = [];
+    const gourds = [], gourdCols = [], stalks = [], doorFrames = [], doors = [], awnings = [], hinges = [], knobs = [];
+    const winFrames = [], winDay = [], winNight = [], winBars = [], mails = [], muscatCrates = [], harvestCrates = [];
+    const hives = [], snowmen = [], snowCaps = [], acornDeco = [];
+    const glow = (col, e) => new THREE.MeshStandardMaterial({ color: col, emissive: col, emissiveIntensity: e, roughness: 0.55 });
+    const sunHi = glow(0xffd24a, 0.78), sunLo = glow(0xff9642, 0.78), moonM = glow(0xffe58c, 0.95), starM = glow(0xfff4c2, 1.25);
+    const rainDropM = new THREE.MeshStandardMaterial({ color: 0xcfeeff, emissive: 0x8ccdff, emissiveIntensity: 0.35, transparent: true, opacity: 0.82, roughness: 0.2 });
+    const snowFlakeM = glow(0xffffff, 0.45);
+    const cloudShadowG = new THREE.CircleGeometry(4.2, 20).rotateX(-Math.PI / 2);
+    const cloudShadowM = new THREE.MeshBasicMaterial({ color: 0x263445, transparent: true, opacity: 0.16, depthWrite: false });
+
+    STAGES.forEach((s, i) => {
+      const h = homes[i], pump = ['dusk', 'storm', 'autumn'].includes(s.theme), oak = s.theme === 'oak', snowy = s.theme === 'snow';
+      const cozyLit = ['night', 'dusk', 'rain', 'storm', 'snow'].includes(s.theme);
+      h.y = landH(h.x, h.z);
+      const by = h.y + 0.34;
+
+      // 장독대 돌단과 길까지 이어지는 디딤돌
+      terraces.push(mat4(h.x, h.y + 0.12, h.z - 0.85, i * 0.35));
+      for (let k = 0; k < 4; k++) {
+        const t = k / 3, sx = h.x + (k % 2 ? 0.26 : -0.22), sz = h.z + 3.45 + t * (site(i).z - 2.05 - (h.z + 3.45));
+        steps.push(mat4(sx, landH(sx, sz) + 0.04, sz, k * 0.8, 0.92 - k * 0.08));
+      }
+
+      const [c1, c2] = pump ? [0xe06d1c, 0xf09c32] : oak ? [0xa86422, 0xc8883a] : [0x824426, 0xad6636];
+      const addPot = (ox, oz, r, col) => {
+        if (pump) {
+          const q = r * 1.18;
+          gourds.push(mat4(h.x + ox, by + q * 0.68, h.z + oz, i * 0.4, q, 0, 0, q * 1.04, q));
+          gourdCols.push(col);
+          stalks.push(mat4(h.x + ox, by + q * 1.42, h.z + oz, ox * 0.3, r));
+        } else {
+          jars.push(mat4(h.x + ox, by, h.z + oz, 0, r)); jarCols.push(col);
+          bands.push(mat4(h.x + ox, by + 1.12 * r, h.z + oz, 0, r));
+          if (oak) oakCups.push(mat4(h.x + ox, by + 1.5 * r, h.z + oz, ox * 0.4, r * 1.1, 0, 0, r * 1.35, r * 1.1));
+          else { lids.push(mat4(h.x + ox, by + 2.06 * r, h.z + oz, 0, r)); lidCols.push(col); }
+          if (snowy) snowCaps.push(mat4(h.x + ox, by + 2.34 * r, h.z + oz, 0, r * 0.78, 0, 0, r * 0.24, r * 0.78));
+        }
+      };
+      addPot(0, 0, 2, c1); addPot(-3.15, -0.95, 1.16, c2); addPot(3.08, -1.25, 1.36, c1);
+      if (!pump) { addPot(-1.95, -3.15, 1.24, c1); addPot(1.9, -3.25, 1.06, c2); }
+      else { addPot(2.2, 1.25, 0.54, c2); }
+
+      // 현관문·나무 처마·놋쇠 경첩과 손잡이·십자 창살 창문
+      const fz = h.z + (pump ? 2.36 : 1.95), dy = by + 1.14;
+      doorFrames.push(mat4(h.x, dy, fz, 0, 0.94, 0, 0, 0.94, 1));
+      doors.push(mat4(h.x, dy, fz + 0.06, 0, 0.78, 0, 0, 0.78, 1));
+      awnings.push(mat4(h.x, dy + 0.98, fz + 0.22, 0, 1.52, 0.18, 0, 0.12, 0.58));
+      for (const hy of [-0.32, 0.32]) hinges.push(mat4(h.x - 0.32, dy + hy, fz + 0.2, 0, 0.72, 0, 0, 0.08, 0.06));
+      knobs.push(mat4(h.x + 0.46, dy, fz + 0.24, 0, 0.085));
+
+      const wr = pump ? 2.22 : 1.96, wy = by + 2.56;
+      for (const q of [-1, 1]) {
+        const a = q * 0.72, wx = h.x + Math.sin(a) * wr, wz = h.z + Math.cos(a) * wr;
+        winFrames.push(mat4(wx, wy, wz, a, 0.44, 0, 0, 0.44, 1));
+        (cozyLit ? winNight : winDay).push(mat4(wx + Math.sin(a) * 0.06, wy, wz + Math.cos(a) * 0.06, a, 0.33, 0, 0, 0.33, 1));
+        const bx2 = wx + Math.sin(a) * 0.19, bz2 = wz + Math.cos(a) * 0.19;
+        winBars.push(mat4(bx2, wy, bz2, a, 0.66, 0, 0, 0.055, 0.06), mat4(bx2, wy, bz2, a, 0.055, 0, 0, 0.66, 0.06));
+      }
+
+      // 마당 소품: 우체통, 배달 작물 상자(포도 코스는 연두색 샤인머스캣), 벌통, 눈사람, 도토리, 반딧불이, 굴뚝 연기
+      const mx = h.x + 2.55, mz = h.z + 4.25;
+      mails.push(mat4(mx, landH(mx, mz), mz, -0.35, 0.92));
+      const cx = h.x + 2.38, cz = h.z + 1.45;
+      (hasCargo(s, 'grape') ? muscatCrates : harvestCrates).push(mat4(cx, by + 0.02, cz, -0.42, 0.94));
+      if (s.bees?.length || i === 0) { const hx = h.x - 4.45, hz = h.z + 1.25; hives.push(mat4(hx, landH(hx, hz), hz, 0.35, 0.95)); }
+      if (snowy) {
+        const sx = h.x + 3.65, sz = h.z + 2.75;
+        snowmen.push(mat4(sx, landH(sx, sz), sz, -0.35, 0.95));
+        snowCaps.push(mat4(h.x - 1.55, h.y + 0.18, h.z + 2.7, 0, 1.25, 0, 0, 0.3, 1.05));
+      }
+      if (oak) acornDeco.push(mat4(h.x - 2.5, by + 0.28, h.z + 1.85, 0.5, 0.46, Math.PI / 2 - 0.2, 0.35));
+      if (s.theme === 'night') {
+        for (let f = 0; f < (phone ? 3 : 5); f++) flies.push({ x: h.x + range(-4.5, 4.5), y: h.y + range(0.8, 2.6), z: h.z + range(-2, 4.8), p: i * 3 + f * 1.7 });
+      }
+      if (!THEMES[s.theme]?.rain) {
+        const topY = by + (pump ? 3.55 : oak ? 4.35 : 4.65);
+        for (let p = 0; p < (phone ? 1 : 2); p++) smoke.push({ x: h.x, y: topY, z: h.z, p: (i * 0.37 + p * 0.5) % 1 });
+      }
+
+      // 하늘 날씨 모형 (그림자를 끄고 구름에는 부드러운 바닥 그림자만 드리운다)
+      const skyG = new THREE.Group(); skyG.position.set(h.x + 3.7, h.y + 7.65, h.z - 1); map.add(skyG); spin.push(skyG);
+      if (s.theme === 'night') {
+        put(skyG, propG.moonIcon, moonM).castShadow = false;
+        for (const [sx, sy, sc] of [[1.65, 0.92, 0.85], [2.25, -0.36, 0.68], [1.15, -1.12, 0.72]]) {
+          const st = put(skyG, propG.starIcon, starM, sx, sy, 0.08); st.scale.setScalar(sc); st.castShadow = false;
+        }
+      } else if (THEMES[s.theme]?.rain) {
+        const storm = s.theme === 'storm';
+        put(skyG, propG.cloudIcon, std(storm ? 0x625c86 : 0xd0dfe9, { roughness: 0.88 })).castShadow = false;
+        for (const off of [0, 1.35]) {
+          const r = new THREE.Mesh(propG.rainCurtain, rainDropM); r.position.y = -0.6 - off; skyG.add(r); fall.push({ m: r, base: -0.6 - off, span: 1.35, speed: 4.8 });
+        }
+        const sh = put(map, cloudShadowG, cloudShadowM, h.x + 3.4, h.y + 0.08, h.z + 0.4); sh.castShadow = sh.receiveShadow = false;
+        if (storm) {
+          const b = new THREE.Shape([[0.2, 0], [-0.7, -1.7], [-0.05, -1.6], [-0.6, -3.1], [0.9, -1.2], [0.2, -1.25], [0.8, 0]].map(q => new THREE.Vector2(...q)));
+          const bolt = put(skyG, new THREE.ExtrudeGeometry(b, { depth: 0.2, bevelSize: 0.05, bevelThickness: 0.05 }), glow(0xffdf4a, 1.6), 0.2, -1, 1.15);
+          bolt.castShadow = false; flash.push(bolt);
+        }
       } else if (THEMES[s.theme]?.snow) {
-        put(sky, puff, std(0xe6eef6, { roughness: 1 })); const a = new Float32Array(210); for (let k = 0; k < 70; k++) a.set([range(-2.6, 2.6), -range(0, 6), range(-1.4, 1.4)], k * 3);
-        const fg = new THREE.BufferGeometry(); fg.setAttribute('position', new THREE.BufferAttribute(a, 3)); const f = new THREE.Points(fg, new THREE.PointsMaterial({ color: 0xffffff, size: 0.28 })); f.position.y = -0.8; sky.add(f); fall.push(f);
-      } else { const low = s.theme === 'dusk' || s.theme === 'autumn'; put(sky, new THREE.SphereGeometry(1.15, 32, 24), glow(low ? 0xff9a4a : 0xffd24a, 0.75)); for (let k = 0; k < 10; k++) { const a = k / 10 * 6.283, m = put(sky, new THREE.ConeGeometry(0.2, 0.62, 12), glow(low ? 0xff8a3a : 0xffc83a, 0.7), Math.cos(a) * 1.75, Math.sin(a) * 1.75, 0); m.rotation.z = a - Math.PI / 2; } }
-      const live = s.movers?.find(o => MOVER_R[o.kind]); if (live && s.movers[0].kind !== 'rock') { const v = buildMover(live.kind); v.g.position.set(-3.4, 0, 4.4); v.g.rotation.y = -0.6; v.g.scale.setScalar(1.7); g.add(v.g); crawl.push(v); }
+        put(skyG, propG.cloudIcon, std(0xeef4fb, { roughness: 0.88 })).castShadow = false;
+        for (const off of [0, 1.4]) {
+          const f = new THREE.Mesh(propG.snowCurtain, snowFlakeM); f.position.y = -0.6 - off; skyG.add(f); fall.push({ m: f, base: -0.6 - off, span: 1.4, speed: 1.8 });
+        }
+        const sh = put(map, cloudShadowG, cloudShadowM, h.x + 3.4, h.y + 0.08, h.z + 0.4); sh.castShadow = sh.receiveShadow = false;
+      } else {
+        const low = s.theme === 'dusk' || s.theme === 'autumn';
+        put(skyG, propG.sunIcon, low ? sunLo : sunHi).castShadow = false;
+        if (s.theme === 'dawn' || s.theme === 'dusk') {
+          const wisp = put(skyG, propG.miniCloud, std(low ? 0xffd1b3 : 0xfff6e8, { roughness: 0.85 }), -1.25, -0.78, 0.55);
+          wisp.castShadow = false;
+        }
+      }
+
+      const live = s.movers?.find(o => MOVER_R[o.kind]);
+      if (live && s.movers[0].kind !== 'rock') {
+        const v = buildMover(live.kind); v.g.position.set(h.x - 3.55, landH(h.x - 3.55, h.z + 4.45), h.z + 4.45);
+        v.g.rotation.y = -0.6; v.g.scale.setScalar(1.7); map.add(v.g); crawl.push({ v, x: h.x });
+      }
       pins.push(new THREE.Vector3(h.x, h.y + 6.2, h.z));
     });
+
+    many(map, propG.terrace, stoneMat, terraces);
+    many(map, propG.stepStone, stoneMat, steps, null, false);
+    many(map, jarG, glazeMat, jars, (cl, i) => cl.set(jarCols[i]));
+    many(map, bandG, std(0x3a2012, { roughness: 0.5 }), bands, null, false);
+    many(map, lidG, glazeMat, lids, (cl, i) => cl.set(lidCols[i]));
+    many(map, cupG, cupMat(), oakCups);
+    many(map, gourdG, rindMat, gourds, (cl, i) => cl.set(gourdCols[i]));
+    many(map, stalkG, std(0x6b7234, { roughness: 0.8 }), stalks);
+    many(map, discG, frameMat, [...doorFrames, ...winFrames]);
+    many(map, discG, doorMat, doors);
+    many(map, new RoundedBoxGeometry(1, 1, 1, 2, 0.04), wood, [...awnings, ...winBars], cl => cl.set(0x9e6c3b));
+    many(map, new THREE.BoxGeometry(1, 1, 1), brassMat, hinges, null, false);
+    many(map, new THREE.SphereGeometry(1, 10, 8), brassMat, knobs, null, false);
+    many(map, discG, litWarm, winDay, null, false);
+    many(map, discG, litBright, winNight, null, false);
+    many(map, propG.mailbox, solidVertexMat, mails);
+    many(map, propG.muscatCrate, solidVertexMat, muscatCrates);
+    many(map, propG.harvestCrate, solidVertexMat, harvestCrates);
+    many(map, propG.beehive, solidVertexMat, hives);
+    many(map, propG.snowman, solidVertexMat, snowmen);
+    many(map, organic(1, 2, 0.12, 3), snowMat, snowCaps, null, false);
+    if (acornDeco.length) {
+      many(map, nutG, nutMat(), acornDeco);
+      many(map, cupG, cupMat(), acornDeco);
+    }
+    if (smoke.length) {
+      smokeMesh = new THREE.InstancedMesh(organic(0.28, 1, 0.14, 3), new THREE.MeshStandardMaterial({ color: 0xfaf7f0, roughness: 1, transparent: true, opacity: 0.62, depthWrite: false }), smoke.length);
+      smokeMesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage); smokeMesh.frustumCulled = false; map.add(smokeMesh);
+    }
+    if (flies.length) {
+      flyMesh = new THREE.InstancedMesh(new THREE.SphereGeometry(0.11, 6, 5), glow(0xdfff5e, 3.2), flies.length);
+      flyMesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage); flyMesh.frustumCulled = false; map.add(flyMesh);
+    }
   }
   let rider, ride = -1, riderId; const pt = new THREE.Vector3(), tan = new THREE.Vector3(); let spinA = 0;
   const buildRider = () => { if (rider) for (const o of [rider.root, ...rider.cargo]) o.removeFromParent(); rider = buildPickup(map, lookOf(save)); riderId = JSON.stringify(lookOf(save)); };
 
-  const sky = new THREE.Mesh(new THREE.SphereGeometry(230, 24, 16), new THREE.ShaderMaterial({ side: THREE.BackSide, depthWrite: false, uniforms: { a: { value: new THREE.Color(0xf7efcf) }, b: { value: new THREE.Color(0x6fbbe8) } }, vertexShader: 'varying vec3 v; void main(){ v=normalize(position); gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.); }', fragmentShader: 'uniform vec3 a,b; varying vec3 v; void main(){ gl_FragColor=vec4(mix(a,b,smoothstep(0.,.5,v.y)),1.); }' })); scene.add(sky);
+  const sky = new THREE.Mesh(new THREE.SphereGeometry(230, 28, 18), new THREE.ShaderMaterial({
+    side: THREE.BackSide, depthWrite: false,
+    uniforms: { a: { value: new THREE.Color(0xf7efcf) }, b: { value: new THREE.Color(0x6fbbe8) }, uMap: { value: 0 }, uTime: uMapTime },
+    vertexShader: 'varying vec3 v; void main(){ v=normalize(position); gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.); }',
+    fragmentShader: `uniform vec3 a,b; uniform float uMap,uTime; varying vec3 v;
+      float sh(vec2 p){ return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5); }
+      float sn(vec2 p){ vec2 i=floor(p),f=fract(p); f=f*f*(3.-2.*f); return mix(mix(sh(i),sh(i+vec2(1,0)),f.x),mix(sh(i+vec2(0,1)),sh(i+vec2(1,1)),f.x),f.y); }
+      void main(){
+        vec3 d = normalize(v);
+        vec3 col = mix(a, b, smoothstep(0., .5, d.y));
+        if (uMap > .5 && d.y > -.02) {
+          vec2 uv = d.xz / (max(d.y, 0.) + .18) * .9 + vec2(uTime * .005, 0.);
+          float cl = sn(uv) * .6 + sn(uv * 2.1 + 7.) * .4;
+          col = mix(col, vec3(.99, .97, .92), smoothstep(.56, .84, cl) * smoothstep(.03, .24, d.y) * .65);
+        }
+        gl_FragColor = vec4(col, 1.);
+      }`,
+  }));
+  scene.add(sky);
 
   let mode = '', camX = 0, camZ = 0, look = new THREE.Vector3(), turn = 0, pan = 0, first = true;
   return {
@@ -221,10 +794,13 @@ export function createMenuScene(hdr, save, phone) {
     refresh(id) { buildCar(id); },
     set(m) {
       mode = m; first = true; pan = 0; barn.visible = m === 'garage'; map.visible = m === 'map'; if (m === 'map' && riderId !== JSON.stringify(lookOf(save))) buildRider();
-      const g = m === 'garage'; sunDir.set(...(g ? [-0.45, 0.62, 0.85] : [-0.55, 0.8, 0.42])).normalize();
-      sun.color.set(g ? 0xffdfae : 0xfff0cf); sun.intensity = g ? 2.7 : 3; hemi.intensity = g ? 0.4 : 0.55; scene.environmentIntensity = g ? 0.36 : 0.26;
-      scene.fog.color.set(g ? 0xf0d9b0 : 0xf3edcb); scene.fog.density = g ? 0 : 0.0036;
-      const S = g ? 9 : 34; Object.assign(sun.shadow.camera, { left: -S, right: S, top: S, bottom: -S, near: 1, far: 160 }); sun.shadow.camera.updateProjectionMatrix();
+      const g = m === 'garage'; sunDir.set(...(g ? [-0.45, 0.62, 0.85] : [-0.52, 0.75, 0.44])).normalize();
+      sky.material.uniforms.uMap.value = g ? 0 : 1;
+      sun.color.set(g ? 0xffdfae : 0xfff1d2); sun.intensity = g ? 2.7 : 3.15;
+      hemi.color.set(g ? 0xdcebff : 0xdff0ff); hemi.groundColor.set(g ? 0x8a6a40 : 0x9b7344); hemi.intensity = g ? 0.4 : 0.66;
+      scene.environmentIntensity = g ? 0.36 : 0.32;
+      scene.fog.color.set(g ? 0xf0d9b0 : 0xf3ecd0); scene.fog.density = g ? 0 : 0.0034;
+      const S = g ? 9 : 35; Object.assign(sun.shadow.camera, { left: -S, right: S, top: S, bottom: -S, near: 1, far: 160 }); sun.shadow.camera.updateProjectionMatrix();
     },
     rotate(d) { turn += d; }, face() { turn = 0; },
     pan(d) { pan = clamp(pan + d, -GAP * N, GAP * N); }, center() { pan = 0; },
@@ -237,17 +813,46 @@ export function createMenuScene(hdr, save, phone) {
         ids.forEach((id, i) => { const on = i === index, yaw = Math.PI - 0.72 + (on ? turn : 0); cars[id].update(pose(bayX(i), 0.15, 0, yaw), time, false); disks[i].rotation.y = yaw; });
         const d = wide ? 8.6 : 11.5; camera.position.set(camX, 2.3, d); look.set(camX, wide ? 1.05 : 0.9, 0); sun.target.position.set(camX, 0, 0);
       } else {
+        uMapTime.value = time;
         const goal = uOf(index); if (ride < 0) ride = goal; const step = clamp(goal - ride, -dt * 0.16, dt * 0.16); ride += step; spinA += Math.abs(step) * (N + 1) * GAP;
         curve.getPoint(ride, pt); curve.getTangent(ride, tan); if (step < 0) tan.negate();
-        const side = 1 - Math.min(1, Math.abs(goal - ride) * 60);
-        rider.update(pose(pt.x, 0.05 + (riverD(pt.x, pt.z) < 5 ? 0.1 : 0) + landH(pt.x, pt.z) * (riverD(pt.x, pt.z) < 5 ? 0 : 1), pt.z, Math.atan2(-tan.x, -tan.z), { spin: spinA, steer: side * 0.3, bump: Math.min(1, Math.abs(step) * 80) }), time, step === 0);
+        const side = 1 - Math.min(1, Math.abs(goal - ride) * 60), rd = riverD(pt.x, pt.z), onBridge = rd < 4.9;
+        const deckY = onBridge ? 0.13 + Math.cos(Math.min(1, rd / 4.9) * Math.PI * 0.5) * 0.24 : 0.05 + landH(pt.x, pt.z);
+        rider.update(pose(pt.x, deckY, pt.z, Math.atan2(-tan.x, -tan.z), { spin: spinA, steer: side * 0.3, bump: Math.min(1, Math.abs(step) * 80) }), time, step === 0);
         const s = site(index), cx = clamp(s.x + pan, -GAP * 0.5, (N - 0.5) * GAP); camX += (cx - camX) * k;
         camZ = first ? s.z : camZ + (s.z - camZ) * k; const z = camZ;
         if (wide) { look.set(camX, 0, z - 10.5); camera.position.set(camX - 6, 30, z + 37); } else { look.set(camX + 3, 0, z - 6); camera.position.set(camX - 34, 42, z + 38); }
-        sun.target.position.set(Math.round(camX), 0, Math.round(z));
-        spin.forEach((g, i) => { g.position.y += Math.sin(time * 1.2 + i * 2) * 0.004; g.rotation.y = Math.sin(time * 0.6 + i) * 0.35; });
-        for (const v of crawl) v.tick(time);
-        for (const r of fall) r.position.y = -0.8 - (time * 6 % 0.9); for (const b of flash) b.material.emissiveIntensity = Math.sin(time * 2.3) > 0.86 ? 6 : 1.2;
+        const texSnap = 70 / (phone ? 2048 : 4096) * 8;
+        sun.target.position.set(Math.round(camX / texSnap) * texSnap, 0, Math.round(z / texSnap) * texSnap);
+        spin.forEach((g, i) => { if (Math.abs(g.position.x - camX) < 62) { g.position.y = homes[i].y + 7.65 + Math.sin(time * 1.3 + i * 2) * 0.18; g.rotation.y = Math.sin(time * 0.6 + i) * 0.32; } });
+        for (const c of crawl) if (Math.abs(c.x - camX) < 62) c.v.tick(time);
+        for (const f of fall) f.m.position.y = f.base - ((time * f.speed) % f.span);
+        for (const b of flash) b.material.emissiveIntensity = Math.sin(time * 2.4) > 0.86 ? 6.2 : 1.2;
+        for (const d of swim) {
+          if (Math.abs(d.cx - camX) > 65) continue;
+          const a = time * 0.48 + d.phase, px = d.cx + Math.cos(a) * d.rad, pz = d.cz + Math.sin(a) * d.rad * 0.72;
+          const yaw = Math.atan2(Math.sin(a) * d.rad, -Math.cos(a) * d.rad * 0.72);
+          d.mom.position.set(px, d.wy + Math.sin(time * 4.2 + d.phase) * 0.025, pz); d.mom.rotation.y = yaw;
+          d.kids.forEach((kd, j) => {
+            const ka = a - 0.42 - j * 0.32;
+            kd.position.set(d.cx + Math.cos(ka) * d.rad * 0.94, d.wy + Math.sin(time * 5 - j) * 0.02, d.cz + Math.sin(ka) * d.rad * 0.68);
+            kd.rotation.y = Math.atan2(Math.sin(ka) * d.rad, -Math.cos(ka) * d.rad * 0.72);
+          });
+        }
+        if (smokeMesh) {
+          smoke.forEach((sm, i) => {
+            const u = (time * 0.26 + sm.p) % 1, sc = (0.42 + u * 0.95) * (1 - u * 0.55);
+            smokeMesh.setMatrixAt(i, M.compose(pt.set(sm.x + Math.sin(u * 5 + i) * 0.28 + u * 0.45, sm.y + u * 2.4, sm.z - u * 0.25), Q.identity(), tan.setScalar(Math.max(0.01, sc * Math.sin(u * Math.PI)))));
+          });
+          smokeMesh.instanceMatrix.needsUpdate = true;
+        }
+        if (flyMesh) {
+          flies.forEach((fl, i) => {
+            const pulse = 0.55 + 0.45 * Math.sin(time * 3.6 + fl.p);
+            flyMesh.setMatrixAt(i, M.compose(pt.set(fl.x + Math.sin(time * 0.9 + fl.p) * 0.55, fl.y + Math.sin(time * 1.4 + fl.p * 1.3) * 0.32, fl.z + Math.cos(time * 0.8 + fl.p) * 0.55), Q.identity(), tan.setScalar(pulse)));
+          });
+          flyMesh.instanceMatrix.needsUpdate = true;
+        }
       }
       first = false; sky.position.copy(camera.position);
       sun.position.copy(sun.target.position).addScaledVector(sunDir, 80); camera.lookAt(look);

@@ -6,12 +6,12 @@ const key = touch => (touch ? '물방울 버튼을' : 'Space를');
 
 // 물웅덩이 앞이나 안에서의 안내. teach: 처음 코스들에서는 물이 넉넉해도 알려 준다
 export function waterSpotHint(sim, touch, teach) {
-  if (STAGE.frozen) return '';
+  if (STAGE.frozen && !pools().length) return '';
   const s = -sim.z, need = teach ? 90 : 60;
   if (sim.surface === 'water') return sim.filling ? '물 보충 중! 가득 찰 때까지 계속 누르세요' : sim.steam < need ? `여기서 멈춰 ${key(touch)} 꾹 누르면 물이 빨리 차요` : '';
   const side = pathDist(sim.x, s), near = a => a > s && a - s < 14;
-  const ahead = near(STAGE.pond[1]) || pools().some(p => near(p.s - 2) && (!p.off || Math.abs(side - p.off) < LANE));
-  return ahead && sim.steam < need ? '앞에 물웅덩이가 있어요. 들어가서 멈추고 물을 보충하세요' : '';
+  const ahead = !STAGE.frozen && near(STAGE.pond[1]) || pools().some(p => near(p.s - 2) && (!p.off || Math.abs(side - p.off) < LANE));
+  return ahead && sim.steam < need ? STAGE.frozen ? '앞에 얼지 않은 온천이 있어요. 들어가서 멈추고 물을 보충하세요' : '앞에 물웅덩이가 있어요. 들어가서 멈추고 물을 보충하세요' : '';
 }
 // 물이 부족할 때의 경고. 증기 25 아래부터 실제로 느려진다
 export function lowWaterHint(sim, touch) {
@@ -46,6 +46,15 @@ export function downhillHint(sim, touch) {
   return moverHint(sim) || '내리막이에요. 저속 기어로 천천히 내려가세요';
 }
 
+// 꼭 빨리 달려야 하는 곳: 끊어진 다리와 벌떼
+export function rushHint(sim) {
+  const s = -sim.z, gap = STAGE.canals.find(c => c.jump && s > c.a - 28 && s < c.b + 1), zone = STAGE.bees?.find(([a, b]) => s > a - 16 && s < b);
+  if (gap) return sim.leap || sim.speed >= gap.need ? '좋아요! 그대로 뛰어넘으세요' : '끊어진 다리예요! 더 빨리 달려 뛰어넘으세요';
+  if (!zone) return '';
+  if (STAGE.frozen) return s < zone[0] ? '곧 큰 눈덩이가 굴러와요! 멈추지 말고 달리세요' : sim.bee !== null && s - sim.bee < 4 ? '눈덩이가 바로 뒤에 있어요! 더 빨리 달리세요' : '큰 눈덩이가 쫓아와요! 계속 달리세요';
+  if (s < zone[0]) return '곧 벌떼가 쫓아와요! 멈추지 말고 달리세요';
+  return sim.bee !== null && s - sim.bee < 4 ? '벌떼가 바로 뒤에 있어요! 더 빨리 달리세요' : '벌떼가 쫓아와요! 계속 달리세요';
+}
 // 바위 지름길, 채소밭, 감나무
 export function plotHint(sim) {
   const s = -sim.z, near = a => a - s < 15 && a > s - 5;
@@ -63,7 +72,9 @@ export function stageHint(sim, save) {
   const s = -sim.z, pass = STAGE.pass;
   if (pass && s > pass.a - 7 && s < pass.b) return specOf(save).climb < pass.grade ? passAdvice(save, pass.grade) : '오르막이에요. 저속 기어로 올라가세요';
   const mover = moverHint(sim) || plotHint(sim); if (mover) return mover;
+  const bank = STAGE.canals.find(c => c.levee && s > c.a - 12 && s < c.b); if (bank) return bank.high ? '높은 논둑길이에요. 떨어지지 않게 가운데로 가세요' : '좁은 논둑길이에요. 굽은 길을 따라 천천히 가세요';
   if (STAGE.canals.some(c => c.sway && s > c.a - 10 && s < c.b + 2)) return '흔들다리에서는 가운데로 천천히 가세요';
-  if (fogAt(s + 4) > 0.1) return '안개 속에서는 속도를 줄이고 길 가운데를 따라가세요';
+  if (STAGE.drifts?.some(([a, b]) => s > a - 10 && s < b)) return '깊은 눈더미예요. 저속 기어로 헤쳐 가세요';
+  if (fogAt(s + 4) > 0.1) return STAGE.frozen ? '눈보라 때문에 앞이 안 보여요. 길 가운데를 따라 천천히 가세요' : '안개 속에서는 속도를 줄이고 길 가운데를 따라가세요';
   return '';
 }

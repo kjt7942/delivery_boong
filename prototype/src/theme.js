@@ -9,4 +9,7 @@ export const THEMES = {
   autumn: { fog: 0xe8bd86, fogD: 0.0074, sun: 0xffc070, sunI: 6.2, dir: [0.55, 0.5, -0.9], skyTop: [0.22, 0.42, 0.72], hemi: [0xd8c8b8, 0x80502a, 1.2], env: 0.45, exposure: 1.05, cloud: 0.5, hill: 0xb0683a, autumn: true },
   oak: { fog: 0xdcd3a0, fogD: 0.0072, sun: 0xffdc98, sunI: 6.4, dir: [-0.6, 0.62, -0.85], skyTop: [0.2, 0.46, 0.7], hemi: [0xdfe0c0, 0x7a5a2c, 1.3], env: 0.5, exposure: 1.06, cloud: 0.45, hill: 0x9a8f3c, autumn: true, oak: true },
   snow: { fog: 0xd3dfec, fogD: 0.0088, sun: 0xffe6d0, sunI: 3.3, dir: [-0.5, 0.55, -1], skyTop: [0.34, 0.5, 0.72], hemi: [0xcfe0f8, 0x8a90a0, 1.1], env: 0.42, exposure: 0.92, cloud: 0.85, hill: 0xb4c4d6, snow: true },
+  // 겨울 코스의 다른 시간대. STAGE.mood로 고른다 (theme은 snow 그대로)
+  snowdusk: { fog: 0xd9b9b4, fogD: 0.0086, sun: 0xffb27a, sunI: 4.4, dir: [0.5, 0.36, -1], skyTop: [0.3, 0.34, 0.6], hemi: [0xb9b4e0, 0x94808a, 1.15], env: 0.4, exposure: 0.94, cloud: 0.7, hill: 0xa99ab8, snow: true },
+  snownight: { fog: 0x3a4a6e, fogD: 0.0088, sun: 0xb8ceff, sunI: 2.9, dir: [-0.35, 0.5, -1], skyTop: [0.02, 0.035, 0.1], hemi: [0x7f98d8, 0x3a4058, 1.25], env: 0.24, exposure: 1.0, cloud: 0.35, hill: 0x33466a, star: true, snow: true },
 };

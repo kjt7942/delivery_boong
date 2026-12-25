@@ -8,7 +8,7 @@ export function buildCub({ add, box, body, roof, dark, chrome, glass, head, tail
     return new THREE.ExtrudeGeometry(s, { depth: width - bevel * 2, bevelThickness: bevel, bevelSize: bevel, bevelOffset: -bevel, bevelSegments: 3 }).translate(0, 0, -(width - bevel * 2) / 2).rotateY(-Math.PI / 2);
   };
   // 바퀴 위를 파낸 아랫변: z0에서 z1로(뒤에서 앞으로) 지나간다
-  const arch = cz => Array.from({ length: 13 }, (_, i) => { const a = 0.54 + i / 12 * (Math.PI - 1.08); return [cz + Math.cos(a) * 0.35, 0.3 + Math.sin(a) * 0.35]; });
+  const arch = cz => Array.from({ length: 13 }, (_, i) => { const a = 0.297 + i / 12 * (Math.PI - 0.594); return [cz + Math.cos(a) * 0.41, 0.36 + Math.sin(a) * 0.41]; });
   const amber = new THREE.MeshStandardMaterial({ color: 0xff9a1f, emissive: 0x9a4a00, roughness: 0.3 }), white = new THREE.MeshStandardMaterial({ color: 0xf4f4ee, roughness: 0.3 });
   const top = y + wall;
 
@@ -33,12 +33,9 @@ export function buildCub({ add, box, body, roof, dark, chrome, glass, head, tail
   for (const s of [-1, 1]) {
     add(prism([[1.73, 0.5], ...arch(0.98), [0.53, 0.48], [0.53, top], [1.73, top]], 0.18, 0.025), body, s * 0.65, 0, 0);
     add(box(0.07, 0.04, 1.22, 0.015), dark, s * 0.7, top + 0.01, z + 0.03);
-    // 옆줄: 앞, 문, 뒤
-    for (const [a, b] of [[-1.45, -1.37], [-0.52, 0.54], [1.42, 1.72]]) add(box(0.02, 0.065, b - a, 0.008), dark, s * 0.745, 0.7, (a + b) / 2);
     add(box(0.02, 0.035, 0.11, 0.008), chrome, s * 0.745, 0.95, 0.24);
-    add(box(0.008, 0.5, 0.008, 0.002), dark, s * 0.742, 0.8, -0.38); add(box(0.008, 0.5, 0.008, 0.002), dark, s * 0.742, 0.8, 0.37); // 문틈
     // 흙받이 테
-    for (const cz of [-0.95, 0.98]) add(new THREE.TorusGeometry(0.352, 0.016, 8, 28, Math.PI - 1.08).rotateZ(0.54).rotateY(Math.PI / 2), body, s * 0.73, 0.3, cz);
+    for (const cz of [-0.95, 0.98]) add(new THREE.TorusGeometry(0.412, 0.016, 8, 28, Math.PI - 0.594).rotateZ(0.297).rotateY(Math.PI / 2), body, s * 0.73, 0.36, cz);
     // 보닛 위 거울
     bar(s * 0.62, -1.08, 1.0, -1.02, 1.14, 0.025, 0.025, dark); add(box(0.14, 0.1, 0.07, 0.03), dark, s * 0.66, 1.17, -1.02);
     // 사각 전조등과 모서리 깜빡이

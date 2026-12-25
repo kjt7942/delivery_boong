@@ -85,7 +85,7 @@ function scatter(n, min, max, s0 = -14, s1 = GOAL_S + 26, clear = 9.5) {
   for (let i = 0; i < n * 3 && out.length < n; i++) {
     const s = range(s0, s1), side = rnd() < 0.5 ? -1 : 1, d = min + (max - min) * rnd() ** 1.4 + LANE * forkK(s); // 갈림길에서는 바깥으로 비킨다
     const x = pathX(s) + side * d * Math.hypot(1, pathDx(s)), z = -s, y = ground(x, z);
-    if (Math.hypot(x - HOUSE.x, z - HOUSE.z) < clear || (min >= 5 && blocks(x, z)) || (s > p0 - 6 && s < p1 + 6 && y < WATER_Y + 0.05) || pools().some(p => Math.abs(s - p.s) < 5 && y < puddleY(p.s) + 0.05) || STAGE.canals.some(c => s > c.a - 0.5 && s < c.b + 0.5)) continue;
+    if (Math.hypot(x - HOUSE.x, z - HOUSE.z) < clear || (min >= 5 && blocks(x, z)) || (s > p0 - 6 && s < p1 + 6 && y < WATER_Y + 0.05) || pools().some(p => Math.abs(s - p.s) < 5 && y < puddleY(p.s) + 0.05) || STAGE.canals.some(c => s > c.a - (c.jump ? 5.5 : 0.5) && s < c.b + 0.5 && (!c.jump || d < 15))) continue;
     if (d < 15 && fieldK(s) > 0.1) continue; // 밭에는 심은 것만 둔다
     const by = Math.abs(bypassDist(x, s)); if (by < min) continue; // 도는 길도 비운다
     out.push({ x, y, z, d: Math.min(d, by), s });
@@ -98,9 +98,9 @@ export async function buildWorld(scene, camera, sun, theme, low, touch) {
   terrain(scene);
   const water = createWater(scene, camera, uTime, sun, theme, low, touch), [p0, , , p1] = STAGE.pond, mid = (p0 + p1) / 2;
   water.add(pathX(mid), -mid, WATER_Y, 26, p1 - p0 + 10);
-  for (const p of pools()) water.add(pathX(p.s) + p.off * Math.hypot(1, pathDx(p.s)), -p.s, puddleY(p.s), p.off ? 4.6 : 9, 9, low || touch); // 휴대폰은 큰 웅덩이만 거울 반사
+  for (const p of pools()) water.add(pathX(p.s) + p.off * Math.hypot(1, pathDx(p.s)), -p.s, puddleY(p.s), p.off ? 4.6 : 9, 9, low || touch, 0.2, false); // 겨울에도 얼지 않는 온천. // 휴대폰은 큰 웅덩이만 거울 반사
   for (const [a, b] of STAGE.bogs ?? []) for (let s = a + 3; s < b; s += 6) water.add(pathX(s), -s, base(s) - 0.17, 5.4, 6, true); // 진창: 움푹한 곳마다 흙탕물이 고인다 (반사 없는 물)
-  for (const c of STAGE.canals) { const m = (c.a + c.b) / 2; water.add(pathX(m), -m, canalWater(c), 72, c.b - c.a - 0.6, low || touch); }
+  for (const c of STAGE.canals) { const m = (c.a + c.b) / 2; water.add(pathX(m), -m, canalWater(c), 72, c.b - c.a - 0.6, low || touch, c.levee ? 0.45 : 0.2); } // 넓은 논물은 햇빛에 하얗게 번쩍이지 않게
   const bridgeTick = bridges(scene), hazardTick = farmHazards(scene);
   hazardTick(0, 0);
   (isPumpkin() ? pumpkinField : vegetables)(scene, sun);
@@ -119,6 +119,7 @@ function bridges(scene) {
   const point = (s, side, dy = 0) => { const n = Math.hypot(1, pathDx(s)), x = pathX(s) + side / n, z = -s + side * pathDx(s) / n; return new THREE.Vector3(x, (deck(x, z, 0.6) ?? ground(x, z)) + dy, z); };
   const between = (a, b, r) => { const d = b.clone().sub(a), l = d.length(); return new THREE.Matrix4().compose(a.clone().add(b).multiplyScalar(0.5), new THREE.Quaternion().setFromUnitVectors(up, d.normalize()), new THREE.Vector3(r, l, r)); };
   for (const c of STAGE.canals) {
+    if (c.levee || c.jump) continue; // 논둑과 발판은 paddy.js가 그린다
     const n = Math.round((c.b - c.a + 0.6) / 0.4);
     for (let i = 0; i <= n; i++) {
       const s = c.a - 0.3 + i * 0.4, l = point(s, -c.half), q = point(s, c.half), f = point(s + 0.2, 0), k = point(s - 0.2, 0);
@@ -270,8 +271,8 @@ function litter(scene, k0 = 1) {
 }
 
 // 눈 덮기: 이미 만든 재질마다, 위를 보는 면을 하얗게 칠하는 한 단계를 덧붙인다
-function snowCover(scene) {
-  const done = new Set();
+const done = new WeakSet(); // 같은 재질을 두 번 덮으면 셰이더가 깨진다
+export function snowCover(scene) {
   scene.traverse(o => { const m = o.material; if (!m?.isMeshStandardMaterial || done.has(m)) return; done.add(m);
     const before = m.onBeforeCompile, key = m.customProgramCacheKey(), amount = m.userData.snow ?? 'smoothstep(.25,.7,sUp)*.92';
     m.onBeforeCompile = (sh, r) => { before.call(m, sh, r); sh.fragmentShader = sh.fragmentShader.replace('#include <lights_physical_fragment>', `float sUp=inverseTransformDirection(normal,viewMatrix).y; diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.8,.86,.95),${amount});

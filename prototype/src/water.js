@@ -13,17 +13,17 @@ export function createWater(scene, camera, uTime, sunDir, theme, low, touch) {
   }
   const nm = new THREE.DataTexture(data, N, N); nm.wrapS = nm.wrapT = THREE.RepeatWrapping; nm.magFilter = THREE.LinearFilter; nm.minFilter = THREE.LinearMipmapLinearFilter; nm.generateMipmaps = true; nm.needsUpdate = true;
   const pools = [];
-  const add = (x, z, y, w, d, plain = low) => { // plain: 거울 반사 없이 그린다. 반사 물 하나마다 화면을 한 번 더 그리고 메모리를 쓴다
+  const add = (x, z, y, w, d, plain = low, rough = 0.2, cold = STAGE.frozen) => { // plain: 거울 반사 없이 그린다. 반사 물 하나마다 화면을 한 번 더 그리고 메모리를 쓴다
     const geo = new THREE.PlaneGeometry(w, d, Math.ceil(w * 1.6), Math.ceil(d * 1.6)), p = geo.attributes.position, depth = new Float32Array(p.count);
     for (let i = 0; i < p.count; i++) depth[i] = y - ground(x + p.getX(i), z - p.getY(i));
     geo.setAttribute('depth', new THREE.BufferAttribute(depth, 1));
     let m;
-    if (plain) m = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ color: STAGE.frozen ? 0xbcd6e4 : 0x3d3424, roughness: 0.2, normalMap: nm, normalScale: new THREE.Vector2(0.15, 0.15), transparent: true, opacity: STAGE.frozen ? 0.97 : 0.75, envMapIntensity: 2 }));
+    if (plain) m = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ color: cold ? 0xbcd6e4 : STAGE.frozen ? 0x3f8f94 : 0x3d3424, roughness: rough, normalMap: nm, normalScale: new THREE.Vector2(0.15, 0.15), transparent: true, opacity: cold ? 0.97 : 0.75, envMapIntensity: 2 }));
     else {
       m = new Reflector(geo, { textureWidth: touch ? 512 : 1024, textureHeight: touch ? 288 : 576, clipBias: 0.003, multisample: 0, shader: {
         name: 'Pond', uniforms: { color: { value: null }, tDiffuse: { value: null }, textureMatrix: { value: null }, tN: { value: null }, uTime: { value: 0 }, sun: { value: null }, sunC: { value: null }, fogC: { value: null }, fogD: { value: 0 } },
         vertexShader: 'attribute float depth; uniform mat4 textureMatrix; varying vec4 vR; varying vec3 vW; varying float vD; void main(){ vD=depth; vR=textureMatrix*vec4(position,1.); vec4 w=modelMatrix*vec4(position,1.); vW=w.xyz; gl_Position=projectionMatrix*viewMatrix*w; }',
-        fragmentShader: `${STAGE.frozen ? '#define FROZEN\n' : ''}uniform sampler2D tDiffuse,tN; uniform float uTime,fogD; uniform vec3 sun,sunC,fogC; varying vec4 vR; varying vec3 vW; varying float vD;
+        fragmentShader: `${cold ? '#define FROZEN\n' : STAGE.frozen ? '#define SPA\n' : ''}uniform sampler2D tDiffuse,tN; uniform float uTime,fogD; uniform vec3 sun,sunC,fogC; varying vec4 vR; varying vec3 vW; varying float vD;
           vec2 h22(vec2 p){ return fract(sin(vec2(dot(p,vec2(127.1,311.7)),dot(p,vec2(269.5,183.3))))*43758.5453); }
           float crack(vec2 p){ vec2 i=floor(p), f=fract(p); float a=9., b=9.; for(int y=-1;y<=1;y++) for(int x=-1;x<=1;x++){ vec2 g=vec2(x,y); float d=length(g+h22(i+g)-f); if(d<a){ b=a; a=d; } else b=min(b,d); } return b-a; }
           void main(){
@@ -47,6 +47,9 @@ export function createWater(scene, camera, uTime, sunDir, theme, low, touch) {
             vec3 refl=min(texture2D(tDiffuse, vR.xy/vR.w + w*.055).rgb, vec3(3.));
             float F=.2+.8*(.05+.95*pow(1.-max(dot(n,v),0.),3.));
             vec3 bed=mix(vec3(.16,.105,.055), vec3(.035,.045,.035), smoothstep(.1,.9,vD));
+            #ifdef SPA
+            bed=mix(vec3(.30,.42,.38), vec3(.05,.34,.38), smoothstep(.05,.5,vD)); // 온천은 맑은 옥빛
+            #endif
             float g=pow(max(dot(reflect(-v,normalize(vec3(w.x*.55,1.,w.y*.55))),sun),0.),260.);
             vec3 c=mix(bed,refl,clamp(F*1.15,0.,.92))+sunC*g*.9;
             float edge=smoothstep(.0,.05,vD)*(1.-smoothstep(.05,.13,vD)); c+=vec3(.16,.13,.1)*edge*(.5+w.x);

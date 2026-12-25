@@ -134,10 +134,40 @@ export const STAGES = [
     ['field:cabbage', 'water', 'rocks:1', 'persimmon', 'water', 'gate', 'hill', 'water', 'field:leek', 'bridge',
       'rocks:1', 'water', 'fog', 'log', 'hill', 'water', 'field:radish', 'water', 'persimmon', 'rocks:1',
       'water', 'duck', 'sway', 'field:cabbage', 'water', 'hill', 'rocks:1', 'water', 'persimmon']),
+  // 여기부터는 길이를 1215로 두고 장애물만 어려워진다
+  trail('모내기 논둑길', 1215, 'meadow', '물 댄 논 사이로 난 좁은 논둑길을 지나가요.<br>끊어진 다리는 속도를 높여 단숨에 뛰어넘으세요.',
+    ['levee:1.6', 'water', 'field:cabbage', 'leap:8', 'water', 'duck', 'levee:2', 'hill', 'water', 'rocks:1',
+      'high:4', 'water', 'persimmon', 'leap:8', 'levee:2.2', 'water', 'snail', 'field:radish', 'water', 'high:4.5',
+      'log', 'water', 'hill', 'leap:8.5', 'persimmon']),
+  trail('하늘 논둑길', 1215, 'dawn', '언덕처럼 솟은 고가 논둑길을 오르내려요.<br>벌통 옆에서는 벌떼가 쫓아오니 멈추지 말고 달리세요.',
+    ['high:4.5', 'water', 'bees:6', 'levee:2.2', 'water', 'persimmon', 'leap:8.5', 'hill', 'water', 'high:5',
+      'field:leek', 'water', 'bees:6.4', 'gate', 'water', 'levee:2.5', 'rocks:-1', 'water', 'high:5.2', 'leap:8.5',
+      'water', 'field:cabbage', 'chestnut']),
+  trail('벌떼 추격로', 1215, 'autumn', '벌떼에게 따라잡히면 짐을 하나씩 빼앗겨요.<br>쫓기기 전에 물부터 가득 채우세요.',
+    ['bees:6.4', 'water', 'levee:2.6', 'persimmon', 'water', 'leap:9', 'field:radish', 'water', 'bees:6.8', 'high:5.2',
+      'water', 'squirrel', 'persimmon', 'leap:9', 'water', 'levee:2.8', 'sway', 'water', 'bees:7', 'hill',
+      'water', 'high:5.4', 'log', 'persimmon']),
+  trail('꿀송이 명인의 길', 1215, 'storm', '바람 부는 논둑길에 모든 장애물이 다 나와요.<br>느려야 할 곳과 빨라야 할 곳을 잘 구분하세요.',
+    ['levee:2.8', 'leap:9', 'water', 'bees:7', 'persimmon', 'water', 'high:5.4', 'field:cabbage', 'water', 'leap:9.3',
+      'levee:3', 'fog', 'water', 'bees:7.2', 'rocks:1', 'water', 'high:5.6', 'gate', 'persimmon', 'water',
+      'levee:3', 'leap:9.3', 'water', 'field:leek'], { wind: 1.4 }),
+  // 겨울. 논과 큰 웅덩이는 얼고, 작은 웅덩이는 얼지 않는 온천이다. 고개는 8번 차(하얀 일꾼 트럭) 순정으로 넘는 경사로 둔다
+  trail('눈 덮인 논둑길', 1215, 'snow', '논이 꽁꽁 얼고 길에는 눈더미가 쌓였어요.<br>김이 나는 온천에서만 물을 빨리 채울 수 있어요.',
+    ['drift', 'water', 'levee:2.6', 'snowball', 'water', 'leap:9', 'high:5.2', 'water', 'field:cabbage', 'roll:7',
+      'water', 'rocks:1', 'hill', 'water', 'levee:2.8', 'water', 'snowball', 'leap:9', 'water', 'gate',
+      'ice', 'high:5.4', 'water', 'drift'], { frozen: true }),
+  trail('눈덩이 추격 고개', 1215, 'snow', '해 질 녘 산길에서 집채만 한 눈덩이가 쫓아와요.<br>빙판에서는 살살, 눈덩이 앞에서는 힘껏 달리세요.',
+    ['roll:7.2', 'water', 'ice', 'snowball', 'high:5.6', 'water', 'leap:9.2', 'drift', 'rocks:1', 'water',
+      'roll:7.4', 'levee:3', 'water', 'field:radish', 'sway', 'ice', 'water', 'leap:9.4', 'hill', 'water',
+      'roll:7.4', 'drift', 'snowball', 'water', 'log'], { frozen: true, mood: 'snowdusk' }),
+  trail('눈보라 속 마지막 배달', 1215, 'snow', '별이 뜬 겨울밤, 눈보라와 옆바람을 뚫고 가요.<br>겨울의 모든 장애물을 넘어 따뜻한 집까지 배달하세요.',
+    ['levee:3', 'snowball', 'water', 'leap:9.4', 'fog', 'drift', 'water', 'high:5.8', 'ice', 'water',
+      'roll:7.5', 'field:leek', 'water', 'gate', 'leap:9.5', 'levee:3.1', 'water', 'rocks:1', 'drift', 'snowball',
+      'water', 'high:5.8', 'water', 'roll:7.5', 'ice'], { frozen: true, mood: 'snownight', wind: 1.4 }),
 ];
 // 제한 시간(초). 빠른 자동 주행(목표 속도 8) 시간을 5초 단위로 올린 값이다. 그 코스를 넘을 수 있는 차(순정, 또는 풀튜닝한 앞 차) 가운데 느린 쪽에 맞춘다.
 // 코스를 바꾸면 node src/times.js로 다시 잰다
-const LIMITS = [60, 65, 70, 90, 80, 95, 70, 85, 95, 90, 85, 105, 105, 120, 115, 125, 130, 150, 160, 175, 170, 205, 195, 215, 215, 235, 235, 250];
+const LIMITS = [60, 65, 70, 90, 80, 95, 70, 85, 95, 90, 85, 105, 105, 120, 115, 125, 130, 150, 160, 175, 170, 205, 195, 215, 215, 235, 235, 250, 225, 215, 210, 215, 215, 215, 215];
 STAGES.forEach((s, i) => { s.limit = LIMITS[i]; });
 // 새 차 코스의 앞부분(자갈, 큰 웅덩이, 진흙 언덕)은 같고, 뒤쪽 구성만 코스마다 다르다
 function long({ goal, canals, movers = [], rocks = [], cargo, ...o }) {
@@ -154,7 +184,7 @@ function long({ goal, canals, movers = [], rocks = [], cargo, ...o }) {
 for (const [i, stage] of STAGES.entries()) {
   if (i < 4) continue;
   const group = Math.floor(i / 4);
-  const grade = 0.30 + (group - 1) * 0.075 + [0.022, 0.038, 0.057, 0.068][i % 4];
+  const grade = i > 31 ? [0.878, 0.885, 0.892][i - 32] : 0.30 + (group - 1) * 0.075 + [0.022, 0.038, 0.057, 0.068][i % 4];
   stage.pass = { a: 88, b: 118, grade };
   stage.climb = [88, 118, grade * 26];
 }
@@ -195,15 +225,25 @@ function hillside(title, goal, theme, ...kinds) {
   return stage;
 }
 // 차례 목록을 받아 앞에서부터 자리를 잡고, 남는 길이는 구간 사이에 고르게 나눈다. 구간마다 [길이, 놓는 일]
-function trail(title, goal, theme, intro, order) {
-  const st = { hills: [], farmMovers: [], fogZones: [], bypass: [], fields: [], rough: [] }, canals = [], movers = [], forks = [], bogs = [], puddles = [], starts = [];
+function trail(title, goal, theme, intro, order, extra) {
+  const st = { hills: [], farmMovers: [], fogZones: [], bypass: [], fields: [], rough: [], bees: [], ice: [], drifts: [] }, canals = [], movers = [], forks = [], bogs = [], puddles = [], starts = [];
   const farm = kind => s => st.farmMovers.push({ kind, s: s + 14, t: kind === 'log' ? 7 : 12, p: st.farmMovers.length * 0.23 % 1, dir: 1 });
   const pair = kind => s => movers.push([kind, s + 10], [kind, s + 24]);
   const KIT = {
     water: [14, s => puddles.push(s + 7)],
     bog: [16, s => bogs.push([s + 2, s + 14])],
     bridge: [26, s => canals.push([s + 9, s + 21])],
-    sway: [32, s => canals.push([s + 9, s + 27, true])],
+    sway: [32, s => canals.push([s + 9, s + 27, { sway: true, half: 1.5, arch: 0.15, bank: 0 }])],
+    // 논둑길 levee:굽는 폭, 고가 논둑길 high:높이, 도움닫기 점프 leap:필요한 속도, 벌떼 bees:쫓아오는 속도
+    levee: [58, (s, bend) => canals.push([s + 8, s + 50, { levee: true, half: 1.45, arch: 0.25, bank: 0, bend: +bend }])],
+    high: [74, (s, arch) => canals.push([s + 8, s + 66, { levee: true, high: true, half: 1.5, arch: +arch, bank: 0, bend: 0.8 }])],
+    leap: [46, (s, need) => canals.push([s + 32, s + 39, { jump: true, half: 1.9, arch: 0, bank: 0, need: +need }])],
+    bees: [68, (s, v) => st.bees.push([s + 5, s + 63, +v])],
+    // 겨울: 쫓아오는 큰 눈덩이 roll:속도(벌떼와 같은 규칙), 빙판, 눈더미
+    roll: [68, (s, v) => st.bees.push([s + 5, s + 63, +v])],
+    ice: [30, s => st.ice.push([s + 4, s + 6, s + 22, s + 24])],
+    drift: [32, s => st.drifts.push([s + 7, s + 25])],
+    snowball: [32, pair('snowball')],
     fog: [36, s => st.fogZones.push([s + 6, s + 30])],
     fork: [42, (s, side) => forks.push({ a: s + 2, b: s + 40, water: +side })],
     hill: [54, s => st.hills.push([s, s + 22, s + 26, s + 48, 6])],
@@ -221,10 +261,10 @@ function trail(title, goal, theme, intro, order) {
   for (const token of order) { const [kind, arg] = token.split(':'), [len, put] = KIT[kind], at = Math.round(s); starts.push(at); put(at, arg); s += len + gap; }
   const stage = long({ ...st, title, theme, intro, minimap: true, goal, forks, bogs, puddles, canals: canals.map(([a, b]) => [a, b]), cargo: ['cabbage', 'pear', 'radish', 'grape', 'pepper', 'apple'] });
   stage.movers = movers.map(([kind, at, arg, p], i) => kind === 'rock' ? { kind, s: at, open: arg } : kind === 'crop' ? { kind, s: at, gap: arg } : kind === 'persimmon' ? { kind, s: at, side: arg, t: 5.6, p: p % 1 }
-    : { kind, s: at, t: kind === 'snail' ? 13 : kind === 'squirrel' ? 8 : 4.8, p: i * 0.45 % 1, dir: i % 2 ? -1 : 1, stop: i % 2 ? -1.5 : 0.6 });
-  stage.canals.forEach((c, i) => { if (canals[i][2]) Object.assign(c, { sway: true, half: 1.5, arch: 0.15, bank: 0 }); });
+    : { kind, s: at, t: kind === 'snail' ? 13 : kind === 'squirrel' ? 8 : kind === 'snowball' ? 8.4 : 4.8, p: i * 0.45 % 1, dir: i % 2 ? -1 : 1, stop: i % 2 ? -1.5 : 0.6 });
+  stage.canals.forEach((c, i) => { Object.assign(c, canals[i][2]); });
   stage.checkpoints = [0, 54, 86, 119, ...starts.slice(1)];
-  return Object.assign(stage, { ridge: 0.1, jolt: 1 });
+  return Object.assign(stage, { ridge: 0.1, jolt: 1, ...extra });
 }
 // 짐의 반지름. 큰 것과 작은 것 두 가지뿐이라 종류를 바꿔도 난이도는 같다
 export const CARGO_R = { squash: 0.31, cabbage: 0.31, tomato: 0.2, zucchini: 0.2, eggplant: 0.2, radish: 0.2, cucumber: 0.2, pea: 0.2, pepper: 0.2, grape: 0.2, apple: 0.2, pear: 0.2 };

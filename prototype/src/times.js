@@ -3,16 +3,16 @@
 import { createSim, autopilot } from './sim.js';
 import { setStage, STAGE } from './track.js';
 import { STAGES } from './stages.js';
-import { CARS, newSave, specOf } from './garage.js';
+import { CARS, carFor, newSave, specOf } from './garage.js';
 const ids = Object.keys(CARS), [from = 1, to = STAGES.length] = process.argv.slice(2).map(Number);
 for (let i = from; i <= to; i++) {
   setStage(i - 1);
-  const limit = STAGE.limit, car = ids[(i - 1) >> 2]; STAGE.limit = 900;
+  const limit = STAGE.limit, car = carFor(i - 1); STAGE.limit = 900;
   const drive = (cruise, shortcut, id = car, opts = []) => {
     const m = createSim(specOf({ ...newSave(), car: id, opts: { [id]: opts } }));
     while (m.phase === 'drive') m.step(autopilot(m, cruise, true, shortcut), 1 / 120);
     return `${m.time.toFixed(1)}초 ${m.phase === 'arrive' ? '' : `실패(${(-m.z).toFixed(0)}) `}짐 ${m.kept()}/${m.cargo.length} 부딪힘 ${m.hits} 빠짐 ${m.falls}`;
   };
   console.log([i, STAGE.title, STAGE.goal, `제한 ${limit}`, CARS[car].name, `천천히 ${drive(5.5)}`, `빠르게 ${drive(8)}`, ...(STAGE.bypass?.length ? [`빠르게 바위길 ${drive(8, true)}`] : []),
-    ...(i > 4 && (i - 1) % 4 < 2 ? [`빠르게 앞 차 풀튜닝 ${drive(8, false, ids[((i - 1) >> 2) - 1], ['rails', 'boiler', 'tires', 'springs'])}`] : [])].join(' | '));
+    ...(i > 4 && i < 33 && (i - 1) % 4 < 2 ? [`빠르게 앞 차 풀튜닝 ${drive(8, false, ids[((i - 1) >> 2) - 1], ['rails', 'boiler', 'tires', 'springs'])}`] : [])].join(' | '));
 }
