@@ -39,6 +39,8 @@ export const tierOf = id => Object.keys(CARS).indexOf(id);
 // 첫 코스 말고는 앞 코스에서 별을 하나라도 받아야 열린다 (이미 깬 코스는 그대로 열려 있다)
 export const carName = i => Object.values(CARS)[i].name;
 export const isOpen = (s, i) => i === 0 || !!s.best[i] || s.best[i - 1]?.stars > 0;
+// 새로 도전할 코스: 아직 못 깬 첫 코스. 모두 깼으면 마지막 코스
+export const nextStage = (s, count) => { for (let i = 0; i < count; i++) if (!s.best[i]) return i; return count - 1; };
 // 차를 사거나 갈아탄다. 잠겨 있거나 돈이 모자라면 false
 export function pickCar(s, id) {
   if (!s.cars.includes(id)) { if (lockedBy(s, id) || s.money < CARS[id].price) return false; s.money -= CARS[id].price; s.cars.push(id); }

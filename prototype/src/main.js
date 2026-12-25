@@ -12,16 +12,15 @@ import { buildPickup } from './pickup.js';
 import { createPost } from './post.js';
 import { createAudio } from './audio.js';
 import { createAdapt } from './adapt.js';
-import { load, store, specOf, lookOf, reward, record, starsOf } from './garage.js';
-import { stageHint, waterSpotHint, lowWaterHint } from './hints.js';
+import { load, nextStage, store, specOf, lookOf, reward, record, starsOf } from './garage.js';
+import { stageHint, downhillHint, waterSpotHint, lowWaterHint } from './hints.js';
 import { createMenu, $, el, won, stars } from './menu.js';
 import { createMinimap } from './minimap.js';
 
 const params = new URLSearchParams(location.search), BASE = import.meta.env.BASE_URL;
-const stageNo = clamp((parseInt(params.get('stage')) || 1) - 1, 0, STAGES.length - 1); setStage(stageNo);
-const theme = THEMES[STAGE.theme] ?? THEMES.dawn, low = params.get('q') === 'low', auto = params.has('auto'), phone = matchMedia('(pointer: coarse)').matches;
-
 const save = load(localStorage);
+const stageNo = clamp((parseInt(params.get('stage')) || nextStage(save, STAGES.length) + 1) - 1, 0, STAGES.length - 1); setStage(stageNo);
+const theme = THEMES[STAGE.theme] ?? THEMES.dawn, low = params.get('q') === 'low', auto = params.has('auto'), phone = matchMedia('(pointer: coarse)').matches;
 
 const renderer = new THREE.WebGLRenderer({ canvas: $('view'), antialias: low, powerPreference: 'high-performance' });
 renderer.setPixelRatio(Math.min(devicePixelRatio, low ? 1 : 2));
@@ -235,9 +234,10 @@ function tickHud(dt) {
   $('clock').textContent = `${left}초`; $('clock').classList.toggle('low', left <= 15);
   // 상황 안내는 한 줄만, 필요할 때만
   const idle = drive && Math.abs(sim.speed) < 0.5; hintT = idle ? hintT + dt : 0; const t = document.body.classList.contains('touch');
-  let h = '', next;
+  let h = '', next, warn = false;
   if (drive && !auto) {
     if (sim.fall > 0) h = '도랑에 빠졌어요. 다리 앞에서 다시 출발해요';
+    else if (next = downhillHint(sim, t)) { h = next; warn = true; }
     else if (next = waterSpotHint(sim, t, stageNo < 3)) h = next;
     else if (next = stageHint(sim, save)) h = next;
     else if (STAGE.climbSlip && -sim.z > STAGE.climb[0] - 9 && -sim.z < STAGE.climb[1] && !readInput().low) h = t ? '진흙 언덕이에요. 저속 버튼을 켜세요' : '진흙 언덕이에요. Shift를 누른 채 저속 기어로 오르세요';
@@ -251,7 +251,7 @@ function tickHud(dt) {
     else if ((sim.surface === 'mud' || sim.surface === 'bog') && !readInput().low) h = t ? '진흙길에서는 저속 버튼을 켜세요' : '진흙길에서는 Shift를 눌러 저속 기어로 가세요';
     else if (hintT > 1 && !sim.filling) h = t ? '왼쪽을 끌어 방향을 바꾸고, 오른쪽을 눌러 달리세요' : 'W로 달리고, A와 D로 방향을 바꾸세요';
   }
-  if ($('hint').textContent !== h && h) $('hint').textContent = h; $('hint').style.opacity = h ? 1 : 0;
+  if ($('hint').textContent !== h && h) $('hint').textContent = h; if (h) $('hint').classList.toggle('warn', warn); $('hint').style.opacity = h ? 1 : 0;
   minimap.update(sim, drive);
 }
 

@@ -244,6 +244,26 @@ export function createMinimap(canvas, { force = false } = {}) {
       }
     }
 
+    // 내리막 (STAGE.hills의 뒤쪽): 주황 길에 진행 방향 화살표
+    for (const [, , a, b] of STAGE.hills ?? []) {
+      if (b < sMin - 4 || a > sMax + 4) continue;
+      ctx.lineCap = 'butt';
+      ctx.strokeStyle = '#e8502f';
+      ctx.lineWidth = roadW * 1.25;
+      if (traceSpan(a, b, null)) ctx.stroke();
+      ctx.lineCap = 'round';
+      ctx.strokeStyle = '#fffaec';
+      ctx.lineWidth = 1.6;
+      for (let s = a + 3; s < b - 1; s += 5) {
+        const x = toX(pathX(s)), y = toY(s), r = roadW * 0.32;
+        ctx.beginPath();
+        ctx.moveTo(x - r, y + r * 0.6);
+        ctx.lineTo(x, y - r * 0.6);
+        ctx.lineTo(x + r, y + r * 0.6);
+        ctx.stroke();
+      }
+    }
+
     // 3f. 다리 상판 (도랑 물 위에 나무 널다리)
     for (const c of canals) {
       if (c.b < sMin - 4 || c.a > sMax + 4) continue;

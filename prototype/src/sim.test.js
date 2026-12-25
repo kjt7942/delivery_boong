@@ -1,9 +1,9 @@
 import { CARGO_R, CARGO_NAME } from './stages.js';
 import assert from 'node:assert';
-import { waterSpotHint, lowWaterHint, stageHint } from './hints.js';
+import { downhillHint, waterSpotHint, lowWaterHint, stageHint } from './hints.js';
 import { createSim, autopilot, TUNE } from './sim.js';
 import { createAdapt } from './adapt.js';
-import { newSave, load, pickCar, buyOption, specOf, reward, record, lockedBy, isOpen, starsOf, STAGE_RATE, CARS } from './garage.js';
+import { newSave, load, nextStage, pickCar, buyOption, specOf, reward, record, lockedBy, isOpen, starsOf, STAGE_RATE, CARS } from './garage.js';
 import { height, moverAt, surfaceAt, pathX, pathYaw, setStage, inCanal, STAGE, WATER_Y, passGrade, downhillAt, partsAt, bridgeSway, fogAt } from './track.js';
 const DT = 1 / 120;
 // 오래 걸리는 묶음만 나눠 돌릴 때: node src/sim.test.js rough | car0 ~ car7 | rest. 인자가 없으면 전부 검사한다
@@ -150,7 +150,8 @@ ratio = 2; const bound = createAdapt(() => ratio, r => { ratio = r; });
 for (let i = 0; i < 200; i++) bound(60 / (ratio * ratio), false);
 assert(ratio < 1.3);
 // 코스는 앞 코스에서 별을 받아야 열린다
-{ const p = newSave(); assert(isOpen(p, 0) && !isOpen(p, 1)); record(p, 0, 1, 5, 80); assert(isOpen(p, 1) && !isOpen(p, 2)); }
+{ const p = newSave(); assert(isOpen(p, 0) && !isOpen(p, 1)); record(p, 0, 1, 5, 80); assert(isOpen(p, 1) && !isOpen(p, 2));
+  assert.equal(nextStage(newSave(), 20), 0); assert.equal(nextStage(p, 20), 1); assert.equal(nextStage(p, 1), 0); } // 처음 열리는 코스는 아직 못 깬 첫 코스
 // 모든 차의 순정 및 풀튜닝 완주 범위와 도움닫기 한계를 실제 물리로 검사한다.
 const ids = Object.keys(CARS), parts = ['rails', 'boiler', 'tires', 'springs'];
 const tuning = (car, opts = []) => specOf({ ...newSave(), car, opts: { [car]: opts } });
@@ -283,6 +284,9 @@ setStage(0);
   assert.match(waterSpotHint(at(68, 40), true, false), /물방울 버튼/); assert.match(waterSpotHint(at(68, 40), false, false), /Space/);
   assert.equal(waterSpotHint(at(68, 100), true, true), ''); assert.match(lowWaterHint(at(100, 20), true), /부족/); assert.equal(lowWaterHint(at(100, 80), true), ''); }
 setStage(8); { const m = createSim(); m.steam = 5; assert.match(lowWaterHint(m, true), /눈/); }
+// 내리막: 코스마다 28 유닛 앞에서 미리 알리고, 빠르면 줄이라고 한다. 평지에서는 조용하다
+for (let i = 14; i < 20; i++) { setStage(i); for (const [, , a, b] of STAGE.hills) { const m = createSim(), say = (s, v) => { m.place(s); m.speed = v; return downhillHint(m, true); };
+  assert.match(say(a - 27, 7), /곧 급한 내리막/); assert.match(say(a + 5, 7), /너무 빨라요/); assert.doesNotMatch(say(a + 5, 3), /너무/); assert.equal(say(b + 2, 7), ''); } }
 // 고개 안내: 튜닝으로 되면 부품을, 안 되면 넘을 수 있는 차를 추천한다
 { const say = i => { setStage(i); const m = createSim(); m.place(90); return stageHint(m, newSave()); };
   assert.match(say(4), /큰 물통/); assert.match(say(6), /귤색/); assert.match(say(19), /은빛/); }

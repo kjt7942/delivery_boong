@@ -247,7 +247,7 @@ function farmHazards(scene) {
   });
   for (const c of STAGE.canals) if (c.sway) sign(c.a - 9, '흔들다리', '≈');
   for (const [a] of STAGE.fogZones) sign(a - 10, '안개', '≋');
-  for (const [, , a] of STAGE.hills) sign(a - 10, '급한 내리막', '↘');
+  for (const [, , a] of STAGE.hills) { sign(a - 26, '곧 내리막', '↘'); sign(a - 10, '급한 내리막', '↘'); }
   const density = scene.fog?.density;
   return (t, z) => {
     for (const tick of ticks) tick(t);
