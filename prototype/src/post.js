@@ -19,8 +19,7 @@ class LightPass extends Pass {
     this.gather = new THREE.ShaderMaterial({
       uniforms: { ...shared, tanH: { value: new THREE.Vector2() }, sun: { value: new THREE.Vector3() } }, vertexShader: VERT, defines: { AO: touch ? 9 : 16, RAY: touch ? 14 : 26 },
       fragmentShader: DEPTH + `uniform vec2 tanH; uniform vec3 sun;
-        // 반해상도 픽셀 중심은 깊이 텍셀 경계에 걸린다. 읽은 텍셀의 중심으로 맞추지 않으면 GPU 반올림에 따라 가로줄 그림자가 생긴다
-        vec3 pos(vec2 u){ vec2 n=vec2(textureSize(tD,0)); u=(floor(u*n)+.5)/n; float d=dist(u); return vec3((u*2.-1.)*tanH*d, -d); }
+        vec3 pos(vec2 u){ float d=dist(u); return vec3((u*2.-1.)*tanH*d, -d); }
         void main(){
           vec3 p=pos(vUv), n=normalize(cross(dFdx(p),dFdy(p))); float dz=-p.z;
           float ig=fract(52.9829*fract(dot(gl_FragCoord.xy,vec2(.06711,.00584)))), occ=0.;
