@@ -1,20 +1,45 @@
-import { specOf } from './garage.js';
-import { STAGE, downhillAt, fogAt, gateOpen } from './track.js';
+import { specOf, CARS, OPTIONS } from './garage.js';
+import { STAGE, LANE, downhillAt, fogAt, gateOpen, pathDist, pools } from './track.js';
+
+// 물을 보충하는 조작의 이름
+const key = touch => (touch ? '물방울 버튼을' : 'Space를');
+
+// 물웅덩이 앞이나 안에서의 안내. teach: 처음 코스들에서는 물이 넉넉해도 알려 준다
+export function waterSpotHint(sim, touch, teach) {
+  if (STAGE.frozen) return '';
+  const s = -sim.z, need = teach ? 90 : 60;
+  if (sim.surface === 'water') return sim.filling ? '물 보충 중! 가득 찰 때까지 계속 누르세요' : sim.steam < need ? `여기서 멈춰 ${key(touch)} 꾹 누르면 물이 빨리 차요` : '';
+  const side = pathDist(sim.x, s), near = a => a > s && a - s < 14;
+  const ahead = near(STAGE.pond[1]) || pools().some(p => near(p.s - 2) && (!p.off || Math.abs(side - p.off) < LANE));
+  return ahead && sim.steam < need ? '앞에 물웅덩이가 있어요. 들어가서 멈추고 물을 보충하세요' : '';
+}
+// 물이 부족할 때의 경고. 증기 25 아래부터 실제로 느려진다
+export function lowWaterHint(sim, touch) {
+  if (sim.filling && sim.steam < 60) return STAGE.frozen ? '눈을 녹여 물을 보충하고 있어요' : '맨땅에서는 물이 천천히 차요. 물웅덩이에서는 5배 빨라요';
+  if (sim.steam >= 25) return '';
+  if (STAGE.frozen) return `물이 부족해 느려졌어요. 멈춰서 ${key(touch)} 꾹 눌러 눈을 녹이세요`;
+  const more = [STAGE.pond[1], ...pools().map(p => p.s)].some(p => p > -sim.z);
+  return sim.steam < 8 || !more ? `물이 부족해요! 멈춰서 ${key(touch)} 꾹 누르면 조금씩 차요` : '물이 부족해 느려졌어요. 다음 물웅덩이에서 꼭 보충하세요';
+}
+
+// 고개를 못 넘는 차에게: 부품으로 되면 부품을, 아니면 넘을 수 있는 가장 싼 차를 알려 준다
+function passAdvice(save, grade) {
+  const mine = save.opts[save.car], parts = ['boiler', 'tires'].filter(o => !mine.includes(o));
+  if (specOf({ ...save, opts: { ...save.opts, [save.car]: [...mine, ...parts] } }).climb >= grade) return `힘이 조금 모자라요. 차고에서 부품을 달아 보세요: ${parts.map(o => OPTIONS[o].name).join(', ')}`;
+  const car = Object.values(CARS).find(c => c.spec.climb >= grade);
+  return `지금 차로는 이 오르막을 넘기 힘들어요. ${car.name}을 추천해요`;
+}
 
 export function stageHint(sim, save) {
   if (sim.phase !== 'drive') return '';
   const s = -sim.z, pass = STAGE.pass;
-  if (pass && s > pass.a - 7 && s < pass.b) {
-    return specOf(save).climb < pass.grade
-      ? '이 고개는 튜닝이나 다음 차가 필요해요.'
-      : '오르막이에요. 저속 기어로 올라가세요.';
-  }
-  if (downhillAt(s) || downhillAt(s + 7)) return '내리막이에요. 브레이크나 저속 기어로 짐을 지켜요.';
+  if (pass && s > pass.a - 7 && s < pass.b) return specOf(save).climb < pass.grade ? passAdvice(save, pass.grade) : '오르막이에요. 저속 기어로 올라가세요';
+  if (downhillAt(s) || downhillAt(s + 7)) return '내리막이에요. 브레이크나 저속 기어로 속도를 줄이세요';
   const mover = STAGE.farmMovers?.find(o => s > o.s - 14 && s < o.s + 3);
-  if (mover?.kind === 'gate') return gateOpen(mover, sim.time) >= 0.9 ? '농장 문이 열렸어요. 천천히 지나가세요.' : '농장 문이 열릴 때까지 기다리세요.';
-  if (mover?.kind === 'duck') return '새끼 오리까지 모두 건넌 뒤 출발하세요.';
-  if (mover?.kind === 'log') return '통나무가 지나간 뒤 출발하세요.';
-  if (STAGE.canals.some(c => c.sway && s > c.a - 10 && s < c.b + 2)) return '흔들다리에서는 가운데로 천천히 가세요.';
-  if (fogAt(s + 4) > 0.1) return '안개 속에서는 속도를 줄이고 길 가운데를 따라가세요.';
+  if (mover?.kind === 'gate') return gateOpen(mover, sim.time) >= 0.9 ? '농장 문이 열렸어요. 천천히 지나가세요' : '농장 문이 열릴 때까지 기다리세요';
+  if (mover?.kind === 'duck') return '새끼 오리까지 모두 건넌 뒤 출발하세요';
+  if (mover?.kind === 'log') return '통나무가 지나간 뒤 출발하세요';
+  if (STAGE.canals.some(c => c.sway && s > c.a - 10 && s < c.b + 2)) return '흔들다리에서는 가운데로 천천히 가세요';
+  if (fogAt(s + 4) > 0.1) return '안개 속에서는 속도를 줄이고 길 가운데를 따라가세요';
   return '';
 }

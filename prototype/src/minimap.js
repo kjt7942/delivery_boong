@@ -1,5 +1,5 @@
-// 주행 중 미니맵: 단일 캔버스에 앞쪽 길, 갈림길, 진창, 다리, 장애물, 도착점, 전체 진행률을 그린다
-import { STAGE, pathX, pathDx, forkK, LANE, partsAt, clamp } from './track.js';
+// 주행 중 미니맵: 투명한 캔버스에 앞쪽 길, 갈림길, 진창, 물, 다리, 장애물, 도착점만 그린다 (전체 진행은 위쪽 막대가 맡는다)
+import { STAGE, pathX, pathDx, forkK, LANE, partsAt } from './track.js';
 
 const LOOK_BACK = 16;
 const LOOK_AHEAD = 72;
@@ -13,17 +13,6 @@ const MOVER_STYLE = {
   snowball: { fill: '#f2fbff', stroke: '#3c96c4', shape: 'dot' },
 };
 const DEFAULT_MOVER = { fill: '#e8502f', stroke: '#fffaec', shape: 'diamond' };
-
-function roundRectPath(ctx, x, y, w, h, r) {
-  const rr = Math.min(r, w * 0.5, h * 0.5);
-  ctx.beginPath();
-  ctx.moveTo(x + rr, y);
-  ctx.arcTo(x + w, y, x + w, y + h, rr);
-  ctx.arcTo(x + w, y + h, x, y + h, rr);
-  ctx.arcTo(x, y + h, x, y, rr);
-  ctx.arcTo(x, y, x + w, y, rr);
-  ctx.closePath();
-}
 
 function roadPt(s, side = 0) {
   const x0 = pathX(s);
@@ -48,7 +37,6 @@ export function createMinimap(canvas, { force = false } = {}) {
   if (!canvas) return { update() {}, resize() {} };
   const ctx = canvas.getContext('2d');
   let pw = 0, ph = 0, w = 0, h = 0, dpr = 1;
-  let meadowGrad = null;
 
   function syncSize() {
     const cw = canvas.clientWidth;
@@ -61,10 +49,6 @@ export function createMinimap(canvas, { force = false } = {}) {
       pw = nextW; ph = nextH; w = cw; h = ch; dpr = nextDpr;
       canvas.width = pw;
       canvas.height = ph;
-      const pad = w < 125 ? 6 : 7;
-      meadowGrad = ctx.createLinearGradient(0, pad, 0, h - pad);
-      meadowGrad.addColorStop(0, '#d9edb6');
-      meadowGrad.addColorStop(1, '#c0db93');
     }
     return true;
   }
@@ -76,18 +60,8 @@ export function createMinimap(canvas, { force = false } = {}) {
 
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
 
-    const compact = w < 125;
-    const pad = compact ? 6 : 7;
-    const railW = compact ? 11 : 13;
-    const gap = compact ? 5 : 6;
-    const mx = pad, my = pad;
-    const mw = w - pad * 2 - railW - gap;
-    const mh = h - pad * 2;
-    const mr = compact ? 12 : 14;
-
-    // 1. 둥근 크림색 배경 패널
-    ctx.fillStyle = '#fffaec';
-    ctx.fillRect(0, 0, w, h);
+    ctx.clearRect(0, 0, w, h);
+    const compact = w < 110, mx = 2, my = 2, mw = w - 4, mh = h - 4;
 
     const ps = -sim.z;
     const goal = STAGE.goal || 1;
@@ -137,21 +111,16 @@ export function createMinimap(canvas, { force = false } = {}) {
       return true;
     }
 
-    // 3. 초록 초원 지도 영역 (클리핑)
     ctx.save();
-    roundRectPath(ctx, mx, my, mw, mh, mr);
-    ctx.fillStyle = meadowGrad;
-    ctx.fill();
-    ctx.clip();
 
-    // 3a. 도랑(다리 아래 물줄기: 중간 기울기 기준으로 균일 폭)
+    // 3a. 도랑(다리 아래 물줄기: 중간 기울기 기준으로 균일 폭, 다리 옆으로 조금만)
     const waterFill = STAGE.frozen ? '#c5ebff' : '#4aa3cf';
     const waterEdge = STAGE.frozen ? '#84bedb' : '#2d7ea6';
     for (const c of canals) {
       if (c.b < sMin - 4 || c.a > sMax + 4) continue;
       const sMid = (c.a + c.b) * 0.5;
       const dx = pathDx(sMid), n = Math.hypot(1, dx);
-      const nx = 1 / n, ns = -dx / n, reach = 42;
+      const nx = 1 / n, ns = -dx / n, reach = 6;
       const xa = pathX(c.a), xb = pathX(c.b);
       ctx.beginPath();
       ctx.moveTo(toX(xa - nx * reach), toY(c.a - ns * reach));
@@ -164,18 +133,6 @@ export function createMinimap(canvas, { force = false } = {}) {
       ctx.strokeStyle = waterEdge;
       ctx.lineWidth = 1.4;
       ctx.stroke();
-      // 잔물결 하이라이트
-      ctx.strokeStyle = STAGE.frozen ? 'rgba(255,255,255,0.65)' : 'rgba(229,248,255,0.5)';
-      ctx.lineWidth = 1.1;
-      const xm = pathX(sMid);
-      for (const off of [-11, 11]) {
-        const rx0 = xm + nx * (off - 3.5), rs0 = sMid + ns * (off - 3.5);
-        const rx1 = xm + nx * (off + 3.5), rs1 = sMid + ns * (off + 3.5);
-        ctx.beginPath();
-        ctx.moveTo(toX(rx0), toY(rs0));
-        ctx.lineTo(toX(rx1), toY(rs1));
-        ctx.stroke();
-      }
     }
 
     // 3b. 기본 길 + 갈림길 (갈림길 구간은 두 갈래로 분리해 가운데 둔덕이 보이게)
@@ -459,82 +416,7 @@ export function createMinimap(canvas, { force = false } = {}) {
     ctx.fill();
     ctx.restore();
 
-    ctx.restore(); // 초원 클립 종료
-
-    // 초원 영역 테두리
-    roundRectPath(ctx, mx, my, mw, mh, mr);
-    ctx.strokeStyle = '#7ea859';
-    ctx.lineWidth = 1.6;
-    ctx.stroke();
-
-    // 4. 오른쪽 전체 진행 막대 (아래 출발 -> 위 도착)
-    const rx = mx + mw + gap;
-    const flagY = my + 5;
-    const ry = my + 13;
-    const rh = mh - 16;
-    const rcx = rx + railW * 0.5;
-
-    // 꼭대기 도착 깃발 표식
-    ctx.strokeStyle = '#2a5626';
-    ctx.lineWidth = 1.4;
-    ctx.beginPath();
-    ctx.moveTo(rcx - 2.5, flagY + 5);
-    ctx.lineTo(rcx - 2.5, flagY - 3);
-    ctx.stroke();
-    ctx.fillStyle = '#e8502f';
-    ctx.beginPath();
-    ctx.moveTo(rcx - 2, flagY - 3);
-    ctx.lineTo(rcx + 4.5, flagY - 0.5);
-    ctx.lineTo(rcx - 2, flagY + 2);
-    ctx.closePath();
-    ctx.fill();
-
-    // 트랙 배경
-    roundRectPath(ctx, rx + 2, ry, railW - 4, rh, (railW - 4) * 0.5);
-    ctx.fillStyle = '#e8dec0';
-    ctx.fill();
-    ctx.strokeStyle = '#cfc096';
-    ctx.lineWidth = 1;
-    ctx.stroke();
-
-    // 구간별 요약 눈금 (다리, 진창, 갈림길, 장애물)
-    const railY = s => ry + rh * (1 - clamp(s / goal, 0, 1));
-    ctx.save();
-    roundRectPath(ctx, rx + 2, ry, railW - 4, rh, (railW - 4) * 0.5);
-    ctx.clip();
-
-    const drawSpanTick = (a, b, color) => {
-      const y1 = railY(b), y2 = railY(a);
-      ctx.fillStyle = color;
-      ctx.fillRect(rx + 2, y1, railW - 4, Math.max(2, y2 - y1));
-    };
-    for (const c of canals) drawSpanTick(c.a, c.b, '#5cb2db');
-    for (const [a, b] of bogs) drawSpanTick(a, b, '#7a4824');
-    for (const f of forks) drawSpanTick(f.a, f.b, '#6eb04d');
-
-    // 지나온 진행 막대 (꿀색)
-    const prog = clamp(ps / goal, 0, 1);
-    const fillH = rh * prog;
-    ctx.fillStyle = '#ffc62e';
-    ctx.fillRect(rx + 2, ry + rh - fillH, railW - 4, fillH);
     ctx.restore();
-
-    // 장애물 점 눈금 (앞쪽은 진하게, 지나온 쪽은 은은하게)
-    for (const o of movers) {
-      const myDot = railY(o.s);
-      ctx.fillStyle = o.s >= ps ? '#d94326' : '#b87616';
-      ctx.fillRect(rx + 3.2, myDot - 0.8, railW - 6.4, 1.6);
-    }
-
-    // 현재 전체 위치 구슬
-    const beadY = railY(ps);
-    ctx.fillStyle = '#e8502f';
-    ctx.strokeStyle = '#fffaec';
-    ctx.lineWidth = 1.8;
-    ctx.beginPath();
-    ctx.arc(rcx, beadY, compact ? 4.2 : 4.7, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.stroke();
   }
 
   return {

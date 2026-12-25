@@ -1,10 +1,13 @@
 import { CARGO_R, CARGO_NAME } from './stages.js';
 import assert from 'node:assert';
+import { waterSpotHint, lowWaterHint, stageHint } from './hints.js';
 import { createSim, autopilot, TUNE } from './sim.js';
 import { createAdapt } from './adapt.js';
 import { newSave, load, pickCar, buyOption, specOf, reward, record, lockedBy, isOpen, starsOf, STAGE_RATE, CARS } from './garage.js';
 import { height, moverAt, surfaceAt, pathX, pathYaw, setStage, inCanal, STAGE, WATER_Y, passGrade, downhillAt, partsAt, bridgeSway, fogAt } from './track.js';
 const DT = 1 / 120;
+// 오래 걸리는 묶음만 나눠 돌릴 때: node src/sim.test.js rough | car0 ~ car7 | rest. 인자가 없으면 전부 검사한다
+const part = process.argv[2], want = name => !part || part === name;
 const run = (sim, input, sec, until = () => false) => { for (let t = 0; t < sec && !until(); t += DT) sim.step(input(sim), DT); };
 
 // 웅덩이는 길 위에서 실제로 잠기고, 길 양옆은 물보다 높다
@@ -110,7 +113,7 @@ setStage(8); { const stop = s => { const m = createSim(); m.place(s); m.vz = -5;
   // 눈덩이: 양쪽 언덕을 오가고, 언덕 끝에서 느리고 길 가운데에서 빠르다
   for (const o of STAGE.movers) { const q = Array.from({ length: 401 }, (_, i) => moverAt(o, o.t * i / 400).side), v = q.slice(1).map((x, i) => [Math.abs(x - q[i]) / o.t * 400, Math.abs(x)]); assert(Math.min(...q) < -5.5 && Math.max(...q) > 5.5 && Math.abs(q[0] - q[400]) < 0.01); const mean = f => { const l = v.filter(([, x]) => f(x)); return l.reduce((a, [b]) => a + b, 0) / l.length; }; assert(mean(x => x < 2) > mean(x => x > 6) * 1.8); assert(Math.max(...v.map(([a]) => a)) < 7); } }
 // 울퉁불퉁한 길: 4코스부터 있고, 천천히 가면 짐이 남고 막 달리면 튀어 떨어진다. 1~3코스는 막 달려도 예전처럼 안 떨어진다
-{ const NAMES = Object.keys(CARGO_R), used = new Set(); let slow = 0, fast = 0;
+if (want('rough')) { const NAMES = Object.keys(CARGO_R), used = new Set(); let slow = 0, fast = 0;
   for (let i = 0; i < 9; i++) { setStage(i); assert.equal(!!STAGE.rough, i > 2); STAGE.cargo.forEach(([k]) => { assert(NAMES.includes(k) && CARGO_NAME[k], k); used.add(k); });
     for (const [a, b] of STAGE.rough ?? []) { for (const o of STAGE.movers ?? []) assert(o.s < a - 0.5 || o.s > b + 0.5, `${i + 1}단계 요철과 장애물이 겹침 ${o.s}`); for (const c of STAGE.canals) assert(b <= c.a - 4 || a >= c.b + 1, `${i + 1}단계 요철과 다리가 겹침 ${a}`); }
     const lose = (v, careful) => { let n = 0; for (const dx of [-0.3, 0.3]) for (const w of [0, 0.7]) { const m = createSim(specOf({ ...newSave(), car: 'classic' })); m.x += dx; run(m, q => autopilot(q, v + w, careful), 175, () => m.phase !== 'drive'); n += (m.cargo.length - m.kept()) / 4; } return n; };
@@ -151,7 +154,7 @@ assert(ratio < 1.3);
 // 모든 차의 순정 및 풀튜닝 완주 범위와 도움닫기 한계를 실제 물리로 검사한다.
 const ids = Object.keys(CARS), parts = ['rails', 'boiler', 'tires', 'springs'];
 const tuning = (car, opts = []) => specOf({ ...newSave(), car, opts: { [car]: opts } });
-for (const [k, car] of ids.entries()) for (const tuned of [false, true]) {
+for (const [k, car] of ids.entries()) if (want(`car${k}`)) for (const tuned of [false, true]) {
   const spec = tuning(car, tuned ? parts : []), last = 4 * (k + 1) + (tuned ? 2 : 0);
   for (let i = 0; i < Math.min(last, 20); i++) {
     setStage(i);
@@ -215,6 +218,10 @@ for (let i = 14; i < 20; i++) {
   assert(STAGE.goal >= distances[i - 14] && STAGE.goal * 10 >= prev * 11);
   prev = STAGE.goal;
   assert.equal(STAGE.minimap, true);
+  // 뒤쪽에도 물웅덩이와 진창이 고르게 있고, 웅덩이는 실제로 물이다
+  let water = 77; for (const p of STAGE.puddles) { assert.equal(surfaceAt(pathX(p), -p), 'water', `${i + 1}코스 웅덩이 ${p}`); assert(p - water <= 130, `${i + 1}코스 물 간격 ${p - water}`); water = p; }
+  assert(STAGE.goal - water <= 130 && STAGE.bogs.length >= 2, `${i + 1}코스 마지막 물 ${water}`);
+  for (const [a, b] of STAGE.bogs) assert.equal(surfaceAt(pathX((a + b) / 2), -(a + b) / 2), 'bog');
   assert(STAGE.hills.length >= 2);
   const found = STAGE.farmMovers.map(o => o.kind);
   if (STAGE.canals.some(c => c.sway)) found.push('sway');
@@ -269,4 +276,14 @@ setStage(18);
   assert.equal(fogAt((a + b) / 2), 1);
   assert.equal(fogAt(a - 6), 0);
 }
+// 물 안내: 첫 코스들은 미리 알려 주고, 웅덩이 안에서는 누르는 법, 부족하면 경고, 가득하면 조용하다
+setStage(0);
+{ const m = createSim(), at = (s, steam) => { m.place(s); m.steam = steam; m.surface = surfaceAt(m.x, m.z); return m; };
+  assert.match(waterSpotHint(at(52, 80), true, true), /물웅덩이/); assert.equal(waterSpotHint(at(52, 80), true, false), '');
+  assert.match(waterSpotHint(at(68, 40), true, false), /물방울 버튼/); assert.match(waterSpotHint(at(68, 40), false, false), /Space/);
+  assert.equal(waterSpotHint(at(68, 100), true, true), ''); assert.match(lowWaterHint(at(100, 20), true), /부족/); assert.equal(lowWaterHint(at(100, 80), true), ''); }
+setStage(8); { const m = createSim(); m.steam = 5; assert.match(lowWaterHint(m, true), /눈/); }
+// 고개 안내: 튜닝으로 되면 부품을, 안 되면 넘을 수 있는 차를 추천한다
+{ const say = i => { setStage(i); const m = createSim(); m.place(90); return stageHint(m, newSave()); };
+  assert.match(say(4), /큰 물통/); assert.match(say(6), /귤색/); assert.match(say(19), /은빛/); }
 console.log('sim 테스트 통과');

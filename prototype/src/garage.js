@@ -1,21 +1,21 @@
 // 차고: 차량, 옵션, 지갑. three.js와 DOM에 의존하지 않아 node에서 테스트한다.
 // slip: 고속 기어로 진흙을 밟을 때 남는 힘, power: 가속, top: 최고 속도, steamUse: 증기 소모, wall: 난간 높이, mud: 진흙 접지 보정(0~1), soft: 짐칸에 전해지는 흔들림
 export const CARS = {
-  cub: { name: '크림 꼬마 픽업', desc: '힘이 약해요. 진흙 오르막은 저속 기어', price: 0, color: 0xeedfb8, alt: 0xd9432f, spec: { climb: 0.300, power: 0.65, top: 0.72, steamUse: 1, wall: 0.4, slip: 0.2 } },
+  cub: { name: '크림 꼬마 픽업', desc: '힘이 약해요. 진흙 오르막에서는 저속 기어를 쓰세요', price: 0, color: 0xeedfb8, alt: 0xd9432f, spec: { climb: 0.300, power: 0.65, top: 0.72, steamUse: 1, wall: 0.4, slip: 0.2 } },
   mini: { name: '귤색 동글 픽업', desc: '힘이 조금 더 좋아요', price: 3000, color: 0xf29b26, alt: 0x8fcdb4, spec: { climb: 0.375, power: 0.82, top: 0.86, steamUse: 0.9, wall: 0.4 } },
-  classic: { name: '하늘색 클래식 픽업', desc: '빠르고 증기를 아껴요', price: 6700, color: 0x74b3c6, alt: 0xc9574a, spec: { climb: 0.450, power: 1.08, top: 1.08, steamUse: 0.8, wall: 0.4 } },
+  classic: { name: '하늘색 클래식 픽업', desc: '빠르고 물을 아껴 써요', price: 6700, color: 0x74b3c6, alt: 0xc9574a, spec: { climb: 0.450, power: 1.08, top: 1.08, steamUse: 0.8, wall: 0.4 } },
   // 여기부터 새 차. 뒤로 갈수록 세다
   trail: { name: '올리브 모험 픽업', desc: '새 차! 깊은 진창을 헤쳐 가요', price: 11000, color: 0x8a9a4b, alt: 0xd96a32, spec: { climb: 0.525, power: 1.15, top: 1.1, steamUse: 0.72, wall: 0.42 } },
   prism: { name: '은빛 각진 픽업', desc: '새 차! 더 깊은 진창도 문제없어요', price: 15300, color: 0xc4ccd2, alt: 0x6d5fa8, spec: { climb: 0.600, power: 1.22, top: 1.14, steamUse: 0.66, wall: 0.43 } },
   bigboy: { name: '파랑 왕발 픽업', desc: '새 차! 큰 덩치로 밀고 가요', price: 19500, color: 0x2f6fc4, alt: 0xc23b3b, spec: { climb: 0.675, power: 1.3, top: 1.18, steamUse: 0.6, wall: 0.45 } },
   hiker: { name: '주황 탐험 픽업', desc: '새 차! 험한 길에 강해요', price: 22000, color: 0xe8762c, alt: 0x2f8f7f, spec: { climb: 0.750, power: 1.4, top: 1.22, steamUse: 0.52, wall: 0.47 } },
-  porter: { name: '하얀 일꾼 트럭', desc: '힘이 세고 증기를 아끼는 일꾼이에요', price: 26000, color: 0xf4f6f4, alt: 0x3a7bd5, spec: { climb: 0.825, power: 1.5, top: 1.26, steamUse: 0.42, wall: 0.52 } },
+  porter: { name: '하얀 일꾼 트럭', desc: '힘이 세고 물을 아껴 쓰는 일꾼이에요', price: 26000, color: 0xf4f6f4, alt: 0x3a7bd5, spec: { climb: 0.825, power: 1.5, top: 1.26, steamUse: 0.42, wall: 0.52 } },
 };
 export const OPTIONS = {
   rails: { name: '높은 난간', desc: '짐이 덜 떨어져요', price: 400 },
-  boiler: { name: '큰 증기통', desc: '증기가 오래 가고 오르막에서 힘이 세져요', price: 500 },
+  boiler: { name: '큰 물통', desc: '물이 오래가고 오르막에서 힘이 세져요', price: 500 },
   tires: { name: '진흙 타이어', desc: '진흙에서 덜 미끄러지고 오르막을 더 잘 올라요', price: 500 },
-  springs: { name: '튼튼한 서스펜션', desc: '짐이 덜 출렁여요', price: 600 },
+  springs: { name: '튼튼한 서스펜션', desc: '짐이 덜 흔들려요', price: 600 },
   paint: { name: '새 색칠', desc: '색만 바꿔요', price: 200 },
 };
 export const STAGE_RATE = [1, 1.3, 1.5, 2, 2.5, 3, 3.5, 4, 4.5, 5, 5.5, 6, 6.5, 7, 7.5, 8, 8.5, 9, 9.5, 10];

@@ -35,7 +35,7 @@ export const STAGES = [
     cargo: [['cabbage', 0, -0.17], ['cucumber', -0.3, 0.29], ['radish', 0.3, 0.29], ['pepper', 0, 0.3], ['eggplant', -0.3, -0.35]],
   },
   {
-    title: '폭풍우 호박밭', intro: '마지막 배달. 폭풍우를 뚫고 호박 집까지<br>바람이 세고 다리 다섯 개가 좁고 기울었어요.', theme: 'storm',
+    title: '폭풍우 호박밭', intro: '폭풍우를 뚫고 호박 집까지 달려요.<br>바람이 세고, 다리 다섯 개는 좁고 기울었어요.', theme: 'storm',
     rough: [[14, 28], [50, 57], [174, 182], [207, 216]], ridge: 0.12, jolt: 1.05,
     goal: 262, limit: 160, climbSlip: 0.2, wind: 3.2, wave: [7.5, 0.05, 2.6, 0.11, 0.3], climb: [88, 112, 3.2], mud: [86, 91, 110, 116], gravel: [12, 18, 28, 34], pond: [58, 64, 74, 81], puddles: [119, 181, 246],
     canals: [{ a: 34, b: 48, half: 1.45, arch: 0.8, bank: 0.08 }, { a: 124, b: 140, half: 1.5, arch: 1, bank: -0.08 }, { a: 154, b: 170, half: 1.4, arch: 0.3, bank: 0.12 }, { a: 186, b: 204, half: 1.35, arch: 1.2, bank: -0.06 }, { a: 220, b: 235, half: 1.35, arch: 0.4, bank: 0.1 }],
@@ -72,7 +72,7 @@ export const STAGES = [
     cargo: [['pear', -0.27, -0.3], ['grape', 0.27, -0.3], ['apple', -0.27, 0.02], ['zucchini', 0.27, 0.02], ['eggplant', -0.27, 0.31], ['pear', 0.27, 0.31]],
   },
   {
-    title: '첫눈 온 텃밭', intro: '밤새 첫눈이 내려 웅덩이까지 꽁꽁 얼었어요.<br>얼음에서는 미리 줄이고, 언덕을 오가는 눈덩이를 조심하세요.', theme: 'snow', frozen: true,
+    title: '첫눈 온 텃밭', intro: '밤새 첫눈이 내려 웅덩이까지 꽁꽁 얼었어요.<br>빙판에서는 미리 속도를 줄이고, 언덕을 오가는 눈덩이를 조심하세요.', theme: 'snow', frozen: true,
     rough: [[12, 24], [56, 63], [125, 132], [214, 224]], ridge: 0.135, jolt: 1.1,
     goal: 272, limit: 170, climbSlip: 0.2, wind: 1.4, wave: [7, 0.042, 2.4, 0.1, 1.3], climb: [96, 122, 2.8], mud: [95, 100, 118, 124], gravel: [12, 17, 26, 31], pond: [64, 70, 80, 87],
     ice: [[36, 38, 52, 54], [156, 158, 176, 178], [226, 228, 246, 248]],
@@ -85,16 +85,16 @@ export const STAGES = [
   long({ title: '진창 마을길', intro: '길이 둘로 갈라지고 깊은 진창이 가로막아요.<br>갈림길에서는 물이 있는 쪽을 고를 수 있어요.', theme: 'meadow', goal: 300, limit: 150,
     forks: [{ a: 126, b: 164, water: 1 }], bogs: [[176, 196]], canals: [[212, 224]], movers: [['chestnut', 250], ['chestnut', 264]], puddles: [278],
     cargo: ['grape', 'apple', 'pear', 'tomato', 'cucumber'] }),
-  long({ title: '별빛 돌밭길', intro: '갈림길 두 번과 돌밭이 기다려요.<br>고개에 오르기 전 증기를 채워 두세요.', theme: 'night', goal: 340, limit: 170,
+  long({ title: '별빛 돌밭길', intro: '갈림길 두 번과 돌밭이 기다려요.<br>고개에 오르기 전에 물을 가득 보충하세요.', theme: 'night', goal: 340, limit: 170,
     forks: [{ a: 126, b: 164, water: -1 }, { a: 282, b: 318, water: 1 }], bogs: [[174, 196]], canals: [[252, 266]], rocks: [[210, 1], [224, -1], [238, 1]], puddles: [],
     cargo: ['squash', 'zucchini', 'pepper', 'grape', 'eggplant'] }),
-  long({ title: '비바람 고갯길', intro: '비바람 속에 진창이 두 곳이에요.<br>옆바람을 버티며 천천히 다리를 건너세요.', theme: 'storm', goal: 380, limit: 190, wind: 2.4,
+  long({ title: '비바람 고갯길', intro: '비바람이 몰아치고 진창이 두 곳 있어요.<br>옆바람을 버티며 천천히 다리를 건너세요.', theme: 'storm', goal: 380, limit: 190, wind: 2.4,
     forks: [{ a: 184, b: 222, water: 1 }, { a: 330, b: 366, water: -1 }], bogs: [[128, 150], [272, 294]], canals: [[160, 173], [308, 320]], movers: [['snail', 236], ['snail', 248]], puddles: [261],
     cargo: ['cabbage', 'radish', 'apple', 'pear', 'pepper', 'grape'] }),
-  long({ title: '단풍 험한 골', intro: '긴 산길에 다람쥐, 다리, 진창이 번갈아 나와요.<br>물을 만나면 꼭 채워 두세요.', theme: 'autumn', goal: 420, limit: 210,
+  long({ title: '단풍 험한 골', intro: '긴 산길에 다람쥐, 다리, 진창이 번갈아 나와요.<br>물웅덩이를 만나면 꼭 물을 보충하세요.', theme: 'autumn', goal: 420, limit: 210,
     forks: [{ a: 126, b: 162, water: -1 }, { a: 272, b: 310, water: 1 }], bogs: [[172, 194], [350, 374]], canals: [[204, 217], [322, 336]], movers: [['squirrel', 232], ['squirrel', 246]], puddles: [260, 392],
     cargo: ['squash', 'apple', 'pear', 'grape', 'eggplant', 'zucchini'] }),
-  long({ title: '꿀송이 대장정', intro: '농장에서 가장 멀고 험한 배달이에요.<br>샤인머스캣을 끝까지 지켜 주세요.', theme: 'oak', goal: 460, limit: 230, wind: 1.6,
+  long({ title: '꿀송이 대장정', intro: '갈림길을 세 번 지나는 길고 험한 배달이에요.<br>샤인머스캣을 끝까지 지켜 주세요.', theme: 'oak', goal: 460, limit: 230, wind: 1.6,
     forks: [{ a: 126, b: 162, water: 1 }, { a: 272, b: 310, water: -1 }, { a: 408, b: 440, water: 1 }], bogs: [[172, 196], [322, 346]], canals: [[206, 220], [388, 400]], movers: [['acorn', 232], ['acorn', 246]], rocks: [[360, 1], [374, -1]], puddles: [260],
     cargo: ['grape', 'grape', 'squash', 'apple', 'pear', 'grape'] }),
   hillside('농장 문 앞 고개', 506, 'meadow', 'gate'),
@@ -146,7 +146,16 @@ function hillside(title, goal, theme, ...kinds) {
     .map((o, i) => ({ ...o, t: o.kind === 'gate' || o.kind === 'duck' ? 12 : 7, p: i * 0.23, dir: 1 }));
   stage.fogZones = mist ? [[mist.s - 12, mist.s + 22]] : [];
   stage.hills = hills.map(s => [s - 28, s - 4, s, s + 22, 6]);
-  stage.checkpoints = [...new Set([...stage.checkpoints, ...spots.map(o => o.s - (o.kind === 'fog' ? 20 : 13)), ...hills.map(s => s + 28)])]
+  // 언덕, 장애물, 다리, 안개를 피해 빈 곳에 물웅덩이와 진창을 번갈아 놓는다
+  const busy = [[0, 124], [goal - 16, goal], ...stage.hills.map(([a, , , d]) => [a - 2, d + 2]), ...stage.farmMovers.map(o => [o.s - 14, o.s + 8]),
+    ...stage.canals.map(c => [c.a - 11, c.b + 6]), ...stage.fogZones.map(([a, b]) => [a - 6, b + 6])];
+  const free = (a, b) => busy.every(([x, y]) => b < x || a > y);
+  let water = 77, bog = 60;
+  for (let s = 125; s < goal; s++) {
+    if (s - water >= 48 && free(s - 5, s + 5)) { stage.puddles.push(s); busy.push([s - 5, s + 5]); water = s; }
+    else if (s - bog >= 90 && s - water < 40 && free(s, s + 12)) { stage.bogs.push([s, s + 12]); busy.push([s - 2, s + 14]); bog = s; }
+  }
+  stage.checkpoints = [...new Set([...stage.checkpoints, ...stage.bogs.map(([, b]) => b + 2), ...spots.map(o => o.s - (o.kind === 'fog' ? 20 : 13)), ...hills.map(s => s + 28)])]
     .filter(s => spots.every(o => o.kind === 'sway' ? Math.abs(o.s - s) > 10 : o.kind === 'fog' ? s < o.s - 12 || s > o.s + 22 : Math.abs(o.s - s) > 7)).sort((a, b) => a - b);
   return stage;
 }

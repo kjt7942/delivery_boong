@@ -55,11 +55,11 @@ export function createMenu({ save, stageNo, hdr, phone, start, home, bought }) {
     const hazard = s.hills
       ? [s.farmMovers?.length > 1 ? '농장 문·오리 가족·통나무' : kinds[mover?.kind], s.canals.some(c => c.sway) && '흔들다리', s.fogZones.length && '안개', '오르막·내리막'].filter(Boolean).join(', ')
       : mover ? `${kinds[mover.kind]}${s.soggy ? ', 질퍽한 길' : ''}${s.ice ? '와 빙판' : ''}`
-        : s.wind ? `옆바람, 다리 ${s.canals.length}개` : `다리 ${s.canals.length}개`;
+        : s.wind ? `옆바람, 다리 ${s.canals.length}개` : s.canals.length ? `다리 ${s.canals.length}개` : '진흙 오르막';
     $('facts').replaceChildren(
       fact(Object.entries(count).flatMap(([k, n]) => Array.from({ length: n }, () => el('i', { className: `veg ${k}`, title: CARGO_NAME[k], role: 'img', ariaLabel: CARGO_NAME[k] }))), ''),
       fact('time', best ? `${s.limit}초 (최고 ${best.time}초)` : `${s.limit}초`),
-      fact(mover ? 'mover' : s.wind ? 'wind' : 'bridge', hazard),
+      fact(mover || !s.canals.length ? 'mover' : s.wind ? 'wind' : 'bridge', hazard),
       fact('coin', `보상 ${STAGE_RATE[course] ?? STAGE_RATE.at(-1)}배`));
     [...$('pins').children].forEach((p, i) => { p.setAttribute('aria-pressed', i === course); p.querySelector('b span').textContent = isOpen(save, i) ? i + 1 : '🔒'; });
     const open_ = isOpen(save, course), go = $('start-course');
