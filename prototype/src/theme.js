@@ -25,6 +25,7 @@ export const THEMES = {
   // 한여름 한낮: 짙푸른 하늘과 흰 구름, 높은 해. 마른 흙길과 짙은 풀빛 (10코스부터)
   clearHill: { fog: 0xc3d5dc, fogD: 0.0048, sun: 0xffe6b8, sunI: 9.2, dir: [0.68, 0.5, -0.72], skyTop: [0.09, 0.29, 0.68], hemi: [0xbad0ee, 0x665a34, 1.0], env: 0.46, exposure: 1.06, cloud: 0.42, hill: 0x6d8f4e, heap: true, glow: 0.42, ray: 0.34, thru: 1, sat: 1.05, soft: 0.005 }, // 농장 문 앞: 볕 좋은 봄날 오전
   clearRise: { fog: 0xe4c2b4, fogD: 0.0066, sun: 0xffbd90, sunI: 9.4, dir: [-0.42, 0.36, -1], skyTop: [0.2, 0.38, 0.76], hemi: [0xbcc6ea, 0x6a4a3c, 1.0], env: 0.4, exposure: 1.1, cloud: 0.42, hill: 0x7c8a72, glow: 0.46, ray: 0.42, thru: 1, sat: 1.05, soft: 0.005 }, // 오리 가족: 분홍빛 물안개 낀 아침
+  clearHarvest: { fog: 0xcfcfc2, fogD: 0.0052, sun: 0xffdca4, sunI: 9.4, dir: [-0.6, 0.6, -0.72], skyTop: [0.06, 0.23, 0.6], hemi: [0xb4c8ec, 0x74542e, 1.0], env: 0.44, exposure: 1.07, cloud: 0.5, hill: 0xa08248, autumn: true, dry: 0.85, glow: 0.4, ray: 0.34, thru: 1, sat: 1.06, soft: 0.005 }, // 통나무 골: 하늘 높은 가을 한낮
   clearSummer: { fog: 0xb4cbdc, fogD: 0.005, sun: 0xfff0d6, sunI: 9, dir: [0.5, 0.78, -0.72], skyTop: [0.07, 0.25, 0.64], hemi: [0xb4cef0, 0x66573a, 1.0], env: 0.5, exposure: 1.04, cloud: 0.3, hill: 0x4c7444, heap: true, glow: 0.36, ray: 0.26, thru: 1, sat: 1.05, soft: 0.005 },
   autumn: { fog: 0xe8bd86, fogD: 0.0074, sun: 0xffc070, sunI: 6.2, dir: [0.55, 0.5, -0.9], skyTop: [0.22, 0.42, 0.72], hemi: [0xd8c8b8, 0x80502a, 1.2], env: 0.45, exposure: 1.05, cloud: 0.5, hill: 0xb0683a, autumn: true },
   // 7코스 가을 한낮: 높고 파란 하늘, 비스듬한 금빛 햇살, 바랜 풀과 은빛 억새

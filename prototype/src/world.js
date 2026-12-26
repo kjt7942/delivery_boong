@@ -10,7 +10,7 @@ import { createWater } from './water.js';
 import { grassTufts, wildflowers, ferns, plantMat, cabbageLeaves, deadLeaves, leeks, twigs } from './plants.js';
 import { PAD_TALL, corns, gourd, gourdFlowers, gourdLeaves, gourdStem, gourdVine } from './gourds.js';
 import { duck } from './ducks.js';
-import { farmGate } from './farmyard.js';
+import { farmGate, rollingLog } from './farmyard.js';
 import { sign } from './movers.js';
 import { BUTTERFLIES, bamboo, boardMat, bridgeBoard, jarSkin, planks, rope, ropeKnot, ropeMat, slab, wingSkin } from './crafts.js';
 import { LANE_L, LANE_S0, LANE_W, leafLitter, trackMap } from './traces.js';
@@ -267,9 +267,9 @@ function farmHazards(scene) {
         bird.scale.setScalar(i ? 0.6 : 1);
       });
     }
-    const log = new THREE.Group(); scene.add(log);
-    mesh(log, new THREE.CylinderGeometry(0.58, 0.63, 2.4, 12), oak).rotation.x = Math.PI / 2;
-    for (const side of [-1, 1]) {
+    const log = THRU ? rollingLog({ map: tex('bark.webp', true), normalMap: tex('bark_n.webp') }, FINE) : new THREE.Group(); scene.add(log);
+    if (!THRU) mesh(log, new THREE.CylinderGeometry(0.58, 0.63, 2.4, 12), oak).rotation.x = Math.PI / 2;
+    if (!THRU) for (const side of [-1, 1]) {
       mesh(log, new THREE.CylinderGeometry(0.53, 0.53, 0.04, 24), cut, 0, 0, side * 1.2).rotation.x = Math.PI / 2;
       for (const r of [0.19, 0.34, 0.45]) mesh(log, new THREE.TorusGeometry(r, 0.014, 6, 24), oak, 0.05, -0.03, side * 1.23);
     }
