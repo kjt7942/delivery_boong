@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { snowball } from './rollers.js';
 import { dye } from './snail.js';
+import { beeBody, beeWings, buildHives } from './bees.js';
 import { finePaddies, fineRamps } from './levee.js';
 import { STAGE, RAMP, base, canalWater, deck, ground, height, leveeOff, noise, pathDist, pathDx, pathX, pathYaw } from './track.js';
 
@@ -103,13 +104,13 @@ function avalanche(scene) {
 }
 
 // 벌통이 놓인 길가와, 뒤쫓는 벌떼
-function apiary(scene, phone) {
+function apiary(scene, phone, fine) {
   if (!STAGE.bees?.length) return () => {};
   if (STAGE.frozen) return avalanche(scene);
-  const box = [], lid = [], slot = [];
-  for (const [a, b] of STAGE.bees) for (let s = a - 3, i = 0; s < b; s += 7, i++) { const side = (i % 2 ? 1 : -1) * 4.9, [x, z] = at(s, side), y = ground(x, z), r = pathYaw(s) + (noise(s, 3) - 0.5) * 0.5, n = 1 + Math.round(noise(s, 7) * 1.4); for (let k = 0; k < n; k++) box.push(mat4(x, y + 0.42 + k * 0.62, z, 0, r, 0, 1.15, 0.58, 0.95)); lid.push(mat4(x, y + 0.18 + n * 0.62, z, 0, r, 0, 1.3, 0.12, 1.1)); slot.push(mat4(x + Math.sin(r) * 0.48, y + 0.26, z + Math.cos(r) * 0.48, 0, r, 0, 0.6, 0.09, 0.03)); }
+  const box = [], lid = [], slot = [], hives = [];
+  for (const [a, b] of STAGE.bees) for (let s = a - 3, i = 0; s < b; s += 7, i++) { const side = (i % 2 ? 1 : -1) * 4.9, [x, z] = at(s, side), y = ground(x, z), r = pathYaw(s) + (noise(s, 3) - 0.5) * 0.5, n = 1 + Math.round(noise(s, 7) * 1.4); hives.push({ x, y: Math.max(y, ground(x + 0.4, z), ground(x - 0.4, z), ground(x, z + 0.4)), z, r, n, k: hives.length }); for (let k = 0; k < n; k++) box.push(mat4(x, y + 0.42 + k * 0.62, z, 0, r, 0, 1.15, 0.58, 0.95)); lid.push(mat4(x, y + 0.18 + n * 0.62, z, 0, r, 0, 1.3, 0.12, 1.1)); slot.push(mat4(x + Math.sin(r) * 0.48, y + 0.26, z + Math.cos(r) * 0.48, 0, r, 0, 0.6, 0.09, 0.03)); }
   const cube = new THREE.BoxGeometry(1, 1, 1), plain = o => new THREE.MeshStandardMaterial({ roughness: 0.75, ...o });
-  many(scene, cube, plain(), box, (k, i) => k.set([0xf3e6c4, 0xf2c14e, 0xbfd8c8][i % 3])); many(scene, cube, plain({ color: 0x8a5a34 }), lid); many(scene, cube, plain({ color: 0x2a1a10 }), slot);
+  if (fine) buildHives(scene, hives, !phone); else { many(scene, cube, plain(), box, (k, i) => k.set([0xf3e6c4, 0xf2c14e, 0xbfd8c8][i % 3])); many(scene, cube, plain({ color: 0x8a5a34 }), lid); many(scene, cube, plain({ color: 0x2a1a10 }), slot); }
   // 벌: 앞(+z)부터 머리, 솜털 가슴, 줄무늬 배. 날개는 두 쌍이고 투명하다
   const ball = (r, w, h, l, z, y, c) => dye(new THREE.SphereGeometry(r, w, h).rotateX(Math.PI / 2).scale(1, 0.95, l).translate(0, y, z).toNonIndexed(), c);
   const tail = ball(0.088, 10, 12, 1.6, -0.12, -0.015, 0xf7a91a), p = tail.attributes.position, c = new THREE.Color();
@@ -118,8 +119,9 @@ function apiary(scene, phone) {
   const body = mergeGeometries([tail, ball(0.075, 9, 7, 1, 0.045, 0.02, 0xe8b04a), ball(0.052, 8, 6, 0.9, 0.135, 0.01, 0x2b1c12), ...[-1, 1].map(d => ball(0.02, 5, 4, 1, 0.155, 0.02, 0x070504).translate(d * 0.042, 0, 0)), feeler(-1), feeler(1)]);
   const wing = (r, z, tilt) => new THREE.CircleGeometry(r, 10).scale(1, 0.48, 1).rotateX(-Math.PI / 2).translate(r * 0.95, 0, 0).rotateY(tilt).rotateZ(0.35).translate(0.03, 0.08, z), pair = [wing(0.13, 0.05, 0.35), wing(0.09, 0.01, 0.75)];
   const N = phone ? 26 : 44, wings = mergeGeometries([...pair, ...pair.map(g => g.clone().scale(-1, 1, 1))]);
-  const swarm = new THREE.InstancedMesh(body, std({ roughness: 0.5 }), N), air = new THREE.InstancedMesh(wings, new THREE.MeshStandardMaterial({ color: 0xffffff, transparent: true, opacity: 0.62, roughness: 0.25, side: THREE.DoubleSide, depthWrite: false }), N);
-  swarm.frustumCulled = air.frustumCulled = false; swarm.castShadow = true; scene.add(swarm, air); let near = 0;
+  const [thin, film] = fine ? beeWings() : [];
+  const swarm = new THREE.InstancedMesh(fine ? beeBody(!phone) : body, std({ roughness: 0.5, ...(fine && { side: THREE.DoubleSide }) }), N), air = new THREE.InstancedMesh(thin ?? wings, film ?? new THREE.MeshStandardMaterial({ color: 0xffffff, transparent: true, opacity: 0.62, roughness: 0.25, side: THREE.DoubleSide, depthWrite: false }), N);
+  swarm.frustumCulled = air.frustumCulled = false; swarm.castShadow = true; swarm.name = 'bees'; if (fine) air.renderOrder = 2; scene.add(swarm, air); let near = 0;
   return (t, s, sim) => {
     const zone = STAGE.bees.find(([a, b]) => s > a - 40 && s < b); swarm.visible = air.visible = !!zone; if (!zone) return;
     // 쫓기 전에는 벌통 둘레를 맴돌고, 쫓을 때는 길을 따라 온다. 가까울수록 차를 에워싼다
@@ -133,6 +135,6 @@ function apiary(scene, phone) {
 }
 
 export function buildPaddies(scene, phone, theme) {
-  const ticks = [theme.thru ? finePaddies(scene, phone, theme) : paddies(scene, phone), theme.thru ? fineRamps(scene) : ramps(scene), apiary(scene, phone)];
+  const ticks = [theme.thru ? finePaddies(scene, phone, theme) : paddies(scene, phone), theme.thru ? fineRamps(scene) : ramps(scene), apiary(scene, phone, theme.thru)];
   return (time, sim) => { for (const tick of ticks) tick(time, -sim.z, sim); };
 }
