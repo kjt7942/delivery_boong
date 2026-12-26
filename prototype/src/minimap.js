@@ -33,7 +33,7 @@ function safePartsAt(o, time) {
   }
 }
 
-export function createMinimap(canvas, { force = false } = {}) {
+export function createMinimap(canvas) {
   if (!canvas) return { update() {}, resize() {} };
   const ctx = canvas.getContext('2d');
   let pw = 0, ph = 0, w = 0, h = 0, dpr = 1, stale = true;
@@ -57,7 +57,7 @@ export function createMinimap(canvas, { force = false } = {}) {
   }
 
   function update(sim, drive) {
-    const show = Boolean(drive && (STAGE?.minimap || force));
+    const show = Boolean(drive);
     if (canvas.hidden === show) canvas.hidden = !show;
     if (!show || !syncSize()) return;
 
@@ -186,6 +186,27 @@ export function createMinimap(canvas, { force = false } = {}) {
     ctx.strokeStyle = '#7fb84a';
     for (const [a, b] of STAGE.fields ?? []) if (b >= sMin - 4 && a <= sMax + 4 && traceSpan(a, b, null)) ctx.stroke();
 
+    // 진흙 구간(STAGE.mud)과 울퉁불퉁한 구간(STAGE.rough, 바위 지름길 안쪽은 제외)
+    if (STAGE.mud) {
+      const [m0, m1, m2, m3] = STAGE.mud;
+      const ma = (m0 + m1) * 0.5, mb = (m2 + m3) * 0.5;
+      if (mb >= sMin - 4 && ma <= sMax + 4) {
+        ctx.strokeStyle = '#8e5c32';
+        ctx.lineWidth = roadW * 0.88;
+        if (traceSpan(ma, mb, null)) ctx.stroke();
+      }
+    }
+    for (const [a, b] of STAGE.rough ?? []) {
+      if (b < sMin - 4 || a > sMax + 4 || loops.some(f => a >= f.a && b <= f.b)) continue;
+      ctx.save();
+      ctx.strokeStyle = '#7d766a';
+      ctx.lineWidth = roadW * 0.8;
+      ctx.lineCap = 'butt';
+      ctx.setLineDash([3, 2.5]);
+      if (traceSpan(a, b, null)) ctx.stroke();
+      ctx.restore();
+    }
+
     // 3c. 갈림길 세부 표시 (물 쪽에 파란 웅덩이 + 물방울, 반대쪽에 진흙길)
     for (const f of visForks) {
       const wDir = f.water >= 0 ? 1 : -1;
@@ -219,7 +240,12 @@ export function createMinimap(canvas, { force = false } = {}) {
     if (STAGE.pond) {
       const [, p1, p2] = STAGE.pond;
       if (p2 >= sMin - 4 && p1 <= sMax + 4) {
-        ctx.strokeStyle = STAGE.frozen ? '#d2f0ff' : '#4ea9d6';
+        if (STAGE.frozen) {
+          ctx.strokeStyle = '#68aed0';
+          ctx.lineWidth = roadW * 1.15 + 2.2;
+          if (traceSpan(p1, p2, null)) ctx.stroke();
+        }
+        ctx.strokeStyle = STAGE.frozen ? '#c5ebff' : '#4ea9d6';
         ctx.lineWidth = roadW * 1.15;
         if (traceSpan(p1, p2, null)) ctx.stroke();
       }
@@ -234,8 +260,11 @@ export function createMinimap(canvas, { force = false } = {}) {
     }
     for (const q of iceList) {
       if (q[3] < sMin - 4 || q[0] > sMax + 4) continue;
-      ctx.strokeStyle = 'rgba(222, 246, 255, 0.85)';
-      ctx.lineWidth = roadW * 0.95;
+      ctx.strokeStyle = '#68aed0';
+      ctx.lineWidth = roadW * 1.05;
+      if (traceSpan(q[0], q[3], null)) ctx.stroke();
+      ctx.strokeStyle = '#dcf5ff';
+      ctx.lineWidth = roadW * 0.78;
       if (traceSpan(q[0], q[3], null)) ctx.stroke();
     }
 

@@ -124,7 +124,7 @@
   #pin { position: absolute; left: 0; top: 0; display: flex; align-items: center; gap: 7px; margin: -19px 0 0 -19px; min-height: 38px; padding: 0 13px 0 10px; border-radius: 19px; background: #1d2b1799; font-size: 16px; font-variant-numeric: tabular-nums; white-space: nowrap; }
   #hint { position: absolute; left: 50%; bottom: calc(var(--b) + 24px); translate: -50% 0; padding: 11px 24px; border-radius: 24px; background: var(--cream); color: var(--ink); font-size: 19px; opacity: 0; transition: opacity .3s; width: max-content; max-width: min(600px, calc(100vw - 36px)); text-align: center; text-wrap: balance; box-shadow: 0 6px 20px #14200e55; }
   #hint.warn { background: #c93a1b; color: #fff; }
-  #minimap { position: absolute; inset: auto; right: var(--r); top: calc(var(--t) + 66px); width: 124px; height: 208px; opacity: .88; pointer-events: none; }
+  #minimap { position: absolute; inset: auto; right: var(--r); top: calc(var(--t) + 66px); width: 124px; height: 208px; opacity: .9; pointer-events: none; filter: drop-shadow(0 1px 2px #14200e73); }
 
   .pad { display: none; position: fixed; } .touch.playing .pad { display: grid; } .touch.playing:has(#hud[hidden], #card:not([hidden])) .pad { display: none; }
   .pad { bottom: 0; width: 50%; height: 72%; } #steer { left: 0; } #pedals { right: 0; } .swapped #steer { left: auto; right: 0; } .swapped #pedals { right: auto; left: 0; }
