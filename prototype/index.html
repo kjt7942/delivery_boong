@@ -134,6 +134,15 @@
   #pedals span { position: absolute; display: grid; place-content: center; justify-items: center; text-align: center; border-radius: 50%; line-height: 1.15; }
   #low { right: calc(var(--r) + 6px); bottom: calc(var(--b) + 8px); width: 108px; height: 108px; background: #ffc62ee6; color: var(--ink); font-size: 22px; box-shadow: 0 5px 0 #b9780899; } #low small { font-size: 12.5px; } #low.on { transform: translateY(4px); background: var(--cream); box-shadow: 0 1px 0 #b9780899; }
   #stop { right: calc(var(--r) + 62px); bottom: calc(var(--b) + 126px); width: 82px; height: 82px; background: #1d2b17b3; border: 3px solid #ffffff59; color: #fff; font-size: 14px; } #stop svg { width: 20px; height: 20px; } #stop.on { background: var(--cream); color: var(--leaf-deep); }
+  /* 기어 조작: 좌우 핸들과 네 칸 레버. 낮은 가로 화면에서는 칸(--g)이 줄어든다 */
+  #wheel, #gear { display: none; position: absolute; background: #1d2b178c; border: 3px solid #ffffff59; } .lever #wheel, .lever #gear { display: block; } .lever :is(#stick, #low, #stop) { display: none; }
+  #wheel { left: calc(var(--l) + 6px); bottom: calc(var(--b) + 26px); width: 178px; height: 84px; border-radius: 42px; } .swapped #wheel { left: auto; right: calc(var(--r) + 6px); }
+  #wheel::before { content: ''; position: absolute; inset: 0; background: conic-gradient(from 45deg at 0 50%, #fff 90deg, #0000 0) 9px 50%/9px 18px no-repeat, conic-gradient(from 225deg at 100% 50%, #fff 90deg, #0000 0) calc(100% - 9px) 50%/9px 18px no-repeat, linear-gradient(#ffffff80, #ffffff80) 50%/3px 44px no-repeat, linear-gradient(90deg, #ffffffb3, #ffffff40 50%, #ffffffb3) 50%/124px 6px no-repeat; }
+  #wheel i { position: absolute; left: 50%; top: 50%; width: 66px; height: 66px; margin: -33px; border-radius: 50%; background: #fffaecf2; box-shadow: 0 3px 10px #0006; }
+  #gear { --g: min(60px, (100dvh - 146px) / 4); --n: 2; right: calc(var(--r) + 6px); bottom: calc(var(--b) + 10px); width: 136px; height: calc(var(--g) * 4 + 10px); border-radius: 30px; } .swapped #gear { right: auto; left: calc(var(--l) + 6px); }
+  #gear::before { content: ''; position: absolute; right: 28px; top: 28px; bottom: 28px; width: 10px; border-radius: 5px; background: #0d160acc; box-shadow: 0 0 0 2px #ffffff40; } .swapped #gear::before { right: auto; left: 28px; }
+  #gear b { display: grid; place-content: center; width: 50px; height: var(--g); margin: 0 auto 0 12px; position: relative; top: 2px; font-weight: 400; font-size: 19px; line-height: 1.1; text-align: center; color: #ffffffb8; } .swapped #gear b { margin: 0 12px 0 auto; } #gear b.on { color: var(--honey); } #gear small { font-size: 11.5px; white-space: nowrap; }
+  #gear i { position: absolute; right: 5px; top: calc(var(--g) * var(--n) + 4px); width: calc(var(--g) - 4px); height: calc(var(--g) - 4px); border-radius: 50%; background: radial-gradient(circle at 38% 30%, #ffe28a, var(--honey) 55%, var(--honey-deep)); border: 3px solid var(--cream); box-shadow: 0 5px 12px #0008; transition: top .12s; } .swapped #gear i { right: auto; left: 5px; }
   .swapped #low { right: auto; left: calc(var(--l) + 6px); } .swapped #stop { right: auto; left: calc(var(--l) + 62px); }
 
   /* 멈춤, 결과 */
@@ -143,7 +152,7 @@
   .sheet .btn { background: #fff; } .sheet .btn.go { background: var(--honey); } .duo { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; } .duo .btn { padding: 0 8px; font-size: 18px; } .duo .btn:last-child:nth-child(odd) { grid-column: 1 / -1; }
   #guide > div { width: min(520px, calc(100vw - 32px)); } #guide ol { display: grid; gap: 10px; list-style: none; text-align: left; font-size: 17px; line-height: 1.4; }
   #guide li { display: grid; grid-template-columns: 34px 1fr; align-items: center; gap: 12px; } #guide li > svg { font-size: 22px; color: var(--sky); } #guide b { font-weight: 400; color: #b8391c; } #guide p { font-size: 15px; color: var(--soft); }
-  .touch .pc, body:not(.touch) .tap { display: none; }
+  .touch .pc, body:not(.touch) .tap, .lever .by-stick, body:not(.lever) .by-lever { display: none; }
   @keyframes pop { from { transform: scale(.8); opacity: 0; } }
   #card { place-content: end start; padding: 0 0 max(8vh, var(--b)) max(5vw, var(--l)); background: none; pointer-events: none; } #card > div { pointer-events: auto; }
   #card .stars { justify-content: center; font-size: 46px; gap: 6px; } #card .stars svg { fill: #e2d8b8; } #card .stars svg.on { fill: var(--honey); stroke: var(--honey-deep); stroke-width: 1.2; animation: star .5s cubic-bezier(.2,1.7,.5,1) both; }
@@ -164,7 +173,7 @@
     .pin b { width: 42px; height: 42px; font-size: 21px; } #hint { bottom: auto; top: calc(var(--t) + 82px); font-size: 16px; padding: 8px 18px; } #clock { margin-top: 9px; font-size: 22px; }
     #minimap { left: var(--l); right: auto; top: calc(var(--t) + 104px); width: 92px; height: min(156px, calc(100% - var(--t) - var(--b) - 254px)); }
     .swapped.touch #minimap { left: auto; right: var(--r); top: calc(var(--t) + 62px); height: min(156px, calc(100% - var(--t) - var(--b) - 224px)); }
-    .sheet > div { gap: 9px; padding: 16px 20px; width: 380px; } .sheet h2 { font-size: 23px; } #card .stars { font-size: 32px; } #pay { font-size: 21px; } #card { padding-bottom: 12px; }
+    .sheet > div { gap: 9px; padding: 16px 20px; width: 380px; } #rest > div { width: 480px; } #rest .duo { grid-template-columns: repeat(3, 1fr); } .sheet h2 { font-size: 23px; } #card .stars { font-size: 32px; } #pay { font-size: 21px; } #card { padding-bottom: 12px; }
   }
   /* 세운 휴대폰 */
   @media (orientation: portrait) {
@@ -238,15 +247,15 @@
   <canvas id="minimap" hidden aria-label="코스 미니맵"></canvas>
   <div id="hint" role="status"></div>
 </div>
-<div class="pad" id="steer"><div id="stick"><i></i></div></div>
-<div class="pad" id="pedals"><span id="stop"><svg class="i"><use href="#i-drop"/></svg>멈춤<br>물 보충</span><span id="low">저속<small>누르는 동안</small></span></div>
+<div class="pad" id="steer"><div id="stick"><i></i></div><div id="wheel"><i></i></div></div>
+<div class="pad" id="pedals"><span id="stop"><svg class="i"><use href="#i-drop"/></svg>멈춤<br>물 보충</span><span id="low">저속<small>누르는 동안</small></span><div id="gear"><b>전진</b><b>저속</b><b>멈춤<small>물 보충</small></b><b>후진</b><i></i></div></div>
 
-<div id="rest" class="sheet" hidden><div><h2>잠깐 쉬는 중</h2><button id="resume" class="btn go">계속 달리기</button><div class="duo"><button id="undo" class="btn">길로 돌아가기</button><button id="retry" class="btn">처음부터</button><button id="menu" class="btn">농장 지도</button><button id="mute" class="btn" aria-pressed="false">소리 끄기</button><button id="how" class="btn">물 보충 방법</button><button id="full" class="btn">전체 화면</button><button id="hands" class="btn tap">조이스틱: 왼손</button></div></div></div>
+<div id="rest" class="sheet" hidden><div><h2>잠깐 쉬는 중</h2><button id="resume" class="btn go">계속 달리기</button><div class="duo"><button id="undo" class="btn">길로 돌아가기</button><button id="retry" class="btn">처음부터</button><button id="menu" class="btn">농장 지도</button><button id="mute" class="btn" aria-pressed="false">소리 끄기</button><button id="how" class="btn">물 보충 방법</button><button id="full" class="btn">전체 화면</button><button id="ctrl" class="btn tap">조작: 조이스틱</button><button id="hands" class="btn tap">조이스틱: 왼손</button></div></div></div>
 <div id="guide" class="sheet" role="dialog" aria-label="물 보충 방법" hidden><div><h2>물을 꼭 보충하세요!</h2><ol>
   <li><svg class="i"><use href="#i-drop"/></svg><span>붕붕이는 물을 끓여 달려요. 달릴수록 왼쪽 위 <b>물 게이지</b>가 줄어요.</span></li>
   <li><svg class="i"><use href="#i-mover"/></svg><span>물이 부족하면 <b>차가 느려져</b> 제한 시간 안에 도착하기 어려워요.</span></li>
   <li><svg class="i"><use href="#i-map"/></svg><span><b>물방울 표지판</b>이 보이면 바로 앞 물웅덩이로 들어가 멈추세요.</span></li>
-  <li><svg class="i"><use href="#i-time"/></svg><span><span class="tap"><b>물방울 버튼(멈춤·물 보충)</b>을</span><span class="pc"><b>Space</b>를</span> 가득 찰 때까지 꾹 누르세요.</span></li>
+  <li><svg class="i"><use href="#i-time"/></svg><span><span class="tap by-stick"><b>물방울 버튼(멈춤·물 보충)</b>을 가득 찰 때까지 꾹 누르세요.</span><span class="tap by-lever">레버를 <b>멈춤(물 보충)</b>에 두고 가득 찰 때까지 기다리세요.</span><span class="pc"><b>Space</b>를 가득 찰 때까지 꾹 누르세요.</span></span></li>
 </ol><p>맨땅에서도 채울 수 있지만 훨씬 느려요.</p><button id="guide-ok" class="btn go">알겠어요</button></div></div>
 <div id="card" class="sheet" hidden><div><div id="stars" class="stars"></div><h2 id="result"></h2><div id="dots"></div><p id="pay"></p><p id="time"></p><a id="next" class="btn go" hidden>다음 코스</a><div class="duo"><button id="again" class="btn">다시 하기</button><button id="card-map" class="btn">농장 지도</button></div></div></div>
 <div id="load"><img src="/logo/load-1x.png" srcset="/logo/load-1x.png 1x, /logo/load-2x.png 2x, /logo/load-3x.png 3x" width="132" height="132" alt=""><span>채소를 싣고 있어요</span></div>

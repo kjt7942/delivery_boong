@@ -1,4 +1,4 @@
-import { stickInput } from './stick.js';
+import { GEARS, notch, stickInput, wheelInput } from './stick.js';
 import { CARGO_R, CARGO_NAME, STAGES } from './stages.js';
 import assert from 'node:assert';
 import { downhillHint, waterSpotHint, lowWaterHint, stageHint, plotHint } from './hints.js';
@@ -124,6 +124,9 @@ if (want('rough')) { const NAMES = Object.keys(CARGO_R), used = new Set(); let s
 // 제한 시간이 지나거나 짐을 모두 흘리면 실패하고, reset하면 처음부터 다시 한다
 // 조이스틱: 가운데는 중립, 옆으로 끝까지 꺾어도 전진하고, 아래로 확실히 당겨야 후진한다
 for (const [x, y, steer, go] of [[3, -5, 0, 0], [0, -40, 0, 1], [6, -40, 0, 1], [56, 0, 1, 1], [-50, 15, -1, 1], [0, 20, 0, 0], [5, 45, 0, -1]]) assert.deepEqual([stickInput(x, y).steer + 0, stickInput(x, y).go], [steer, go]);
+// 기어 조작: 핸들은 살짝 밀면 조이스틱의 절반도 안 꺾이고 끝까지 밀면 다 꺾인다. 레버는 경계에서 떨지 않는다
+assert.equal(wheelInput(3) + 0, 0); assert(wheelInput(20) > 0 && wheelInput(20) < stickInput(20, 0).steer / 2); assert.deepEqual([wheelInput(60), wheelInput(-90)], [1, -1]);
+assert.deepEqual([0.1, 0.4, 0.6, 0.9, -1, 2].map(f => notch(f)), [0, 1, 2, 3, 0, 3]); assert.deepEqual([notch(0.27, 0), notch(0.3, 0)], [0, 1]); assert.deepEqual(GEARS.map(g => [g.go, g.low, g.brake]), [[1, false, false], [1, true, false], [0, false, true], [-1, false, false]]);
 setStage(0); const late = createSim(); late.time = STAGE.limit; late.step({ throttle: 0, steer: 0 }, DT); assert.equal(late.phase, 'fail');
 late.reset(); assert.equal(late.phase, 'drive'); late.cargo.forEach(c => { c.state = 'lost'; }); late.step({ throttle: 0, steer: 0 }, DT); assert.equal(late.phase, 'fail');
 // 지갑: 돈이 모자라면 못 사고, 사면 한 번만 빠진다
@@ -289,7 +292,7 @@ setStage(18);
 setStage(0);
 { const m = createSim(), at = (s, steam) => { m.place(s); m.steam = steam; m.surface = surfaceAt(m.x, m.z); return m; };
   assert.match(waterSpotHint(at(52, 80), true, true), /물웅덩이/); assert.equal(waterSpotHint(at(52, 80), true, false), '');
-  assert.match(waterSpotHint(at(68, 40), true, false), /물방울 버튼/); assert.match(waterSpotHint(at(68, 40), false, false), /Space/);
+  assert.match(waterSpotHint(at(68, 40), true, false), /물방울 버튼/); assert.match(waterSpotHint(at(68, 40), false, false), /Space/); assert.match(waterSpotHint(at(68, 40), 'lever', false), /레버를 멈춤/);
   assert.equal(waterSpotHint(at(68, 100), true, true), ''); assert.match(lowWaterHint(at(100, 20), true), /부족/); assert.equal(lowWaterHint(at(100, 80), true), ''); }
 setStage(8); { const m = createSim(); m.steam = 5; assert.match(lowWaterHint(m, true), /눈/); }
 // 내리막: 코스마다 28 유닛 앞에서 미리 알리고, 빠르면 줄이라고 한다. 평지에서는 조용하다
