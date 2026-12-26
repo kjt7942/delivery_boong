@@ -634,6 +634,8 @@ function mound(f, tufts) {
     if (noise(x * 0.8, z * 0.8) > 0.28) tufts.push(mat4(x, y - 0.04, z, 0.12 * Math.sin(a), a, 0, h * 0.95, h, h * 0.95));
   }
 }
+// 도착 장면에서 카메라와 차 사이. 여기 풀은 낮게 자라 차를 가리지 않는다
+const inShot = (x, z) => { const dx = x - HOUSE.x, dz = z - HOUSE.z, sy = Math.sin(HOUSE.yaw), cy = Math.cos(HOUSE.yaw), f = dx * sy + dz * cy, r = dx * cy - dz * sy; return f > 5 && f < 24 && Math.abs(r - f * 0.3) < 4.5; };
 function smallPlants(scene, sun, dense) {
   const blade = new THREE.PlaneGeometry(0.065, 1, 1, 4).translate(0, 0.5, 0), p = blade.attributes.position;
   for (let i = 0; i < p.count; i++) { const y = p.getY(i); p.setX(i, p.getX(i) * (1 - y * 0.92)); p.setZ(i, y * y * 0.45); }
@@ -643,7 +645,7 @@ function smallPlants(scene, sun, dense) {
     const n = 4 + Math.floor(rnd() * 5), k = 0.5 + noise(q.x * 0.3, q.z * 0.3);
     for (let i = 0; i < n; i++) { const x = q.x + range(-0.3, 0.3), z = q.z + range(-0.3, 0.3); grass.push(mat4(x, ground(x, z) - 0.04, z, range(-0.2, 0.45), rnd() * 6.3, 0, 1, range(0.35, 1.1) * k, 1)); }
     if (THRU) { for (let i = 0; i < (FINE && noise(q.x * 2.3, q.z * 2.1) > 0.5 ? 3 : 2); i++) { // 큰 포기 곁에 작은 포기가 붙어 자란다
-      const a = q.x * 37 + q.z * 23 + i * 2.4, d = i * 0.24, x = q.x + Math.cos(a) * d, z = q.z + Math.sin(a) * d, h = (0.7 + 0.8 * noise(q.x * 1.7 + i, q.z * 1.3)) * k * (i ? 0.62 : 1);
+      const a = q.x * 37 + q.z * 23 + i * 2.4, d = i * 0.24, x = q.x + Math.cos(a) * d, z = q.z + Math.sin(a) * d, h = (0.7 + 0.8 * noise(q.x * 1.7 + i, q.z * 1.3)) * k * (i ? 0.62 : 1) * (inShot(x, z) ? 0.35 : 1);
       tufts.push(mat4(x, ground(x, z) - 0.03, z, 0.12 * Math.sin(a), a, 0, h * 0.95, h, h * 0.95));
     } }
   }

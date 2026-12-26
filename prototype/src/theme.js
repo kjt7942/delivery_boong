@@ -17,6 +17,8 @@ export const THEMES = {
   storm: { fog: 0x3f3d55, fogD: 0.011, sun: 0xb9a8d8, sunI: 2.6, dir: [0.4, 0.45, -1], skyTop: [0.03, 0.03, 0.07], hemi: [0x7f78a8, 0x2c221c, 1.4], env: 0.26, exposure: 1.16, hill: 0x25263a, cloud: 1, rain: true },
   // 5코스 폭풍우: 먹구름 아래 짙은 청회색, 전조등과 번개만 밝다. bolt: 번개, gale: 풀이 눕는 세기
   clearStorm: { fog: 0x414b54, fogD: 0.0105, sun: 0xb8c6da, sunI: 3.0, dir: [0.4, 0.6, -0.9], skyTop: [0.030, 0.038, 0.052], hemi: [0x8a9ab0, 0x40362a, 1.9], env: 1.15, exposure: 1.34, hill: 0x252d32, cloud: 1, rain: true, glow: 0.2, thru: 0.8, sat: 0.96, soft: 0.005, beam: 14, bolt: true, gale: 2.4 },
+  // 11코스 별빛: 달은 가늘고 하늘이 더 맑아 은하수가 보인다
+  starNight: { fog: 0x1a2944, fogD: 0.0062, sun: 0xa4bef2, sunI: 3.1, dir: [-0.62, 0.5, -0.8], skyTop: [0.006, 0.014, 0.042], hemi: [0x6a88c0, 0x201e24, 1.05], env: 0.17, exposure: 1.24, air: 0xc8ff5a, cloud: 0.12, hill: 0x0f1a30, star: true, galaxy: true, glow: 0.3, ray: 0.12, thru: 0.7, sat: 0.95, soft: 0.005, beam: 24 },
   meadow: { fog: 0xcfe3e6, fogD: 0.006, sun: 0xfff0c8, sunI: 6, dir: [-0.5, 0.85, -0.7], skyTop: [0.1, 0.36, 0.85], hemi: [0xbfe0ff, 0x6f6a34, 1.25], env: 0.55, exposure: 1.02, cloud: 0.62, hill: 0x5f9a52 },
   // 6코스 비 갠 뒤: 씻긴 하늘에 맑은 햇살, 잎마다 물방울이 맺히고 웅덩이가 파란 하늘을 비춘다. dew: 비는 그쳤지만 아직 젖어 있다
   clearMeadow: { fog: 0xbccdd2, fogD: 0.0054, sun: 0xffeccb, sunI: 8.4, dir: [-0.55, 0.62, -0.85], skyTop: [0.13, 0.33, 0.7], hemi: [0xbcd2ea, 0x5e5236, 1.0], env: 0.5, exposure: 1.06, cloud: 0.55, hill: 0x5c7c50, dew: true, glow: 0.4, ray: 0.34, thru: 1, sat: 1.03, soft: 0.005 },

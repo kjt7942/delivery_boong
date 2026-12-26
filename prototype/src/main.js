@@ -50,6 +50,12 @@ const HEAP = `
           float body=1.02-up+(puff-.62)*1.5, m=smoothstep(.0,.16,body)*smoothstep(-.10,.10,(y-base)/.05+(w-.5)*.8);
           vec2 to=normalize(vec2(atan(sun.x,-sun.z)-a+.001,.9))*.13; float w2=fbm((q+to)*1.3+3.), puff2=(1.-abs(2.*fbm((q+to)*1.9+w2)-1.))*.55+(1.-abs(2.*fbm((q+to)*4.3+w2*2.)-1.))*.28;
           float lum=clamp(.62+(puff-puff2)*1.9+(up-.45)*.42,0.,1.); vec3 heap=mix(top*.35+fog*.42, sunC*.22+vec3(.52,.55,.60), lum); c=mix(c,heap,m*.94); } }`;
+// 은하수: 비스듬한 띠를 따라 별먼지와 어두운 틈, 잔별이 모인다. 가끔 별똥별이 지난다
+const GALAXY = `
+      { float q=dot(d,normalize(vec3(.62,.42,.27))), along=dot(d,normalize(vec3(-.52,.80,-.12))), k=fbm(vec2(along*5.,q*9.)), band=exp(-pow((q+(k-.5)*.16)/.19,2.)), rift=smoothstep(.30,.62,fbm(vec2(along*7.+3.,q*22.)))*exp(-pow((q+.02)/.085,2.));
+        float dust=band*(.35+.9*fbm(vec2(along*11.,q*16.)+5.))*(1.-.72*rift); c+=(vec3(.080,.112,.205)*dust+vec3(.135,.095,.085)*pow(dust,3.))*smoothstep(.03,.30,y);
+        for(int i=0;i<2;i++){ float z=i<1 ? 62. : 105.; vec2 g=vec2(atan(d.x,-d.z)*z,d.y*z*1.1), f=fract(g)-.5; float r=h(floor(g)+float(i)*7.); vec2 o=(vec2(h(floor(g)+3.),h(floor(g)+9.))-.5)*.5; c+=mix(vec3(.62,.76,1.),vec3(1.,.86,.70),h(floor(g)+21.))*step(.91-.13*band,r)*smoothstep(.30,.0,length(f-o))*(.12+.85*pow(h(floor(g)+13.),3.))*(.75+.25*sin(uTime*3.+r*700.))*smoothstep(.05,.25,y); }
+        float t=uTime/7., id=floor(t), u=fract(t)*7.; if(u<.9){ vec2 p0=vec2(-.45+.9*h(vec2(id,1.)),.34+.16*h(vec2(id,2.))), dir=normalize(vec2(h(vec2(id,3.))<.5?1.:-1.,-.42)), a2=vec2(atan(d.x,-d.z),d.y)-p0-dir*u*.42; float l=-dot(a2,dir), w=abs(dot(a2,vec2(-dir.y,dir.x))); c+=vec3(.9,.95,1.)*2.2*smoothstep(.0035,.0,w)*smoothstep(.17,.0,l)*step(0.,l)*sin(3.14*u/.9); } }`;
 const sky = new THREE.Mesh(new THREE.SphereGeometry(220, 32, 20), new THREE.ShaderMaterial({
   side: THREE.BackSide, depthWrite: false, uniforms: { uTime, sun: { value: sunDir }, fog: { value: new THREE.Color(FOG) }, top: { value: new THREE.Color(...theme.skyTop) }, sunC: { value: new THREE.Color(theme.sun) }, hill: { value: new THREE.Color(theme.hill) }, cloud: { value: theme.cloud }, star: { value: theme.star ? 1 : 0 }, glow: { value: theme.glow ?? 1 }, ...(theme.bolt && { bolt: { value: new THREE.Vector3() } }) },
   vertexShader: 'varying vec3 v; void main(){ v=normalize(position); gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.); }',
@@ -60,7 +66,7 @@ const sky = new THREE.Mesh(new THREE.SphereGeometry(220, 32, 20), new THREE.Shad
     void main(){ vec3 d=normalize(v); float s=max(dot(d,sun),0.), y=max(d.y,0.);
       vec3 c=mix(fog, top, smoothstep(${theme.heap ? '.0,.46' : '.06,.62'},y)); float disc=star>.5 ? smoothstep(.9985,.9989,s)*(glow<1. ? 1.1+2.2*smoothstep(.75,.35,fbm(d.xy*62.+3.)) : 2.6) : pow(s,900.)*7.;
       c+=sunC*((pow(s,5.)*.3+pow(s,60.)*.55)*glow+disc);
-      if(star>.5){ vec2 g=vec2(atan(d.x,d.z)*60.,d.y*70.), q=fract(g)-.5; float r=h(floor(g)); c+=vec3(.8,.9,1.)*step(.93,r)*(glow<1. ? .42*smoothstep(.30,.0,length(q)) : smoothstep(.12,.0,length(q)))*(.5+.5*sin(uTime*2.+r*400.))*smoothstep(.1,.4,y); }
+      if(star>.5){ vec2 g=vec2(atan(d.x,d.z)*60.,d.y*70.), q=fract(g)-.5; float r=h(floor(g)); c+=vec3(.8,.9,1.)*step(.93,r)*(glow<1. ? .42*smoothstep(.30,.0,length(q)) : smoothstep(.12,.0,length(q)))*(.5+.5*sin(uTime*2.+r*400.))*smoothstep(.1,.4,y); }${theme.galaxy ? GALAXY : ''}
       vec2 p=d.xz/(y+.16)*1.1+vec2(uTime*.006,0.); float k=fbm(p), m=smoothstep(.62-cloud*.3,.95-cloud*.2,k)*smoothstep(.03,.22,y);
       vec3 lit=mix(fog*1.12+sunC*.12*pow(s,2.), top*.55+fog*.35, smoothstep(.45,.9,fbm(p+sun.xz*.25))); c=mix(c,lit,m*.85);
       float a=atan(d.x,-d.z);${theme.heap ? HEAP : ''}${theme.bolt ? ' c+=lightning(d,a,m);' : ''}

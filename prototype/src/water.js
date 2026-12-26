@@ -88,8 +88,8 @@ export function createWater(scene, camera, uTime, sunDir, theme, low, touch) {
   };
   // 진창에 고인 흙탕물: 길을 따라 휘는 한 장. 얕은 데서는 비치며 스러져 물가가 저절로 생긴다
   const mire = (a, b) => {
-    const nx = low || touch ? 16 : 32, nz = Math.ceil((b - a + 3) * (low || touch ? 1.6 : 3)), geo = new THREE.PlaneGeometry(11, 1, nx, nz), p = geo.attributes.position, depth = new Float32Array(p.count);
-    for (let i = 0; i < p.count; i++) { const s = a - 1.5 + (p.getY(i) + 0.5) * (b - a + 3), x = pathX(s) + p.getX(i), y = base(s) - 0.17; p.setXYZ(i, x, y, -s); depth[i] = y - ground(x, -s); }
+    const L = b - a + 5, nx = low || touch ? 24 : 32, nz = Math.ceil(L * (low || touch ? 2.4 : 3)), geo = new THREE.PlaneGeometry(11, 1, nx, nz), p = geo.attributes.position, depth = new Float32Array(p.count);
+    for (let i = 0; i < p.count; i++) { const u = (p.getY(i) + 0.5) * L, s = a - 2.5 + u, w = p.getX(i), x = pathX(s) + w, y = base(s) - 0.17; p.setXYZ(i, x, y, -s); depth[i] = y - ground(x, -s) - 0.35 * Math.max(0, 1 - Math.min(u, L - u, 5.5 - Math.abs(w)) / 2); } // 가장자리로 갈수록 얕아져 끝이 잘려 보이지 않는다
     geo.setAttribute('depth', new THREE.BufferAttribute(depth, 1)); geo.computeVertexNormals();
     const mat = new THREE.MeshStandardMaterial({ color: 0x33210f, roughness: 0.1, normalMap: nm, normalScale: new THREE.Vector2(0.1, 0.1), transparent: true, envMapIntensity: 1.5 });
     mat.onBeforeCompile = sh => { sh.uniforms.uTime = uTime; sh.uniforms.tN = { value: nm };
