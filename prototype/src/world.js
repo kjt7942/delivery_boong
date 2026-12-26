@@ -24,6 +24,7 @@ import { ivy, ivySkin } from './ivy.js';
 import { LAMP_AT, lanternGeometry, lanternHalo, lanternMat } from './lantern.js';
 import { boughs, fallenLeaves, leafFall, mushrooms, sheaves, silverGrass, trunks, wither } from './autumn.js';
 import { fallenNuts } from './rollers.js';
+import { snowmen } from './snowman.js';
 import { berries, snowLayer } from './winter.js';
 
 export const uTime = { value: 0 };
@@ -145,7 +146,7 @@ export async function buildWorld(scene, camera, sun, theme, low, touch) {
     Object.assign(crops, { on: true, fine: FINE, cabbage: skin('veg'), radish: skin('crop'), leafMat: skin('crop', false), bark: new THREE.MeshStandardMaterial({ map: tex('kaki.webp', true), normalMap: tex('kaki_n.webp'), vertexColors: true, roughness: 0.94, side: THREE.DoubleSide }),
       fruitMat: kakiMat(), leek: leek(new THREE.MeshPhysicalMaterial({ vertexColors: true, side: THREE.DoubleSide, roughness: 0.45, clearcoat: 0.1, clearcoatRoughness: 0.35 }), sun, true), soil: new THREE.MeshStandardMaterial({ map: tex('forest_ground_06_Diffuse.webp', true), normalMap: tex('forest_ground_06_nor_gl.webp'), color: new THREE.Color(1.15, 0.9, 0.67), roughness: 0.95 }) });
   }
-  smallPlants(scene, sun, low || touch ? 1 : 1.7); litter(scene, theme.autumn ? 3.2 : 1); if (AUTUMN) (theme.oak ? oakGrove : chestnutGrove)(scene); else if (theme.oak) oaks(scene); if (!theme.snow) flowers(scene, sun); else if (SNOW) winterPlants(scene);
+  smallPlants(scene, sun, low || touch ? 1 : 1.7); litter(scene, theme.autumn ? 3.2 : 1); if (AUTUMN) (theme.oak ? oakGrove : chestnutGrove)(scene); else if (theme.oak) oaks(scene); if (!theme.snow) flowers(scene, sun); else if (SNOW) winterPlants(scene, theme.snowman);
   await scans(scene, sun);
   if (WET) scene.traverse(o => { const m = o.material; if (o.isMesh && m?.isMeshStandardMaterial && !m.userData.dry && m.roughness > 0.45 && !m.transparent) { m.userData.dry = true; m.roughness = Math.max(0.62, m.roughness * 0.7); m.color.multiplyScalar(RAIN ? 0.84 : 0.92); } }); // 비에 젖으면 짙어지고 번들거린다
   if (THRU && theme.vineyard) vineyard(scene);
@@ -848,9 +849,10 @@ function chestnutGrove(scene) {
 const kakiMat = () => (atlas.crop ??= { map: tex('crop.webp', true), normalMap: tex('crop_n.webp') }, crops.fruitMat ??= new THREE.MeshPhysicalMaterial({ map: atlas.crop.map, normalMap: atlas.crop.normalMap, vertexColors: true, side: THREE.DoubleSide, roughness: 0.42, clearcoat: 0.55, clearcoatRoughness: 0.3 }));
 const falling = scene => { const fall = leafFall(scene, fallenLeaves(false, STAGE.theme === 'oak', MAPLE, KAKI), plantMat({ ...atlas[KAKI ? 'crop' : 'autumn'], sway: 0, light: thruLight('', 1), uTime, uFar: GRASS }), leafTint, (x, z) => ground(x, z), FINE ? 26 : 14); return (t, z) => fall(t, z, wz => pathX(-wz)); };
 // 겨울 길가: 빨간 열매 떨기와 마른 억새
-function winterPlants(scene) {
+function winterPlants(scene, men) {
   const red = []; for (const q of scatter(46, 3.6, 11, -8, GOAL_S + 16, 9)) red.push(mat4(q.x, q.y - 0.05, q.z, range(-0.08, 0.08), rnd() * 6.3, range(-0.08, 0.08), range(1.6, 3)));
   plant(scene, Object.assign(berries(FINE), { grass: true, lod: FINE && berries(false) }), red, 0.02, { small: true, tint: k => k.set(0xffffff) });
+  if (men) snowmen(scene, scatter(3, 3.7, 4.9, 20, GOAL_S - 30, 9).map((q, i) => ({ x: q.x, y: q.y - 0.1, z: q.z, r: pathYaw(-q.z) - Math.sign(pathDist(q.x, -q.z)) * 0.45, k: i % 3 === 2 ? 0.95 : 1.35 })), FINE);
   const reeds = []; for (const q of scatter(26, 5.4, 13, -10, GOAL_S + 18, 10)) for (let i = 0; i < 2; i++) { const x = q.x + range(-0.9, 0.9), z = q.z + range(-0.9, 0.9); if (Math.abs(pathDist(x, -z)) > 4.6) reeds.push(mat4(x, ground(x, z) - 0.05, z, range(-0.06, 0.06), range(-0.5, 0.5), 0, range(2.8, 4.4))); }
   plant(scene, Object.assign(silverGrass(FINE), { grass: true, lod: FINE && silverGrass(false) }), reeds, 0.05, { small: true, tint: k => k.set(0xffffff) });
 }

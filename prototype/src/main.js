@@ -142,6 +142,7 @@ const KIND = {
   mud: { c: [0.1, 0.06, 0.035], a: 1, s: 0.07, grow: 0, g: 9, life: 0.8 }, water: { c: [0.9, 0.92, 0.95], a: 0.6, s: 0.06, grow: 0.06, g: 9, life: 0.7 },
 };
 const jit = a => (Math.random() - 0.5) * a;
+let boulder; // 쫓아오는 큰 눈덩이
 function emit(kind, p, vx, vy, vz, spread) { Object.assign(parts[next++ % N], { k: KIND[kind], t: 0, life: KIND[kind].life * (0.7 + Math.random() * 0.6), x: p.x + jit(0.15), y: p.y, z: p.z + jit(0.15), vx: vx + jit(spread), vy: vy + jit(spread * 0.5), vz: vz + jit(spread) }); }
 function tickParts(dt) {
   parts.forEach((p, i) => {
@@ -354,6 +355,7 @@ function tick(dt) {
     const k = { water: 'water', mud: 'mud', bog: 'mud', slush: 'mud', dry: theme.snow ? 'snow' : 'dust', gravel: theme.snow ? 'snow' : 'dust', ice: 'snow', frozen: 'snow', drift: 'snow' }[sim.surface];
     if (!traces && k && v > 1.5 && Math.random() < v / (k === 'dust' || k === 'snow' ? 16 : 7)) emit(k, truck.wheelAt(Math.random() < 0.5 ? 0 : 1), -sim.vx * 0.1, k === 'dust' ? 0.3 : 2, -sim.vz * 0.1, k === 'dust' ? 0.5 : 1.8);
   }
+  if (STAGE.frozen && theme.thru && sim.bee !== null) { boulder ??= scene.getObjectByName('avalanche'); for (let i = 0; i < 2; i++) if (Math.random() < 0.8) emit('snow', { x: boulder.position.x + jit(1.6), y: boulder.position.y + 0.2 + Math.random() * 0.5, z: boulder.position.z + 0.9 }, 0, 1.5, 1.2, 1.8); } // 큰 눈덩이가 구르며 눈을 피워 올린다
   tickParts(dt); traces?.tick(dt, time, sim); aimBeam();
   if (STAGE.frozen) for (const p of pools()) if (Math.abs(p.s + sim.z) < 40 && Math.random() < 0.25) emit('steam', { x: pathX(p.s) + jit(3.5), y: puddleY(p.s) + 0.1, z: -p.s + jit(3.5) }, 0, 0.7, 0, 0.3); // 온천에서 김이 난다
   ringT += dt; if (sim.surface === 'water' && v > 0.4 && ringT > 0.22) { ringT = 0; const r = rings.reduce((a, b) => (a.userData.t > b.userData.t ? a : b)); r.userData.t = 0; r.position.x = sim.x; r.position.z = sim.z; }

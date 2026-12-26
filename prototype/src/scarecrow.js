@@ -32,6 +32,10 @@ function straws(fine) { // 소매 끝, 목, 저고리 밑으로 삐져나온 짚
   for (let i = 0; i < n; i++) { const a = i * GOLD; put(V(cos(a) * 0.09, 2.52, sin(a) * 0.09), a, between(r, 1.2, 1.8), between(r, 0.14, 0.26)); } for (let i = 0; i < n * 1.6; i++) { const a = i * GOLD, d = 0.42 * Math.sqrt(i / n / 1.6); put(V(cos(a) * d, 1.52, sin(a) * d * 0.6), a, between(r, 2.4, 3.0), between(r, 0.24, 0.44)); }
   return b.build();
 }
+export function strawHats(scene, at, fine) { // 챙이 y 3.05에 놓이는 밀짚모자
+  const hat = new THREE.LatheGeometry([[0.001, 3.42], [0.10, 3.415], [0.19, 3.38], [0.255, 3.29], [0.29, 3.16], [0.315, 3.10], [0.46, 3.07], [0.62, 3.05], [0.70, 3.065], [0.71, 3.05], [0.62, 3.025], [0.30, 3.07]].map(p => new THREE.Vector2(...p)).reverse(), fine ? 40 : 20), p = hat.attributes.position, uv = hat.attributes.uv; for (let i = 0; i < p.count; i++) { const x = p.getX(i), z = p.getZ(i), d = Math.hypot(x, z), a = Math.atan2(z, x); p.setY(i, p.getY(i) + max(0, d - 0.34) * (0.13 * sin(a * 2 + 0.6) + 0.05 * sin(a * 5))); uv.setXY(i, uv.getX(i) * 9, d * 3.4 + p.getY(i)); } hat.computeVertexNormals();
+  instanced(scene, hat.rotateX(0.06), new THREE.MeshStandardMaterial({ map: plait(), roughness: 0.85, side: THREE.DoubleSide }), at); instanced(scene, new THREE.CylinderGeometry(0.318, 0.325, 0.085, 28, 1, true).translate(0, 3.135, 0).rotateX(0.06), new THREE.MeshStandardMaterial({ color: 0x9c2f22, roughness: 0.8 }), at);
+}
 export function scarecrows(scene, spots, fine) { // spots: { x, y, z, r, k }
   if (!spots.length) return;
   const at = spots.map(q => new THREE.Matrix4().makeRotationFromEuler(new THREE.Euler(0.03 * sin(q.k * 5), q.r, 0.05 * sin(q.k * 3 + 1), 'YXZ')).setPosition(q.x, q.y, q.z)), m = fine ? 2 : 1, white = () => C.setScalar(1), coat = [0xffffff, 0xb9cfe0, 0xe8c890, 0xc4d6b0];
@@ -39,8 +43,7 @@ export function scarecrows(scene, spots, fine) { // spots: { x, y, z, r, k }
   instanced(scene, shirt(fine), new THREE.MeshStandardMaterial({ map: cloth(), vertexColors: true, roughness: 0.92, side: THREE.DoubleSide }), at, { tint: (k, i) => k.set(coat[spots[i].k % 4]) });
   const head = surface(14 * m, 18 * m, (u, v) => { const a = (v - 0.25) * TAU, th = u * PI, y = cos(th), q = sin(th), k = 1 + 0.03 * sin(a * 4 + y * 6) - (u > 0.86 ? 0.25 * (u - 0.86) / 0.14 : 0); return [-cos(a) * q * 0.30 * k, 2.90 + y * 0.35, sin(a) * -q * -0.29 * k, white(), v, 1 - u]; });
   instanced(scene, head, new THREE.MeshStandardMaterial({ map: face(), roughness: 0.95, side: THREE.DoubleSide }), at);
-  const hat = new THREE.LatheGeometry([[0.001, 3.42], [0.10, 3.415], [0.19, 3.38], [0.255, 3.29], [0.29, 3.16], [0.315, 3.10], [0.46, 3.07], [0.62, 3.05], [0.70, 3.065], [0.71, 3.05], [0.62, 3.025], [0.30, 3.07]].map(p => new THREE.Vector2(...p)).reverse(), fine ? 40 : 20), p = hat.attributes.position, uv = hat.attributes.uv; for (let i = 0; i < p.count; i++) { const x = p.getX(i), z = p.getZ(i), d = Math.hypot(x, z), a = Math.atan2(z, x); p.setY(i, p.getY(i) + max(0, d - 0.34) * (0.13 * sin(a * 2 + 0.6) + 0.05 * sin(a * 5))); uv.setXY(i, uv.getX(i) * 9, d * 3.4 + p.getY(i)); } hat.computeVertexNormals();
-  instanced(scene, hat.rotateX(0.06), new THREE.MeshStandardMaterial({ map: plait(), roughness: 0.85, side: THREE.DoubleSide }), at); instanced(scene, new THREE.CylinderGeometry(0.318, 0.325, 0.085, 28, 1, true).translate(0, 3.135, 0).rotateX(0.06), new THREE.MeshStandardMaterial({ color: 0x9c2f22, roughness: 0.8 }), at);
+  strawHats(scene, at, fine);
   plant(scene, Object.assign([straws(fine)], { grass: true }), at, 0, { fade: false });
 }
 export function birdTape(scene, lines, fine) { // lines: [시작, 끝] 말뚝 꼭대기. 바람에 꼬였다 풀리며 번쩍인다

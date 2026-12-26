@@ -159,7 +159,7 @@ export const STAGES = [
   trail('눈덩이 추격 고개', 1215, 'snow', '해 질 녘 산길에서 집채만 한 눈덩이가 쫓아와요.<br>빙판에서는 살살, 눈덩이 앞에서는 힘껏 달리세요.',
     ['roll:7.2', 'water', 'ice', 'snowball', 'high:5.6', 'water', 'leap:9.2', 'drift', 'rocks:1', 'water',
       'roll:7.4', 'levee:3', 'water', 'field:radish', 'sway', 'ice', 'water', 'leap:9.4', 'hill', 'water',
-      'roll:7.4', 'drift', 'snowball', 'water', 'log'], { frozen: true, mood: 'snowdusk' }),
+      'roll:7.4', 'drift', 'snowball', 'water', 'log'], { frozen: true, mood: 'clearSnowdusk' }),
   trail('눈보라 속 마지막 배달', 1215, 'snow', '별이 뜬 겨울밤, 눈보라와 옆바람을 뚫고 가요.<br>겨울의 모든 장애물을 넘어 따뜻한 집까지 배달하세요.',
     ['levee:3', 'snowball', 'water', 'leap:9.4', 'fog', 'drift', 'water', 'high:5.8', 'ice', 'water',
       'roll:7.5', 'field:leek', 'water', 'gate', 'leap:9.5', 'levee:3.1', 'water', 'rocks:1', 'drift', 'snowball',

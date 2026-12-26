@@ -94,7 +94,7 @@ function ramps(scene) {
 
 // 겨울에는 벌떼 대신 큰 눈덩이가 길을 따라 굴러와 쫓는다. 카메라를 가리지 않게 차 오른쪽 뒤에서 나란히 구르고, 따라잡으면 차에 바짝 붙는다
 function avalanche(scene) {
-  const v = snowball(), K = 2.1, R = 0.72 * K; v.g.scale.setScalar(K); scene.add(v.g); let side = 4.4, last = 0;
+  const v = snowball(), K = 2.1, R = 0.72 * K; v.g.scale.setScalar(K); v.g.name = 'avalanche'; scene.add(v.g); let side = 4.4, last = 0;
   return (t, s, sim) => {
     const zone = STAGE.bees.find(([a, b]) => s > a - 40 && s < b + 12), rolling = sim.bee !== null; v.g.visible = !!zone; if (!zone) { side = 4.4; return; }
     if (rolling) last = sim.bee; else if (s < zone[0]) { last = zone[0] - 9; side = 4.4; }

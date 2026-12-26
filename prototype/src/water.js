@@ -34,7 +34,7 @@ export function createWater(scene, camera, uTime, sunDir, theme, low, touch) {
       m = new Reflector(geo, { textureWidth: touch ? 512 : 1024, textureHeight: touch ? 288 : 576, clipBias: 0.003, multisample: 0, shader: {
         name: 'Pond', uniforms: { color: { value: null }, tDiffuse: { value: null }, textureMatrix: { value: null }, tN: { value: null }, uTime: { value: 0 }, sun: { value: null }, sunC: { value: null }, fogC: { value: null }, fogD: { value: 0 }, uBank: { value: BANK } },
         vertexShader: 'attribute float depth; uniform mat4 textureMatrix; varying vec4 vR; varying vec3 vW; varying float vD; void main(){ vD=depth; vR=textureMatrix*vec4(position,1.); vec4 w=modelMatrix*vec4(position,1.); vW=w.xyz; gl_Position=projectionMatrix*viewMatrix*w; }',
-        fragmentShader: `${wet ? '#define RAIN\n' + RINGS : ''}${cold ? '#define FROZEN\n' + (theme.thru ? '#define CLEARICE\n' : '') : STAGE.frozen ? '#define SPA\n' : ''}${calm ? '\n#define CALM\n' : ''}uniform sampler2D tDiffuse,tN; uniform float uTime,fogD; uniform vec3 sun,sunC,fogC; varying vec4 vR; varying vec3 vW; varying float vD;${bankGlsl}
+        fragmentShader: `${wet ? '#define RAIN\n' + RINGS : ''}${cold ? '#define FROZEN\n' + (theme.thru ? '#define CLEARICE\n' : '') : STAGE.frozen ? '#define SPA\n' : ''}${calm ? '\n#define CALM\n' : ''}\nconst vec3 DAY = vec3(${(theme.ice ?? [1, 1, 1]).map(v => v.toFixed(2))});\nuniform sampler2D tDiffuse,tN; uniform float uTime,fogD; uniform vec3 sun,sunC,fogC; varying vec4 vR; varying vec3 vW; varying float vD;${bankGlsl}
           vec2 h22(vec2 p){ return fract(sin(vec2(dot(p,vec2(127.1,311.7)),dot(p,vec2(269.5,183.3))))*43758.5453); }
           float crack(vec2 p){ vec2 i=floor(p), f=fract(p); float a=9., b=9.; for(int y=-1;y<=1;y++) for(int x=-1;x<=1;x++){ vec2 g=vec2(x,y); float d=length(g+h22(i+g)-f); if(d<a){ b=a; a=d; } else b=min(b,d); } return b-a; }
           void main(){
@@ -50,15 +50,15 @@ export function createWater(scene, camera, uTime, sunDir, theme, low, touch) {
             body=mix(vec3(.34,.44,.49), vec3(.045,.095,.125), smoothstep(.0,.7,vD)) + vec3(.03,.045,.05)*(k.x+e.y)*2.; lines*=.75; // 맑은 연못 얼음은 깊을수록 검푸르다
             float haze=smoothstep(.40,.75,texture2D(tN,q*.021).x+k.y*.5); body=mix(body, vec3(.42,.52,.58), haze*.45); // 기포가 갇혀 뿌연 자리
             #endif
-            vec3 refl=vec3(0.); for(int i=0;i<6;i++){ float a=float(i)*1.047+h22(vW.xz*31.).x*6.28; refl+=min(texture2D(tDiffuse, vR.xy/vR.w+vec2(cos(a),sin(a)*1.7)*(.006+.004*float(i))).rgb, vec3(1.4))/6.; } // 간유리처럼 흐린 반사
+            body*=DAY; vec3 refl=vec3(0.); for(int i=0;i<6;i++){ float a=float(i)*1.047+h22(vW.xz*31.).x*6.28; refl+=min(texture2D(tDiffuse, vR.xy/vR.w+vec2(cos(a),sin(a)*1.7)*(.006+.004*float(i))).rgb, vec3(1.4))/6.; } // 간유리처럼 흐린 반사
             float F=.08+.5*pow(1.-max(v.y,0.),3.);
-            vec3 c=mix(body,refl,clamp(F,0.,.8)); c+=vec3(.05,.12,.16)*deep; c=mix(c,vec3(.80,.90,.96),clamp(lines,0.,1.)*.7); c+=vec3(.2,.25,.28)*bubble;
+            vec3 c=mix(body,refl,clamp(F,0.,.8)); c+=vec3(.05,.12,.16)*DAY*deep; c=mix(c,vec3(.80,.90,.96)*DAY,clamp(lines,0.,1.)*.7); c+=vec3(.2,.25,.28)*DAY*bubble;
             float g=pow(max(dot(reflect(-v,normalize(vec3(k.x*.12,1.,k.y*.12))),sun),0.),180.); c+=sunC*g*.7;
             vec2 d1=texture2D(tN,vec2(vW.x*.035,vW.z*.09)).xy-.502; float drift=smoothstep(.42,.95,.5+d1.x*4.+k.y*.8)*.8, rim=1.-smoothstep(.02,.16,vD+k.x*.35);
             #ifdef CLEARICE
             { vec2 d2=texture2D(tN,vW.xz*.13).xy-.502, d3=texture2D(tN,vW.zx*.55).xy-.502; drift=smoothstep(.60,.78,.5+d1.x*3.2+d2.y*1.4+d3.x*.5)*.92; } // 바람에 쓸려 모인 눈
             #endif
-            c=mix(c,vec3(.80,.86,.93),max(drift,rim*.95));
+            c=mix(c,vec3(.80,.86,.93)*DAY,max(drift,rim*.95));
             c=mix(c,fogC,1.-exp(-fogD*fogD*dc*dc)); gl_FragColor=vec4(c, smoothstep(-.02,.02,vD));
             #else
             vec2 a=texture2D(tN,vW.xz*.11+vec2(.013,.02)*uTime).xy-.502, b=texture2D(tN,vW.zx*.27-vec2(.02,.011)*uTime).xy-.502, w=a+b*.6;
