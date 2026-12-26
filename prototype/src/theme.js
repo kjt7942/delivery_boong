@@ -21,6 +21,8 @@ export const THEMES = {
   // 6코스 비 갠 뒤: 씻긴 하늘에 맑은 햇살, 잎마다 물방울이 맺히고 웅덩이가 파란 하늘을 비춘다. dew: 비는 그쳤지만 아직 젖어 있다
   clearMeadow: { fog: 0xbccdd2, fogD: 0.0054, sun: 0xffeccb, sunI: 8.4, dir: [-0.55, 0.62, -0.85], skyTop: [0.13, 0.33, 0.7], hemi: [0xbcd2ea, 0x5e5236, 1.0], env: 0.5, exposure: 1.06, cloud: 0.55, hill: 0x5c7c50, dew: true, glow: 0.4, ray: 0.34, thru: 1, sat: 1.03, soft: 0.005 },
   autumn: { fog: 0xe8bd86, fogD: 0.0074, sun: 0xffc070, sunI: 6.2, dir: [0.55, 0.5, -0.9], skyTop: [0.22, 0.42, 0.72], hemi: [0xd8c8b8, 0x80502a, 1.2], env: 0.45, exposure: 1.05, cloud: 0.5, hill: 0xb0683a, autumn: true },
+  // 7코스 가을 한낮: 높고 파란 하늘, 비스듬한 금빛 햇살, 바랜 풀과 은빛 억새
+  clearAutumn: { fog: 0xd3c8b2, fogD: 0.0054, sun: 0xffc684, sunI: 9, dir: [0.55, 0.5, -0.9], skyTop: [0.1, 0.27, 0.6], hemi: [0xb6c6e2, 0x7a5430, 1.0], env: 0.4, exposure: 1.1, cloud: 0.42, hill: 0xa2764a, autumn: true, glow: 0.42, ray: 0.34, thru: 1, sat: 1.05, soft: 0.005 },
   oak: { fog: 0xdcd3a0, fogD: 0.0072, sun: 0xffdc98, sunI: 6.4, dir: [-0.6, 0.62, -0.85], skyTop: [0.2, 0.46, 0.7], hemi: [0xdfe0c0, 0x7a5a2c, 1.3], env: 0.5, exposure: 1.06, cloud: 0.45, hill: 0x9a8f3c, autumn: true, oak: true },
   snow: { fog: 0xd3dfec, fogD: 0.0088, sun: 0xffe6d0, sunI: 3.3, dir: [-0.5, 0.55, -1], skyTop: [0.34, 0.5, 0.72], hemi: [0xcfe0f8, 0x8a90a0, 1.1], env: 0.42, exposure: 0.92, cloud: 0.85, hill: 0xb4c4d6, snow: true },
   // 겨울 코스의 다른 시간대. STAGE.mood로 고른다 (theme은 snow 그대로)

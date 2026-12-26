@@ -53,7 +53,7 @@ export const STAGES = [
     cargo: [['cabbage', 0, -0.17], ['apple', -0.3, 0.29], ['grape', 0.3, 0.29], ['cucumber', 0, 0.3], ['pea', -0.3, -0.35]],
   },
   {
-    title: '데굴데굴 밤나무길', intro: '가을 밤나무길에서 알밤이 굴러 내려와요.<br>표지판이 보이면 속도를 줄이고 틈을 노리세요.', theme: 'autumn',
+    title: '데굴데굴 밤나무길', intro: '가을 밤나무길에서 알밤이 굴러 내려와요.<br>표지판이 보이면 속도를 줄이고 틈을 노리세요.', theme: 'autumn', mood: 'clearAutumn',
     rough: [[31, 43], [52, 61], [124, 132], [214, 222]], ridge: 0.125, jolt: 1.1,
     goal: 256, climbSlip: 0.2, wind: 1.6, wave: [7.5, 0.045, 2.4, 0.11, 0.2], climb: [96, 120, 3.2], mud: [94, 99, 118, 124], gravel: [14, 20, 32, 38], pond: [62, 68, 78, 85], puddles: [131, 191],
     canals: [{ a: 136, b: 152, half: 1.5, arch: 1.1, bank: -0.06 }, { a: 196, b: 212, half: 1.4, arch: 0.4, bank: 0.1 }],

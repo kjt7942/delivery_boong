@@ -37,18 +37,19 @@ function chestnutKit() {
 
   // 밤송이: 네 갈래로 벌어진 껍질, 보송한 안쪽, 가시, 안에 든 밤 두 톨
   const rim = v => 0.31 + 0.075 * cos(v * 2 * PI * 4), wall = (u, v, r) => { const f = (rim(v) + u * (1 - rim(v))) * PI, a = -v * 2 * PI, open = 1 + 0.1 * exp(-u * 7); return [sin(f) * cos(a) * r * open, cos(f) * r, sin(f) * sin(a) * r * open]; };
-  const husk = surface(40, 72, (u, v) => [...wall(u, 1 - v, 0.72), C(0x8b8a35).lerp(C(0x5d4a20), noise(u * 9, v * 14)), u, v]), lining = surface(24, 72, (u, v) => [...wall(u, v, 0.655), C(0xf0dfb4).lerp(C(0xb98f55), ss(u, 0.1, 0.7)), u, v]), edge = surface(3, 72, (u, v) => [...wall(0, v, 0.655 + u * 0.065), C(0xd9c58c), u, v]);
-  const spine = new THREE.ConeGeometry(0.0125, 1, 4, 1, true).translate(0, 0.5, 0), spines = [], up = V(0, 1, 0), root = C(0x7d8a30), end = C(0xe3cf7c), brown = C(0x9a6a2c);
-  for (let i = 0; i < 2600; i++) {
+  const burrGeo = (rows, cols, count, thick) => {
+  const husk = surface(rows, cols, (u, v) => [...wall(u, 1 - v, 0.72), C(0x8b8a35).lerp(C(0x5d4a20), noise(u * 9, v * 14)), u, v]), lining = surface(rows * 0.6 | 0, cols, (u, v) => [...wall(u, v, 0.655), C(0xf0dfb4).lerp(C(0xb98f55), ss(u, 0.1, 0.7)), u, v]), edge = surface(3, cols, (u, v) => [...wall(0, v, 0.655 + u * 0.065), C(0xd9c58c), u, v]);
+  const spine = new THREE.ConeGeometry(thick, 1, thick > 0.0125 ? 3 : 4, 1, true).translate(0, 0.5, 0), spines = [], up = V(0, 1, 0), root = C(0x7d8a30), end = C(0xe3cf7c), brown = C(0x9a6a2c);
+  for (let i = 0; i < count; i++) {
     const d = onBall(), a = ((Math.atan2(-d.z, d.x) / (2 * PI)) + 1) % 1; if (Math.acos(d.y) / PI < rim(a) + 0.012) continue;
     const lean = d.clone().add(onBall().multiplyScalar(0.38)).normalize(), h = range(0.2, 0.31), g = spine.clone(), p = g.attributes.position, col = new Float32Array(p.count * 3), t = rnd(); for (let j = 0; j < p.count; j++) root.clone().lerp(brown, t * 0.7).lerp(end, p.getY(j)).toArray(col, j * 3);
     g.setAttribute('color', new THREE.BufferAttribute(col, 3)); spines.push(g.applyMatrix4(new THREE.Matrix4().compose(d.multiplyScalar(0.71), new THREE.Quaternion().setFromUnitVectors(up, lean), V(1, h, 1))));
   }
-  const inner = [-1, 1].map(s => nut.clone().scale(0.5, 0.56, 0.5).rotateX(s > 0 ? 0 : PI).rotateX(s > 0 ? 0 : -PI).rotateY(s > 0 ? 0 : PI).rotateX(s * 0.16).translate(0, 0.2, s * 0.24));
-  const burr = mergeGeometries([husk, lining, edge, ...spines]);
+  return mergeGeometries([husk, lining, edge, ...spines]); };
+  const burr = burrGeo(40, 72, 2600, 0.0125), inner = [-1, 1].map(s => nut.clone().scale(0.5, 0.56, 0.5).rotateX(s > 0 ? 0 : PI).rotateX(s > 0 ? 0 : -PI).rotateY(s > 0 ? 0 : PI).rotateX(s * 0.16).translate(0, 0.2, s * 0.24));
   return {
     shell: new THREE.MeshPhysicalMaterial({ map, roughnessMap: shine, clearcoatMap: shine, bumpMap: bump, bumpScale: 1.1, roughness: 1, clearcoat: 1, clearcoatRoughness: 0.12 }), dry: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.85, side: THREE.DoubleSide }),
-    nut, fuzz, nutLift: lifts([nut]), burr, inner: mergeGeometries(inner), burrLift: lifts([burr]),
+    burrGeo, small: (nu, nv) => surface(nu, nv, (u, v) => [...nutPoint(u, v), C(0xffffff), v, u]), nut, fuzz, nutLift: lifts([nut]), burr, inner: mergeGeometries(inner), burrLift: lifts([burr]),
   };
 }
 
@@ -92,6 +93,11 @@ let nuts, snows, count = 0;
 function roller(kind, lift, yaw, fill) {
   const g = new THREE.Group(), axis = new THREE.Group(), roll = new THREE.Group(), r = MOVER_R[kind]; g.add(axis); axis.add(roll); axis.rotation.y = yaw; roll.scale.setScalar(r); fill(roll);
   return { g, r, tick(t, side = t * 0.5) { const a = -side / r; roll.rotation.z = a; axis.position.y = liftAt(lift, a) * r; } };
+}
+// 바닥에 떨어져 있는 밤송이와 알밤 (world.js가 여러 개를 한꺼번에 놓는다)
+export function fallenNuts(fine) {
+  nuts ??= chestnutKit(); const k = nuts, nut = k.small(fine ? 26 : 12, fine ? 34 : 16), inside = mergeGeometries([-1, 1].map(s => nut.clone().scale(0.5, 0.56, 0.5).rotateY(s > 0 ? 0 : PI).rotateX(s * 0.16).translate(0, 0.2, s * 0.24)));
+  return { nut, inside, burr: k.burrGeo(fine ? 18 : 8, fine ? 32 : 16, fine ? 900 : 260, fine ? 0.017 : 0.03), shell: k.shell, dry: k.dry };
 }
 // 세 번째마다 밤송이가 섞여 굴러온다
 export function chestnut() {
