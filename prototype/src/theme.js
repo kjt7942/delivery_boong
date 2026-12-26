@@ -32,6 +32,8 @@ export const THEMES = {
   oak: { fog: 0xdcd3a0, fogD: 0.0072, sun: 0xffdc98, sunI: 6.4, dir: [-0.6, 0.62, -0.85], skyTop: [0.2, 0.46, 0.7], hemi: [0xdfe0c0, 0x7a5a2c, 1.3], env: 0.5, exposure: 1.06, cloud: 0.45, hill: 0x9a8f3c, autumn: true, oak: true },
   // 8코스 참나무 숲의 늦은 아침: 엷은 안개 사이로 빛줄기가 들고, 이끼와 풀은 아직 푸르다. dry: 풀과 땅이 바랜 정도
   clearOak: { fog: 0xc4c6aa, fogD: 0.0068, sun: 0xffdca2, sunI: 9, dir: [-0.6, 0.56, -0.85], skyTop: [0.16, 0.36, 0.6], hemi: [0xbccfc8, 0x64502c, 1.0], env: 0.42, exposure: 1.1, cloud: 0.45, hill: 0x74783e, autumn: true, oak: true, dry: 0.4, glow: 0.45, ray: 0.42, thru: 1, sat: 1.04, soft: 0.005 },
+  // 14코스 대장정: 같은 참나무 숲의 늦은 오후. 꿀빛 햇살이 낮게 들고 그늘은 푸르다
+  honeyOak: { fog: 0xd9c08c, fogD: 0.0066, sun: 0xffc164, sunI: 10, dir: [0.62, 0.36, -0.85], skyTop: [0.17, 0.33, 0.58], hemi: [0xb2c0d4, 0x6c4e24, 0.95], env: 0.4, exposure: 1.1, cloud: 0.5, hill: 0x8a7a3c, autumn: true, oak: true, dry: 0.6, glow: 0.5, ray: 0.5, thru: 1, sat: 1.07, soft: 0.005 },
   snow: { fog: 0xd3dfec, fogD: 0.0088, sun: 0xffe6d0, sunI: 3.3, dir: [-0.5, 0.55, -1], skyTop: [0.34, 0.5, 0.72], hemi: [0xcfe0f8, 0x8a90a0, 1.1], env: 0.42, exposure: 0.92, cloud: 0.85, hill: 0xb4c4d6, snow: true },
   // 9코스 첫눈 갠 아침: 낮고 노르스름한 햇살과 푸른 눈 그늘
   clearSnow: { fog: 0xc3d0de, fogD: 0.0062, sun: 0xffdcb4, sunI: 5.4, dir: [-0.6, 0.42, -0.9], skyTop: [0.17, 0.35, 0.66], hemi: [0xa9c4ee, 0x8a93a4, 0.95], env: 0.5, exposure: 0.95, cloud: 0.5, hill: 0x9db0c6, snow: true, glow: 0.35, ray: 0.26, thru: 0.8, sat: 1.04, soft: 0.005 },

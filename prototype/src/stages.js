@@ -94,7 +94,7 @@ export const STAGES = [
   long({ title: '단풍 험한 골', intro: '긴 산길에 다람쥐, 다리, 진창이 번갈아 나와요.<br>물웅덩이를 만나면 꼭 물을 보충하세요.', theme: 'autumn', mood: 'clearMaple', goal: 420, 
     forks: [{ a: 126, b: 162, water: -1 }, { a: 272, b: 310, water: 1 }], bogs: [[172, 194], [350, 374]], canals: [[204, 217], [322, 336]], movers: [['squirrel', 232], ['squirrel', 246]], puddles: [260, 392],
     cargo: ['squash', 'apple', 'pear', 'grape', 'eggplant', 'zucchini'] }),
-  long({ title: '꿀송이 대장정', intro: '갈림길을 세 번 지나는 길고 험한 배달이에요.<br>샤인머스캣을 끝까지 지켜 주세요.', theme: 'oak', goal: 460, wind: 1.6,
+  long({ title: '꿀송이 대장정', intro: '갈림길을 세 번 지나는 길고 험한 배달이에요.<br>샤인머스캣을 끝까지 지켜 주세요.', theme: 'oak', mood: 'honeyOak', goal: 460, wind: 1.6,
     forks: [{ a: 126, b: 162, water: 1 }, { a: 272, b: 310, water: -1 }, { a: 408, b: 440, water: 1 }], bogs: [[172, 196], [322, 346]], canals: [[206, 220], [388, 400]], movers: [['acorn', 232], ['acorn', 246]], rocks: [[360, 1], [374, -1]], puddles: [260],
     cargo: ['grape', 'grape', 'squash', 'apple', 'pear', 'grape'] }),
   hillside('농장 문 앞 고개', 506, 'meadow', 'gate'),

@@ -92,7 +92,7 @@ export function createWater(scene, camera, uTime, sunDir, theme, low, touch) {
   // 진창에 고인 흙탕물: 길을 따라 휘는 한 장. 얕은 데서는 비치며 스러져 물가가 저절로 생긴다
   const mire = (a, b) => {
     const L = b - a + 5, nx = low || touch ? 24 : 32, nz = Math.ceil(L * (low || touch ? 2.4 : 3)), geo = new THREE.PlaneGeometry(11, 1, nx, nz), p = geo.attributes.position, depth = new Float32Array(p.count);
-    for (let i = 0; i < p.count; i++) { const u = (p.getY(i) + 0.5) * L, s = a - 2.5 + u, w = p.getX(i), x = pathX(s) + w, y = base(s) - 0.17; p.setXYZ(i, x, y, -s); depth[i] = y - ground(x, -s) - 0.35 * Math.max(0, 1 - Math.min(u, L - u, 5.5 - Math.abs(w)) / 2); } // 가장자리로 갈수록 얕아져 끝이 잘려 보이지 않는다
+    for (let i = 0; i < p.count; i++) { const u = (p.getY(i) + 0.5) * L, s = a - 2.5 + u, w = p.getX(i), x = pathX(s) + w, y = base(s) - 0.17; p.setXYZ(i, x, y, -s); const near = Math.max(...[-0.3, 0.3].flatMap(e => [ground(x + e, -s), ground(x, e - s)])), g = ground(x, -s); depth[i] = y - (g + Math.max(g, near)) / 2 - 0.35 * Math.max(0, 1 - Math.min(u, L - u, 5.5 - Math.abs(w)) / 2); } // 가장자리로 갈수록 얕아져 끝이 잘려 보이지 않는다
     geo.setAttribute('depth', new THREE.BufferAttribute(depth, 1)); geo.computeVertexNormals();
     const mat = new THREE.MeshStandardMaterial({ color: 0x33210f, roughness: 0.1, normalMap: nm, normalScale: new THREE.Vector2(0.1, 0.1), transparent: true, envMapIntensity: 1.5 });
     mat.onBeforeCompile = sh => { sh.uniforms.uTime = uTime; sh.uniforms.tN = { value: nm };
@@ -100,7 +100,7 @@ export function createWater(scene, camera, uTime, sunDir, theme, low, touch) {
       sh.fragmentShader = `uniform sampler2D tN; uniform float uTime; varying float vD; varying vec3 vW;${wet ? RINGS : ''}\n` + sh.fragmentShader
         .replace('#include <color_fragment>', `#include <color_fragment>
           float silt = texture2D(tN, vW.xz*.09 + uTime*.002).x*.6 + texture2D(tN, vW.zx*.31).y*.4, dd = vD + (silt-.5)*.22; // 흙이 풀려 뿌연 데와 맑은 데
-          diffuseColor.rgb = mix(vec3(.175,.112,.062), vec3(.060,.040,.022), smoothstep(.02,.22,dd)) * (.8 + .8*(silt-.3)); diffuseColor.a = smoothstep(-.004,.035,vD) * mix(.62,.96,smoothstep(.02,.16,vD));`)
+          diffuseColor.rgb = mix(vec3(.175,.112,.062), vec3(.060,.040,.022), smoothstep(.02,.22,dd)) * (.8 + .8*(silt-.3)); diffuseColor.a = smoothstep(.0,.055,vD) * mix(.62,.96,smoothstep(.02,.16,vD));`)
         .replace('#include <normal_fragment_maps>', `vec2 rp = (texture2D(tN, vW.xz*.23 + vec2(.010,.016)*uTime).xy + texture2D(tN, vW.zx*.61 - vec2(.014,.009)*uTime).xy - 1.004)*.16;${wet ? ' { float far = distance(cameraPosition, vW); if (far < 26.) rp += rainRings(vW.xz, uTime)*.30*(1.-smoothstep(12.,26.,far)); }' : ''}
           normal = normalize((viewMatrix * vec4(normalize(vec3(rp.x, 1., rp.y)), 0.)).xyz);`)
         .replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\n reflectedLight.directSpecular *= .16;'); };
