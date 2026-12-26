@@ -19,6 +19,7 @@ import { LANE_L, LANE_S0, LANE_W, leafLitter, trackMap } from './traces.js';
 import { pumpkinGeometry } from './pickup.js';
 import { crowns, driftLeaves, RILL, RINGS, streaks } from './rain.js';
 import { frog } from './frog.js';
+import { LAMP_AT, lanternGeometry, lanternHalo, lanternMat } from './lantern.js';
 import { boughs, fallenLeaves, leafFall, mushrooms, sheaves, silverGrass, trunks, wither } from './autumn.js';
 import { fallenNuts } from './rollers.js';
 import { berries, snowLayer } from './winter.js';
@@ -140,9 +141,10 @@ export async function buildWorld(scene, camera, sun, theme, low, touch) {
   smallPlants(scene, sun, low || touch ? 1 : 1.7); litter(scene, theme.autumn ? 3.2 : 1); if (AUTUMN) (theme.oak ? oakGrove : chestnutGrove)(scene); else if (theme.oak) oaks(scene); if (!theme.snow) flowers(scene, sun); else if (SNOW) winterPlants(scene);
   await scans(scene, sun);
   if (WET) scene.traverse(o => { const m = o.material; if (o.isMesh && m?.isMeshStandardMaterial && !m.userData.dry && m.roughness > 0.45 && !m.transparent) { m.userData.dry = true; m.roughness = Math.max(0.62, m.roughness * 0.7); m.color.multiplyScalar(RAIN ? 0.84 : 0.92); } }); // 비에 젖으면 짙어지고 번들거린다
+  const lamps = THRU && theme.lantern && lanterns(scene);
   const home = house(scene); if (theme.snow) snowCover(scene);
   leanShadows(scene, culls.map(c => c.lod).filter(Boolean));
-  const sky = air(scene, theme), rain = theme.rain ? (RAIN ? downpour(scene) : rainfall(scene)) : theme.snow ? snowfall(scene) : null, drift = WET && !RAIN ? afloat(scene) : AUTUMN && falling(scene);
+  const sky = air(scene, theme), rain = theme.rain ? (RAIN ? downpour(scene) : rainfall(scene)) : theme.snow ? snowfall(scene) : null, drift = WET && !RAIN ? afloat(scene) : AUTUMN && falling(scene); if (lamps) { const tick = sky.tick; sky.tick = t => { tick(t); lamps(t, camera.position.z); }; }
   const cull = z => { let seen = 0; for (const c of culls) { c.m.visible = c.a - z < 20 && z - c.b < c.far; const soft = z - c.b > FAR_LOD; if (c.lod) c.m.geometry = soft ? c.lod : c.geo; if (c.cast) c.m.castShadow = !soft; seen = (seen * 31 + (c.m.visible ? 1 : 0) + (soft ? 2 : 0)) | 0; } return seen; }; // 지나온 곳과 너무 먼 곳은 그리지 않는다
   return { crops: crops.on && crops, water, cull, house: home, tracks, leaves: litterBox, farmTick(t, z) { bridgeTick(t); hazardTick(t, z); }, air: rain ? { tick: (t, gust, z) => { sky.tick(t); rain.value = gust; rain.tick?.(t, z); } } : drift ? { tick: (t, _, z) => { sky.tick(t); drift(t, z); } } : sky };
 }
@@ -791,6 +793,18 @@ function woods(scene, oak) {
     for (let k = 0; k < 3; k++) { const yaw = home + (k - 1) * 1.0 + range(-0.25, 0.25), h = range(9.5, 13.5) + k % 2 * 2, [cx, cz] = stems[i % 3].at(h / q.w), ca = Math.cos(q.a), sa = Math.sin(q.a), m = mat4(q.x + (cx * ca + cz * sa + Math.cos(yaw) * 0.25) * q.w, q.y + h, q.z + (cz * ca - cx * sa - Math.sin(yaw) * 0.25) * q.w, range(-0.12, 0.12), yaw, 0, range(0.95, 1.25)), v = (i + k) % 3; limbs[v].push(m); shapes[v].tips.forEach((p, j) => { if ((i + j + k) % 4 === 0) hung.push(p.clone().applyMatrix4(m)); }); } });
   const far = FINE && boughs(false, oak, MAPLE, KAKI); shapes.forEach((g, v) => plant(scene, Object.assign([g], { file: KAKI ? 'crop' : 'autumn', lod: far && [far[v]] }), limbs[v], 0, { tint: (k, i) => k.set(0xffffff) }));
   return { trees, hung };
+}
+// 청사초롱: 길 양쪽에 번갈아 세운다. 차 앞의 두 등만 진짜 빛을 내고, 나머지는 빛무리로 보인다
+function lanterns(scene) {
+  const at = [], spots = [], e = new THREE.Vector3();
+  for (let s = 12, i = 0; s < GOAL_S - 6; s += 15.5, i++) for (const side of i % 2 ? [1, -1] : [-1, 1]) {
+    const x = pathX(s) + side * 5, z = -s; if (Math.abs(pathDist(x, s)) < 4.6 || surfaceAt(x, z) === 'water' || STAGE.fields?.some(f => s > f.a - 2 && s < f.b + 2) || STAGE.canals.some(c => s > c.a - 3 && s < c.b + 3)) continue;
+    const m = mat4(x, ground(x, z) - 0.05, z, 0, side > 0 ? Math.PI - 0.25 : 0.25, 0, 1); at.push(m); spots.push(e.copy(LAMP_AT).applyMatrix4(m).clone()); break;
+  }
+  instanced(scene, lanternGeometry(FINE), lanternMat(uTime), at, { lod: FINE && lanternGeometry(false) }); scene.add(lanternHalo(spots, uTime));
+  if (!FINE) return () => {};
+  const lights = [0, 1].map(() => { const l = new THREE.PointLight(0xffa05a, 0, 11, 1.6); scene.add(l); return l; });
+  return (t, z) => { const n = Math.max(0, spots.findIndex(p => p.z < z - 3)); for (const i of [n, n + 1]) { const p = spots[i], l = lights[i % 2]; if (!p) { l.intensity = 0; continue; } const d = z - p.z; l.position.set(p.x, p.y - 0.1, p.z); l.intensity = 26 * Math.min(1, Math.max(0, (d - 3) / 3)) * Math.min(1, Math.max(0, (33 - d) / 8)) * (0.95 + 0.05 * Math.sin(t * 9 + i)); } };
 }
 // 밤나무길: 둘레에 떨어진 밤송이와 알밤, 볕 드는 자리의 억새
 function chestnutGrove(scene) {

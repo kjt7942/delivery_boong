@@ -63,6 +63,11 @@ const BOW = `
         #define HUE(t) (exp(-pow(((t)-vec3(.84,.52,.20))/vec3(.21,.20,.19),vec2(2.).xxx))+vec3(.32,.0,.12)*exp(-pow(((t)-.02)/.12,2.)))
         float t=(g-39.8)/2.9, u=(54.2-g)/4.2; c*=1.-.10*smoothstep(42.4,44.,g)*smoothstep(51.5,49.5,g)*foot; c+=sunC*.055*smoothstep(41.,34.,g)*foot;
         c+=(HUE(t)*step(-.5,t)*step(t,1.6)*.34+HUE(u)*step(-.5,u)*step(u,1.6)*.075)*veil*foot*sunC; }`;
+// 보름달: 지평선 가까이 커다랗고 노랗게. 바다 무늬와 달무리가 있다
+const MOON = `
+      { vec3 r=normalize(cross(sun,vec3(0.,1.,0.))), u=cross(r,sun); vec2 q=vec2(dot(d,r),dot(d,u))/.078; float l=length(q); disc=0.;
+        float sea=smoothstep(.36,.66,fbm(q*1.5+vec2(3.7,1.2))+.12*q.x*-1.), spot=fbm(q*6.+9.); vec3 face=mix(vec3(1.,.83,.52),vec3(.42,.32,.21),sea)*(.86+.28*spot)*(1.-.30*l*l*l);
+        c+=vec3(1.,.72,.38)*(.085*exp(-max(l-1.,0.)*1.3)+.022*exp(-pow((l-4.2)/.7,2.))); c=mix(c,face*.62,smoothstep(1.015,.985,l)*step(0.,dot(d,sun))); }`;
 const sky = new THREE.Mesh(new THREE.SphereGeometry(220, 32, 20), new THREE.ShaderMaterial({
   side: THREE.BackSide, depthWrite: false, uniforms: { uTime, sun: { value: sunDir }, fog: { value: new THREE.Color(FOG) }, top: { value: new THREE.Color(...theme.skyTop) }, sunC: { value: new THREE.Color(theme.sun) }, hill: { value: new THREE.Color(theme.hill) }, cloud: { value: theme.cloud }, star: { value: theme.star ? 1 : 0 }, glow: { value: theme.glow ?? 1 }, ...(theme.bolt && { bolt: { value: new THREE.Vector3() } }) },
   vertexShader: 'varying vec3 v; void main(){ v=normalize(position); gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.); }',
@@ -71,7 +76,7 @@ const sky = new THREE.Mesh(new THREE.SphereGeometry(220, 32, 20), new THREE.Shad
     float n(vec2 p){ vec2 i=floor(p),f=fract(p); f=f*f*(3.-2.*f); return mix(mix(h(i),h(i+vec2(1,0)),f.x),mix(h(i+vec2(0,1)),h(i+vec2(1,1)),f.x),f.y); }
     float fbm(vec2 p){ float a=.5,s=0.; for(int i=0;i<5;i++){ s+=a*n(p); p=p*2.03+17.; a*=.5; } return s; }${theme.bolt ? '\n' + BOLT : ''}
     void main(){ vec3 d=normalize(v); float s=max(dot(d,sun),0.), y=max(d.y,0.);
-      vec3 c=mix(fog, top, smoothstep(${theme.heap ? '.0,.46' : '.06,.62'},y)); float disc=star>.5 ? smoothstep(.9985,.9989,s)*(glow<1. ? 1.1+2.2*smoothstep(.75,.35,fbm(d.xy*62.+3.)) : 2.6) : pow(s,900.)*7.;
+      vec3 c=mix(fog, top, smoothstep(${theme.heap ? '.0,.46' : '.06,.62'},y)); float disc=star>.5 ? smoothstep(.9985,.9989,s)*(glow<1. ? 1.1+2.2*smoothstep(.75,.35,fbm(d.xy*62.+3.)) : 2.6) : pow(s,900.)*7.;${theme.moon ? MOON : ''}
       c+=sunC*((pow(s,5.)*.3+pow(s,60.)*.55)*glow+disc);
       if(star>.5){ vec2 g=vec2(atan(d.x,d.z)*60.,d.y*70.), q=fract(g)-.5; float r=h(floor(g)); c+=vec3(.8,.9,1.)*step(.93,r)*(glow<1. ? .42*smoothstep(.30,.0,length(q)) : smoothstep(.12,.0,length(q)))*(.5+.5*sin(uTime*2.+r*400.))*smoothstep(.1,.4,y); }${theme.galaxy ? GALAXY : ''}
       vec2 p=d.xz/(y+.16)*1.1+vec2(uTime*.006,0.); float k=fbm(p), m=smoothstep(.62-cloud*.3,.95-cloud*.2,k)*smoothstep(.03,.22,y);
