@@ -164,10 +164,13 @@ export const STAGES = [
     ['levee:3', 'snowball', 'water', 'leap:9.4', 'fog', 'drift', 'water', 'high:5.8', 'ice', 'water',
       'roll:7.5', 'field:leek', 'water', 'gate', 'leap:9.5', 'levee:3.1', 'water', 'rocks:1', 'drift', 'snowball',
       'water', 'high:5.8', 'water', 'roll:7.5', 'ice'], { frozen: true, mood: 'snowmorn', wind: 1.4 }),
+  // 쉬어 가는 코스. 장애물 없이 눈 내리는 밤길을 즐긴다
+  trail('고요한 밤 눈길', 1215, 'snow', '함박눈이 소복소복 내리는 크리스마스 밤이에요.<br>헤드라이트를 켜고 반짝이는 트리를 따라 천천히 달려 보세요.',
+    ['water', 'rise', 'water', 'lane:1.4', 'water', 'bridge', 'water', 'rise', 'water', 'lane:1.8', 'water', 'rise', 'water', 'bridge', 'water', 'rise', 'water'], { frozen: true, mood: 'xmasNight', calm: true }),
 ];
 // 제한 시간(초). 빠른 자동 주행(목표 속도 8) 시간을 5초 단위로 올린 값이다. 그 코스를 넘을 수 있는 차(순정, 또는 풀튜닝한 앞 차) 가운데 느린 쪽에 맞춘다.
 // 코스를 바꾸면 node src/times.js로 다시 잰다
-const LIMITS = [60, 65, 70, 90, 80, 95, 70, 85, 95, 90, 85, 105, 105, 120, 115, 125, 130, 150, 160, 175, 170, 205, 195, 215, 215, 235, 235, 250, 225, 215, 210, 215, 215, 215, 215];
+const LIMITS = [60, 65, 70, 90, 80, 95, 70, 85, 95, 90, 85, 105, 105, 120, 115, 125, 130, 150, 160, 175, 170, 205, 195, 215, 215, 235, 235, 250, 225, 215, 210, 215, 215, 215, 215, 300];
 // 터치 조작은 키보드보다 더디다. 천천히 달린 자동 주행(목표 속도 5.5)도 들어오도록 1.3배를 5초 단위로 올려 준다
 const TOUCH = globalThis.matchMedia?.('(pointer: coarse)').matches;
 STAGES.forEach((s, i) => { s.limit = TOUCH ? Math.ceil(LIMITS[i] * 1.3 / 5) * 5 : LIMITS[i]; });
@@ -188,7 +191,7 @@ for (const [i, mood] of ['clearHill', 'clearRise', 'clearHarvest', 'clearBreeze'
 for (const [i, stage] of STAGES.entries()) {
   if (i < 4) continue;
   const group = Math.floor(i / 4);
-  const grade = i > 31 ? [0.878, 0.885, 0.892][i - 32] : 0.30 + (group - 1) * 0.075 + [0.022, 0.038, 0.057, 0.068][i % 4];
+  const grade = stage.calm ? 0.26 : i > 31 ? [0.878, 0.885, 0.892][i - 32] : 0.30 + (group - 1) * 0.075 + [0.022, 0.038, 0.057, 0.068][i % 4];
   stage.pass = { a: 88, b: 118, grade };
   stage.climb = [88, 118, grade * 26];
 }
@@ -251,6 +254,8 @@ function trail(title, goal, theme, intro, order, extra) {
     fog: [36, s => st.fogZones.push([s + 6, s + 30])],
     fork: [42, (s, side) => forks.push({ a: s + 2, b: s + 40, water: +side })],
     hill: [54, s => st.hills.push([s, s + 22, s + 26, s + 48, 6])],
+    // 힐링 코스: 완만한 언덕 rise, 폭이 넉넉한 논둑길 lane:굽는 폭
+    rise: [62, s => st.hills.push([s, s + 26, s + 32, s + 58, 3.4])], lane: [58, (s, bend) => canals.push([s + 8, s + 50, { levee: true, half: 2, arch: 0.2, bank: 0, bend: +bend }])],
     gate: [24, farm('gate')], duck: [24, farm('duck')], log: [24, farm('log')],
     snail: [32, pair('snail')], chestnut: [32, pair('chestnut')], squirrel: [32, pair('squirrel')], acorn: [32, pair('acorn')],
     // 바위 지름길: 가운데로 곧장 가면 바위길, dir 쪽으로 크게 도는 것이 편한 길. 바위길에는 막힌 돌 줄이 하나 있다

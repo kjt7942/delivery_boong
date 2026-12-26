@@ -1,8 +1,9 @@
 // 환경음과 지형음은 smallSpace에서 합성한 음원, 증기 엔진과 신호음은 실시간 합성
 import { STAGE } from './track.js';
+import { createCarol } from './carol.js';
 const BASE = import.meta.env.BASE_URL + 'snd/';
 export function createAudio() {
-  let ctx, master, chug, chugFilter, hiss, rill, roll = 0, muted = false;
+  let ctx, master, chug, chugFilter, hiss, rill, carol, roll = 0, muted = false;
   const buf = {}, wet = [(STAGE.pond[0] + STAGE.pond[3]) / 2, ...STAGE.canals.map(c => (c.a + c.b) / 2)];
   const load = async n => { buf[n] = await ctx.decodeAudioData(await (await fetch(`${BASE}${n}.mp3`)).arrayBuffer()); };
   const gain = (v, to = master) => { const g = ctx.createGain(); g.gain.value = v; g.connect(to); return g; };
@@ -24,13 +25,14 @@ export function createAudio() {
       hiss = gain(0); const hf = ctx.createBiquadFilter(); hf.type = 'highpass'; hf.frequency.value = 3500; noise().connect(hf); hf.connect(hiss);
       const names = ['rill', 'birds', 'wind']; for (const k of ['soil', 'gravel', 'water', 'wood']) for (let i = 0; i < 4; i++) names.push(k + i);
       await Promise.all(names.map(load));
-      play('wind', 0.25, 1, true); play('birds', 0.3, 1, true); rill = play('rill', 0, 1, true);
+      play('wind', STAGE.calm ? 0.12 : 0.25, 1, true); if (STAGE.calm) carol = createCarol(ctx, gain(0.9)); else play('birds', 0.3, 1, true); // 고요한 밤에는 새소리 대신 캐럴이 멀리서 들린다
+      rill = play('rill', 0, 1, true);
     },
-    quiet() { if (chug) { chug.gain.value = hiss.gain.value = 0; ctx.resume(); } }, // 메뉴에서는 엔진 소리만 끈다
+    quiet() { carol?.stop(); if (chug) { chug.gain.value = hiss.gain.value = 0; ctx.resume(); } }, // 메뉴에서는 엔진 소리만 끈다
     toggle() { muted = !muted; if (master) master.gain.value = muted ? 0 : 0.8; return muted; },
     pause(p) { if (ctx) p ? ctx.suspend() : ctx.resume(); },
-    update(m, throttle, time, dt) {
-      if (!chug) return;
+    update(m, throttle, time, dt, driving) {
+      if (!chug) return; driving ? carol?.start() : carol?.stop(); // 타이틀과 지도에서는 캐럴을 멈춘다
       // 칙칙폭폭: 바퀴 회전에 맞춘 펄스
       const pulse = Math.max(0, Math.sin(m.spin * 3 + time * 5)) ** 3;
       chug.gain.value = (0.1 + 0.4 * Math.abs(throttle)) * pulse; chugFilter.frequency.value = 150 + Math.abs(m.speed) * 22;

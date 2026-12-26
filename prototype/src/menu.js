@@ -55,7 +55,7 @@ export function createMenu({ save, stageNo, hdr, phone, start, home, bought }) {
     const list = [...new Set([...(s.bypass?.length ? ['바위 지름길'] : []), ...(s.canals.some(c => c.levee) ? ['논둑길'] : []), ...(s.bees?.length ? [s.frozen ? '쫓아오는 큰 눈덩이' : '벌떼'] : []), ...(s.canals.some(c => c.jump) ? ['끊어진 다리'] : []), ...(s.fields?.length ? ['채소밭'] : []), ...[...(s.farmMovers ?? []), ...(s.movers ?? [])].filter(o => kinds[o.kind] && !(s.bypass?.length && o.kind === 'rock')).map(o => kinds[o.kind]),
       ...(s.canals.some(c => c.sway) ? ['흔들다리'] : []), ...(s.fogZones?.length ? [s.frozen ? '눈보라' : '안개'] : []), ...(s.hills?.length ? ['내리막'] : []), ...(s.soggy ? ['질퍽한 길'] : []), ...(s.ice?.length ? ['빙판'] : []), ...(s.drifts?.length ? ['눈더미'] : [])])];
     const mover = list.length > 0;
-    const hazard = list.length > 3 ? `${list.slice(0, 2).join(', ')} 외 ${list.length - 2}가지` : mover ? list.join(', ')
+    const hazard = s.calm ? '장애물 없는 힐링 길' : list.length > 3 ? `${list.slice(0, 2).join(', ')} 외 ${list.length - 2}가지` : mover ? list.join(', ')
       : s.wind ? `옆바람, 다리 ${s.canals.length}개` : s.canals.length ? `다리 ${s.canals.length}개` : '진흙 오르막';
     $('facts').replaceChildren(
       fact(Object.entries(count).flatMap(([k, n]) => Array.from({ length: n }, () => el('i', { className: `veg ${k}`, title: CARGO_NAME[k], role: 'img', ariaLabel: CARGO_NAME[k] }))), ''),

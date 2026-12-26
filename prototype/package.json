@@ -6,7 +6,7 @@
   "scripts": {
     "dev": "vite",
     "build": "vite build",
-    "test": "node src/sim.test.js"
+    "test": "node src/sim.test.js && node src/carol.test.js"
   },
   "dependencies": {
     "@fontsource/jua": "^5.3.1",

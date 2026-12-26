@@ -26,6 +26,7 @@ import { LAMP_AT, lanternGeometry, lanternHalo, lanternMat } from './lantern.js'
 import { boughs, fallenLeaves, leafFall, mushrooms, sheaves, silverGrass, trunks, wither } from './autumn.js';
 import { fallenNuts } from './rollers.js';
 import { snowmen } from './snowman.js';
+import { TREE_H, xmasTrees } from './xmastree.js';
 import { frostMat, rimeShrubs, rimeTrees } from './rime.js';
 import { packer } from './pack.js';
 import { steam } from './spa.js';
@@ -137,7 +138,7 @@ function scatter(n, min, max, s0 = -14, s1 = GOAL_S + 26, clear = 9.5) {
 }
 
 export async function buildWorld(scene, camera, sun, theme, low, touch) {
-  THRU = theme.thru ?? 0; NIGHT = THRU > 0 && !!theme.star; RAIN = THRU > 0 && !!theme.rain; WET = RAIN || THRU > 0 && !!theme.dew; GALE = theme.gale ?? 0; AUTUMN = THRU > 0 && theme.autumn ? theme.dry ?? 1 : 0; SNOW = THRU > 0 && !!theme.snow; DEPTH.k = SNOW ? theme.deep ?? 0 : 0; MAPLE = !!theme.maple; KAKI = !!theme.kaki; REAP = !!theme.reap; SOAK = !!theme.bow; IVY = !!theme.ivy; FINE = !low && !touch;
+  THRU = theme.thru ?? 0; NIGHT = THRU > 0 && !!(theme.star || theme.dark); RAIN = THRU > 0 && !!theme.rain; WET = RAIN || THRU > 0 && !!theme.dew; GALE = theme.gale ?? 0; AUTUMN = THRU > 0 && theme.autumn ? theme.dry ?? 1 : 0; SNOW = THRU > 0 && !!theme.snow; DEPTH.k = SNOW ? theme.deep ?? 0 : 0; MAPLE = !!theme.maple; KAKI = !!theme.kaki; REAP = !!theme.reap; SOAK = !!theme.bow; IVY = !!theme.ivy; FINE = !low && !touch;
   if (low || touch) GRASS.value = low ? 26 : 34; CLOSE.z = touch ? 11 : 0;
   terrain(scene);
   const water = createWater(scene, camera, uTime, sun, theme, low, touch, SNOW && { ...tracks, treadable, glsl: `vec2 tk = vec2(vLane.x/${LANE_W.toFixed(1)}+.5, (vLane.y-(${LANE_S0.toFixed(1)}))/${LANE_L.toFixed(1)}); float print = abs(tk.x-.5) < .495 && tk.y > .002 ? smoothstep(.03,.18,.5-texture2D(tTrack,tk).r)*smoothstep(24.,9.,dc) : 0.;` }), [p0, , , p1] = STAGE.pond, mid = (p0 + p1) / 2;
@@ -153,14 +154,14 @@ export async function buildWorld(scene, camera, sun, theme, low, touch) {
     Object.assign(crops, { on: true, fine: FINE, cabbage: skin('veg'), radish: skin('crop'), leafMat: skin('crop', false), bark: new THREE.MeshStandardMaterial({ map: tex('kaki.webp', true), normalMap: tex('kaki_n.webp'), vertexColors: true, roughness: 0.94, side: THREE.DoubleSide }),
       twig: SNOW && stickMat(), fruitMat: kakiMat(), leek: leek(new THREE.MeshPhysicalMaterial({ vertexColors: true, side: THREE.DoubleSide, roughness: 0.45, clearcoat: 0.1, clearcoatRoughness: 0.35 }), sun, true), soil: new THREE.MeshStandardMaterial({ map: tex('forest_ground_06_Diffuse.webp', true), normalMap: tex('forest_ground_06_nor_gl.webp'), color: new THREE.Color(1.15, 0.9, 0.67), roughness: 0.95 }) });
   }
-  smallPlants(scene, sun, low || touch ? 1 : 1.7); litter(scene, theme.autumn ? 3.2 : DEPTH.k ? 0.3 : 1); if (AUTUMN) (theme.oak ? oakGrove : chestnutGrove)(scene); else if (theme.oak) oaks(scene); if (!theme.snow) flowers(scene, sun); else if (SNOW) winterPlants(scene, theme.snowman); if (DEPTH.k) snowWoods(scene);
+  smallPlants(scene, sun, low || touch ? 1 : 1.7); litter(scene, theme.autumn ? 3.2 : DEPTH.k ? 0.3 : 1); if (AUTUMN) (theme.oak ? oakGrove : chestnutGrove)(scene); else if (theme.oak) oaks(scene); if (!theme.snow) flowers(scene, sun); else if (SNOW) winterPlants(scene, theme.snowman); if (theme.dark) merry(scene, !low); if (DEPTH.k) snowWoods(scene);
   await scans(scene, sun);
   if (WET) scene.traverse(o => { const m = o.material; if (o.isMesh && m?.isMeshStandardMaterial && !m.userData.dry && m.roughness > 0.45 && !m.transparent) { m.userData.dry = true; m.roughness = Math.max(0.62, m.roughness * 0.7); m.color.multiplyScalar(RAIN ? 0.84 : 0.92); } }); // 비에 젖으면 짙어지고 번들거린다
   if (THRU && theme.vineyard) vineyard(scene); if (SNOW && STAGE.frozen) hotSprings(scene, theme);
   const lamps = THRU && theme.lantern && lanterns(scene, theme);
   const home = house(scene, theme.blizzard ? 0.55 : 0); if (theme.snow) snowCover(scene);
   leanShadows(scene, culls.map(c => c.lod).filter(Boolean));
-  const sky = air(scene, theme), rain = theme.rain ? (RAIN ? downpour(scene) : rainfall(scene)) : theme.snow ? snowfall(scene, theme.blizzard) : null, drift = WET && !RAIN ? afloat(scene) : AUTUMN && falling(scene); if (lamps) { const tick = sky.tick; sky.tick = t => { tick(t); lamps(t, camera.position.z); }; }
+  const sky = air(scene, theme), rain = theme.rain ? (RAIN ? downpour(scene) : rainfall(scene)) : theme.dark ? snowglow(scene) : theme.snow ? snowfall(scene, theme.blizzard) : null, drift = WET && !RAIN ? afloat(scene) : AUTUMN && falling(scene); if (lamps) { const tick = sky.tick; sky.tick = t => { tick(t); lamps(t, camera.position.z); }; }
   const pack = packer(camera), cull = z => { let seen = 0; for (const c of culls) { c.m.visible = c.a - z < 20 && z - c.b < c.far; const soft = z - c.b > FAR_LOD; if (c.lod) c.m.geometry = z - c.b > c.crisp ? c.lod : c.geo; if (c.cast) c.m.castShadow = !soft; seen = (seen * 31 + (c.m.visible ? 1 : 0) + (soft ? 2 : 0) + (z - c.b > c.crisp ? 4 : 0)) | 0; } pack(culls); return seen; }; // 지나온 곳과 너무 먼 곳은 그리지 않는다
   return { crops: crops.on && crops, water, cull, house: home, tracks, leaves: litterBox, farmTick(t, z) { bridgeTick(t); hazardTick(t, z); }, air: rain ? { tick: (t, gust, z) => { sky.tick(t); rain.value = gust; rain.tick?.(t, z); } } : drift ? { tick: (t, _, z) => { sky.tick(t); drift(t, z); } } : sky };
 }
@@ -333,7 +334,7 @@ function farmHazards(scene) {
   });
   for (const c of STAGE.canals) if (c.sway) put(c.a - 9, 'sway', '흔들다리');
   for (const [a] of STAGE.fogZones) put(a - 10, 'fog', STAGE.frozen ? '눈보라' : '안개');
-  for (const [, , a] of STAGE.hills) { put(a - 26, 'down', '곧 내리막'); put(a - 10, 'steep', '급한 내리막'); }
+  for (const [, , a] of STAGE.hills) { put(a - 26, 'down', '곧 내리막'); if (!STAGE.calm) put(a - 10, 'steep', '급한 내리막'); }
   const density = scene.fog?.density, thick = foggy();
   return (t, z) => {
     for (const tick of ticks) tick(t);
@@ -399,6 +400,23 @@ function snowfall(scene, wild) { // wild: 눈보라 구간에서 눈발이 굵�
       vec3 w=o+mod(q-o,b)+vec3(gust*.2,0.,0.); vec4 m=viewMatrix*vec4(w,1.); float d=-m.z; a=${wild ? 'smoothstep(1.8,4.2,d)' : 'smoothstep(.8,2.5,d)'}*smoothstep(15.,11.,d);${wild ? ' k=fract(position.xz*vec2(91.7,57.3)); float big=position.z*position.z*position.z; a*=step(k.x,mix(.8,1.,storm));' : ''} gl_PointSize=h*(${wild ? '.055+.115*big)*(1.+.9*storm' : '.05+.05*position.z'})/max(d,.5); gl_Position=projectionMatrix*m; }`,
     fragmentShader: wild ? 'uniform float storm; varying float a; varying vec2 k; void main(){ vec2 p=(gl_PointCoord-.5)*2.; p=vec2(p.x,(p.y-.22*p.x*storm)*(1.+8.*storm)); float t=atan(p.y,p.x+1e-4), r=length(p)*(1.+(1.-storm)*(.20*sin(t*2.+k.x*40.)+.16*sin(t*3.+k.y*50.)+.08*sin(t*7.+k.x*90.))); gl_FragColor=vec4(vec3(1.,.985,.96),a*mix(.92,.62,storm)*smoothstep(1.,.35,r)); }' /* 여러 송이가 엉겨 붙어 모양이 제각각이다 */ : 'varying float a; void main(){ gl_FragColor=vec4(1.,1.,1.,a*.9*smoothstep(1.,.35,length(gl_PointCoord-.5)*2.)); }' }));
   if (wild) gust.tick = (t, z) => { storm.value = fogAt(-z); blow.value += Math.min(0.1, Math.max(0, t - last)) * 15 * storm.value; last = t; };
+  pts.onBeforeRender = r => { pts.material.uniforms.h.value = r.domElement.height * 1.3; }; pts.frustumCulled = false; scene.add(pts); return gust;
+}
+
+// 밤의 함박눈: 헤드라이트 빛줄기에 든 눈송이가 환하게 빛나고, 밖에서는 어렴풋하다. 트리와 등불 곁에서는 그 빛에 물든다
+// 밝기는 송이마다 한 번만 셈한다. 상자는 차 앞쪽에 둔다
+export const headlight = { at: { value: new THREE.Vector3() }, aim: { value: new THREE.Vector3(0, 0, -1) }, near: { value: [new THREE.Vector4(), new THREE.Vector4()] } };
+function snowglow(scene) {
+  const n = FINE ? 15000 : 7000, a = new Float32Array(n * 3), g = new THREE.BufferGeometry(), gust = { value: 0 }; for (let i = 0; i < a.length; i++) a[i] = rnd(); g.setAttribute('position', new THREE.BufferAttribute(a, 3));
+  const pts = new THREE.Points(g, new THREE.ShaderMaterial({ transparent: true, depthWrite: false, uniforms: { uTime, gust, at: headlight.at, aim: headlight.aim, near: headlight.near, h: { value: 1 } },
+    vertexShader: `uniform float uTime,gust,h; uniform vec3 at,aim; uniform vec4 near[2]; varying vec4 c; varying vec2 k;
+      void main(){ vec3 b=vec3(32.,14.,34.), o=mix(cameraPosition,at,.5)+vec3(aim.x*9.,1.5,aim.z*9.)-b*.5, q=position*b+vec3(sin(uTime*.7+position.y*40.)*.55+uTime*.25,-uTime*(.85+.7*position.x),cos(uTime*.5+position.x*30.)*.55);
+      vec3 u=mod(q-o,b), w=o+u+vec3(gust*.2,0.,0.), e=min(u,b-u); vec4 m=viewMatrix*vec4(w,1.); float d=-m.z; k=fract(position.xz*vec2(91.7,57.3));
+      vec3 L=w-at; float r=length(L), t=dot(L/max(r,.01),aim), cone=smoothstep(.84,.96,t)*(.45+.55*smoothstep(.94,.995,t)); // 빛줄기 안쪽일수록 밝다
+      vec3 lit=vec3(.055,.075,.12)+vec3(1.,.86,.66)*cone*min(1.35,38./(16.+r*r*.45)); for(int i=0;i<2;i++){ vec3 v=w-near[i].xyz; lit+=vec3(1.,.55,.26)*near[i].w*.95/(1.+dot(v,v)*.32); }
+      c=vec4(lit*(.75+.5*k.x), smoothstep(1.4,3.6,d)*smoothstep(0.,3.,min(e.x,min(e.y,e.z)))*mix(.55,.96,min(1.,lit.r*2.))); float big=position.z*position.z*position.z;
+      gl_PointSize=h*(.06+.12*big)/max(d,.5); gl_Position=c.a<.01 ? vec4(2.,2.,2.,1.) : projectionMatrix*m; }`, // 보이지 않는 눈송이는 그리지 않는다
+    fragmentShader: 'varying vec4 c; varying vec2 k; void main(){ vec2 p=(gl_PointCoord-.5)*2.; float t=atan(p.y,p.x+1e-4), r=length(p)*(1.+.20*sin(t*2.+k.x*40.)+.16*sin(t*3.+k.y*50.)+.08*sin(t*7.+k.x*90.)); gl_FragColor=vec4(c.rgb,c.a*smoothstep(1.,.48,r));\n#include <tonemapping_fragment>\n#include <colorspace_fragment>\n}' }));
   pts.onBeforeRender = r => { pts.material.uniforms.h.value = r.domElement.height * 1.3; }; pts.frustumCulled = false; scene.add(pts); return gust;
 }
 
@@ -878,13 +896,15 @@ function hotSprings(scene, theme) {
 // 청사초롱: 길 양쪽에 번갈아 세운다. 차 앞의 두 등만 진짜 빛을 내고, 나머지는 빛무리로 보인다
 function lanterns(scene, theme) {
   const at = [], spots = [], e = new THREE.Vector3();
-  for (let s = 12, i = 0; s < GOAL_S - 6; s += 15.5, i++) for (const side of i % 2 ? [1, -1] : [-1, 1]) {
+  if (theme.dark) for (const q of party.lamps) { const m = mat4(q.x, q.y, q.z, 0, q.side > 0 ? Math.PI - 0.25 : 0.25, 0, 1); at.push(m); spots.push(e.copy(LAMP_AT).applyMatrix4(m).clone()); } // 어두운 밤길에는 눈사람 곁에만 켠다
+  else for (let s = 12, i = 0; s < GOAL_S - 6; s += 15.5, i++) for (const side of i % 2 ? [1, -1] : [-1, 1]) {
     const x = pathX(s) + side * 5, z = -s; if (Math.abs(pathDist(x, s)) < 4.6 || surfaceAt(x, z) === 'water' || STAGE.fields?.some(f => s > f.a - 2 && s < f.b + 2) || STAGE.canals.some(c => s > c.a - 3 && s < c.b + 3)) continue;
     const m = mat4(x, ground(x, z) - 0.05, z, 0, side > 0 ? Math.PI - 0.25 : 0.25, 0, 1); at.push(m); spots.push(e.copy(LAMP_AT).applyMatrix4(m).clone()); break;
   }
   if (theme.giant) { const q = giantAt(theme, 4.2), m = mat4(q.x, q.y, q.z, 0, Math.PI - 0.9, 0, 1.25), p = e.copy(LAMP_AT).applyMatrix4(m).clone(), i = spots.findIndex(v => v.z < p.z); at.splice(i, 0, m); spots.splice(i, 0, p); } // 큰 눈사람을 비추는 등불
   instanced(scene, lanternGeometry(FINE), lanternMat(uTime), at, { lod: FINE && lanternGeometry(false) }); scene.add(lanternHalo(spots, uTime));
   if (DEPTH.k) instanced(scene, cushion(0.85, 0.26, 0.85, 3), pileMat, spots.map((p, i) => mat4(p.x, p.y + 0.60, p.z, 0, i * 2.4, 0, range(0.9, 1.1))));
+  if (theme.dark) return glows(scene, spots);
   if (!FINE) return () => {};
   const lights = [0, 1].map(() => { const l = new THREE.PointLight(0xffa05a, 0, 11, 1.6); scene.add(l); return l; });
   return (t, z) => { const n = Math.max(0, spots.findIndex(p => p.z < z - 3)); for (const i of [n, n + 1]) { const p = spots[i], l = lights[i % 2]; if (!p) { l.intensity = 0; continue; } const d = z - p.z; l.position.set(p.x, p.y - 0.1, p.z); l.intensity = (NIGHT ? 26 : 5) * Math.min(1, Math.max(0, (d - 3) / 3)) * Math.min(1, Math.max(0, (33 - d) / 8)) * (0.95 + 0.05 * Math.sin(t * 9 + i)); } };
@@ -917,10 +937,30 @@ function winterPlants(scene, men) {
   const reeds = []; for (const q of scatter(26, 5.4, 13, -10, GOAL_S + 18, 10)) for (let i = 0; i < 2; i++) { const x = q.x + range(-0.9, 0.9), z = q.z + range(-0.9, 0.9); if (Math.abs(pathDist(x, -z)) > 4.6) reeds.push(mat4(x, ground(x, z) - 0.05, z, range(-0.06, 0.06), range(-0.5, 0.5), 0, range(2.8, 4.4))); }
   plant(scene, Object.assign(silverGrass(FINE), { grass: true, lod: FINE && silverGrass(false) }), reeds, 0.05, { small: true, tint: k => k.set(0xffffff) });
 }
+// 크리스마스 밤길: 반짝이는 트리와 눈사람을 번갈아 세운다. 어둠 속에서 다음에 갈 곳을 알려 주는 길잡이다
+const party = { trees: [], men: [], lamps: [] }, nearby = (list, x, z, r) => list.some(q => Math.hypot(q.x - x, q.z - z) < r);
+function merry(scene, rich) { // rich: 휴대폰도 정밀한 트리를 쓴다. 삼각형 수는 휴대폰 부담에 거의 영향이 없다
+  const open = (x, z, gap) => { const s = -z; return deepAt(x, z) > 0.1 && Math.abs(pathDist(x, s)) > gap && !STAGE.canals.some(c => s > c.a - 5 && s < c.b + 5) && !pools().some(p => Math.abs(s - p.s) < 6) && !(s > STAGE.pond[0] - 5 && s < STAGE.pond[3] + 5); };
+  const put = (list, s0, side, d, gap, k) => { for (const [ds, m] of [[0, 1], [4, 1], [-4, 1], [0, -1], [8, 1], [-8, 1], [4, -1]]) { const s = s0 + ds, dir = side * m, x = pathX(s) + dir * d * Math.hypot(1, pathDx(s)), z = -s; if (!open(x, z, gap)) continue; const q = { x, y: ground(x, z) + deepAt(x, z) * 0.75, z, s, side: dir, k, r: pathYaw(s) - dir * 0.45 }; list.push(q); return q; } };
+  for (let s = 20, i = 0; s < GOAL_S - 24; s += 30, i++) {
+    const side = i % 4 < 2 ? 1 : -1;
+    if (i % 2 === 0) put(party.trees, s, side, 6.4 + 1.2 * noise(i * 1.7, 3), 5, range2(i, 1.0, 1.5));
+    else { const q = put(party.men, s, side, 4.5, 3.9, i % 4 === 1 ? 1.45 : 1.1); if (q) party.lamps.push({ ...q, x: q.x + q.side * 1.7, z: q.z + 2.3, y: ground(q.x + q.side * 1.7, q.z + 2.3) + deepAt(q.x + q.side * 1.7, q.z + 2.3) * 0.75 }); }
+  }
+  for (const side of [-1, 1]) { const x = HOUSE.x + side * 6.5, z = HOUSE.z + 5.5; if (Math.abs(pathDist(x, -z)) > 4) party.trees.push({ x, y: ground(x, z), z, s: -z, side, k: 1.7, r: 0 }); } // 집 앞에서 맞아 주는 큰 트리
+  snowmen(scene, party.men, FINE); xmasTrees(scene, party.trees, { fine: rich, uTime });
+}
+// 트리와 등불의 빛. 가까운 둘만 진짜로 둘레를 비추고, 내리는 눈도 그 빛에 물든다
+function glows(scene, lamps) {
+  const all = [...party.trees.map(q => ({ p: new THREE.Vector3(q.x - q.side * 2.1, q.y + TREE_H * q.k * 0.40, q.z + 2.4), c: 0xffc890, k: 18 * q.k })), ...lamps.map(p => ({ p: p.clone().add(new THREE.Vector3(0, -0.1, 0)), c: 0xffb87c, k: 15 }))].sort((a, b) => b.p.z - a.p.z);
+  const lights = (FINE ? [0, 1] : [0]).map(() => { const l = new THREE.PointLight(0xffffff, 0, 13, 1.5); scene.add(l); return l; });
+  return (t, z) => { const n = Math.max(0, all.findIndex(q => q.p.z < z - 1)), ease = lights.length > 1 || !n ? 1 : Math.min(1, (all[n - 1].p.z - z + 1) / 9); for (const i of [n, n + 1]) { const q = all[i], j = i % 2, l = lights[FINE ? j : i - n], u = headlight.near.value[j]; if (!q) { u.w = 0; if (l) l.intensity = 0; continue; }
+    const d = z - q.p.z, k = Math.min(1, Math.max(0, (d - 1) / 3)) * Math.min(1, Math.max(0, (44 - d) / 10)) * (0.96 + 0.04 * Math.sin(t * 1.7 + i * 2)); u.set(q.p.x, q.p.y, q.p.z, k * q.k / 20); if (l) { l.position.copy(q.p); l.color.set(q.c); l.intensity = q.k * k * ease; } } }; // ease: 등이 하나뿐인 휴대폰에서는 다음 불빛으로 서서히 옮겨 간다
+}
 // 눈 덮인 숲길: 길섶의 눈 이불 덤불, 그 뒤의 전나무, 멀찍이 선 굵은 나무 밑동
 function snowWoods(scene) {
   const near = [], firs = [], stems = [], R = (i, a, b) => range2(i, a, b), lamp = (s, side) => Math.abs(((s - 12) % 15.5 + 15.5) % 15.5 - 7.75) > 6.2 && side;
-  const free = (x, z, gap) => { const s = -z; return deepAt(x, z) > 0.12 && Math.abs(pathDist(x, s)) - LANE * forkK(s) > gap && Math.abs(bypassDist(x, s)) > gap && fieldK(s) < 0.05 && Math.hypot(x - HOUSE.x, z - HOUSE.z) > 11 && !STAGE.canals.some(c => s > c.a - (c.jump ? 7 : 2.5) && s < c.b + (c.jump ? 7 : 2.5)) && !pools().some(p => Math.abs(s - p.s) < 4.6) && !(s > STAGE.pond[0] - 4 && s < STAGE.pond[3] + 4) && !STAGE.movers?.some(o => (o.kind === 'snowball' && Math.abs(s - o.s) < 3) || (o.kind === 'rock' && s > o.s - 10 && s < o.s + 5)); };
+  const free = (x, z, gap) => { const s = -z; return deepAt(x, z) > 0.12 && Math.abs(pathDist(x, s)) - LANE * forkK(s) > gap && Math.abs(bypassDist(x, s)) > gap && fieldK(s) < 0.05 && Math.hypot(x - HOUSE.x, z - HOUSE.z) > 11 && !nearby(party.trees, x, z, 3.4) && !nearby(party.men, x, z, 2.4) && !nearby(party.lamps, x, z, 1.3) && !STAGE.canals.some(c => s > c.a - (c.jump ? 7 : 2.5) && s < c.b + (c.jump ? 7 : 2.5)) && !pools().some(p => Math.abs(s - p.s) < 4.6) && !(s > STAGE.pond[0] - 4 && s < STAGE.pond[3] + 4) && !STAGE.movers?.some(o => (o.kind === 'snowball' && Math.abs(s - o.s) < 3) || (o.kind === 'rock' && s > o.s - 10 && s < o.s + 5)); };
   const put = (list, i, s, side, d, h, gap, sink) => { const x = pathX(s) + side * d * Math.hypot(1, pathDx(s)), z = -s; if (free(x, z, gap)) list.push(mat4(x, ground(x, z) + deepAt(x, z) * sink, z, R(i + 7, -0.06, 0.06), i * 2.4, R(i + 13, -0.06, 0.06), h, h * R(i + 3, 0.85, 1.1), h)); };
   for (let i = 0, s = -8; s < GOAL_S + 20; i++, s += 1.45) for (const side of [-1, 1]) {
     const j = i * 2 + (side > 0 ? 1 : 0); if (noise(s * 0.16 + side * 20 + 40, 7) > 0.30 && !lamp(s, side)) put(near, j, s, side, R(j, 2.75, 4.4), R(j + 31, 0.9, 1.7), 2.6, 0.3); // 등불 앞은 비운다

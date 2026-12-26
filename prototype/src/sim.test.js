@@ -359,4 +359,7 @@ if (want('rest')) for (let i = 32; i < 35; i++) {
   for (const [a, b] of STAGE.drifts) assert.equal(surfaceAt(pathX((a + b) / 2), -(a + b) / 2), 'drift');
   for (const q of STAGE.ice) assert.equal(surfaceAt(pathX((q[1] + q[2]) / 2), -(q[1] + q[2]) / 2), 'ice');
 }
+// 힐링 코스: 막아서는 것이 없고, 천천히 달려도 시간 안에 짐을 모두 지켜 도착한다
+if (want('rest')) { setStage(35); assert(STAGE.calm && STAGE.frozen && !['movers', 'farmMovers', 'bees', 'ice', 'drifts', 'bypass', 'fields', 'fogZones', 'bogs', 'forks'].some(k => STAGE[k]?.length) && STAGE.canals.every(c => !c.jump && !c.sway && !c.high));
+  const m = createSim(tuning(carFor(35))); run(m, q => autopilot(q, 5.5), STAGE.limit + 1, () => m.phase !== 'drive'); assert(m.phase === 'arrive' && m.kept() === m.cargo.length && !m.hits && !m.falls, `힐링 코스 ${m.phase} ${m.kept()} ${m.hits} ${m.falls}`); }
 console.log('sim 테스트 통과');

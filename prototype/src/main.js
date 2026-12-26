@@ -7,13 +7,14 @@ import './install.js';
 import { fogAt, pathX, bypassDist, height, GOAL_S, HOUSE, STAGE, CM_PER_UNIT, WATER_Y, clamp, setStage, roughAt } from './track.js';
 import { STAGES } from './stages.js';
 import { THEMES } from './theme.js';
-import { buildWorld, snowCover, uTime } from './world.js';
+import { buildWorld, headlight, snowCover, uTime } from './world.js';
 import { leanShadows } from './merge.js';
 import { sortCasters, stillShadows } from './shadows.js';
 import { buildMovers } from './movers.js';
 import { buildPaddies } from './paddy.js';
 import { buildPickup } from './pickup.js';
 import { createPost } from './post.js';
+import { lightShaft } from './shaft.js';
 import { drawOrder } from './pack.js';
 import { createAudio } from './audio.js';
 import { createAdapt, PHONE } from './adapt.js';
@@ -40,7 +41,7 @@ const FOG = theme.fog, scene = new THREE.Scene(), camera = new THREE.Perspective
 camera.layers.enable(1);
 scene.fog = new THREE.FogExp2(FOG, theme.fogD);
 const sunDir = new THREE.Vector3(...theme.dir).normalize();
-const sun = new THREE.DirectionalLight(theme.sun, theme.sunI); sun.castShadow = true;
+const sun = new THREE.DirectionalLight(theme.sun, theme.sunI); sun.castShadow = !theme.dark;
 const SH = low ? 1024 : phone ? 2048 : 4096, SW = low || phone ? 25 : 30; sun.shadow.mapSize.set(SH, SH); sun.shadow.bias = -0.0006; sun.shadow.normalBias = 0.05; sun.shadow.radius = 3;
 Object.assign(sun.shadow.camera, { left: -SW, right: SW, top: SW, bottom: -SW, near: 1, far: 140 });
 const hemi = new THREE.HemisphereLight(...theme.hemi); scene.add(sun, sun.target, hemi);
@@ -85,7 +86,7 @@ const sky = new THREE.Mesh(new THREE.SphereGeometry(220, 32, 20), new THREE.Shad
     float n(vec2 p){ vec2 i=floor(p),f=fract(p); f=f*f*(3.-2.*f); return mix(mix(h(i),h(i+vec2(1,0)),f.x),mix(h(i+vec2(0,1)),h(i+vec2(1,1)),f.x),f.y); }
     float fbm(vec2 p){ float a=.5,s=0.; for(int i=0;i<5;i++){ s+=a*n(p); p=p*2.03+17.; a*=.5; } return s; }${theme.bolt ? '\n' + BOLT : ''}${theme.blizzard ? '\n uniform float veil;' : ''}
     void main(){ vec3 d=normalize(v); float s=max(dot(d,sun),0.), y=max(d.y,0.);
-      vec3 c=mix(fog, top, smoothstep(${theme.sea ? '.02,.34' : theme.heap ? '.0,.46' : '.06,.62'},y)); float disc=star>.5 ? smoothstep(.9985,.9989,s)*(glow<1. ? 1.1+2.2*smoothstep(.75,.35,fbm(d.xy*62.+3.)) : 2.6) : pow(s,900.)*7.;${theme.moon ? MOON : ''}
+      vec3 c=mix(fog, top, smoothstep(${theme.sea ? '.02,.34' : theme.heap ? '.0,.46' : '.06,.62'},y)); float disc=star>.5 ? smoothstep(.9985,.9989,s)*(glow<1. ? 1.1+2.2*smoothstep(.75,.35,fbm(d.xy*62.+3.)) : 2.6) : ${theme.dark ? '0.' : 'pow(s,900.)*7.'};${theme.moon ? MOON : ''}
       c+=sunC*((pow(s,5.)*.3+pow(s,60.)*.55)*glow+disc);
       if(star>.5){ vec2 g=vec2(atan(d.x,d.z)*60.,d.y*70.), q=fract(g)-.5; float r=h(floor(g)); c+=vec3(.8,.9,1.)*step(.93,r)*(glow<1. ? .42*smoothstep(.30,.0,length(q)) : smoothstep(.12,.0,length(q)))*(.5+.5*sin(uTime*2.+r*400.))*smoothstep(.1,.4,y); }${theme.galaxy ? GALAXY : ''}
       vec2 p=d.xz/(y+.16)*1.1+vec2(uTime*.006,0.); float k=fbm(p), m=smoothstep(.62-cloud*.3,.95-cloud*.2,k)*smoothstep(.03,.22,y);
@@ -100,8 +101,12 @@ const sky = new THREE.Mesh(new THREE.SphereGeometry(220, 32, 20), new THREE.Shad
 }));
 scene.add(sky); fogBank(sky, theme, sunDir);
 // 밤 코스의 전조등. 그림자는 없다
-const beam = theme.beam && !low ? new THREE.SpotLight(0xffd6a0, theme.beam, 26, 0.52, 0.85, 1.25) : null; if (beam) scene.add(beam, beam.target);
-const aimBeam = () => { if (!beam) return; const fx = -Math.sin(sim.yaw), fz = -Math.cos(sim.yaw); beam.position.set(sim.x + fx * 1.15 * SIZE, sim.y + 0.62 * SIZE, sim.z + fz * 1.15 * SIZE); beam.target.position.set(sim.x + fx * 9, sim.y - 0.6, sim.z + fz * 9); };
+const beam = theme.beam && (!low || theme.dark) ? theme.dark ? new THREE.SpotLight(0xffdcae, theme.beam, 48, 0.50, 0.9, 0.95) : new THREE.SpotLight(0xffd6a0, theme.beam, 26, 0.52, 0.85, 1.25) : null; if (beam) scene.add(beam, beam.target);
+if (theme.dark && !low && !phone) { beam.castShadow = true; beam.shadow.mapSize.set(2048, 2048); beam.shadow.bias = -0.0015; beam.shadow.normalBias = 0.06; beam.shadow.radius = 3; beam.shadow.camera.near = 0.6; } // 길섶의 덤불과 눈사람 그림자가 길게 눕는다
+const shaft = theme.dark && lightShaft(); if (shaft) scene.add(shaft);
+
+const AHEAD = new THREE.Vector3(0, 0, -1), aimBeam = () => { if (!beam) return; const fx = -Math.sin(sim.yaw), fz = -Math.cos(sim.yaw); beam.position.set(sim.x + fx * 1.15 * SIZE, sim.y + 0.62 * SIZE, sim.z + fz * 1.15 * SIZE); beam.target.position.set(sim.x + fx * 9, sim.y - 0.6, sim.z + fz * 9);
+  if (theme.dark) { beam.position.y += 0.35; const far = -sim.z + 14; beam.target.position.set(sim.x + fx * 16, clamp(height(pathX(far), -far) + 0.5, sim.y - 5, sim.y + 5), sim.z + fz * 16); /* 언덕에서는 길을 따라 위아래로 비춘다 */ shaft.position.set(sim.x + fx * 1.05 * SIZE, sim.y + 0.62 * SIZE, sim.z + fz * 1.05 * SIZE);  headlight.at.value.copy(beam.position); headlight.aim.value.copy(beam.target.position).sub(beam.position).normalize(); shaft.quaternion.setFromUnitVectors(AHEAD, headlight.aim.value); } };
 
 const hdr = await new HDRLoader().loadAsync(BASE + 'tex/env.hdr');
 hdr.mapping = THREE.EquirectangularReflectionMapping; scene.environment = hdr; scene.environmentIntensity = theme.env;
@@ -368,7 +373,7 @@ function tick(dt) {
   if (sim.falls > seenFalls) snap(); seenFalls = sim.falls;
   const lost = sim.cargo.length - sim.kept(); if (lost > lostSeen) { audio.drop(); sim.cargo.forEach((c, i) => $('cargo').children[i]?.classList.toggle('lost', c.state === 'lost')); } lostSeen = lost;
   if (sim.phase === 'fail' && $('card').hidden) showFail();
-  tickArrive(dt); tickCamera(time, dt); world.water.tick(-sim.z); world.farmTick(started ? sim.time : 0, sim.z); const seen = world.cull(camera.position.z); tickMovers(started ? sim.time : time, sim.z, sim.crushed, sim.bumped); tickPaddies(time, sim); world.air.tick(time, sim.gust, sim.z); storm?.(time); audio.update(sim, input.throttle, time, dt); tickHud(dt);
+  tickArrive(dt); tickCamera(time, dt); world.water.tick(-sim.z); world.farmTick(started ? sim.time : 0, sim.z); const seen = world.cull(camera.position.z); tickMovers(started ? sim.time : time, sim.z, sim.crushed, sim.bumped); tickPaddies(time, sim); world.air.tick(time, sim.gust, sim.z); storm?.(time); audio.update(sim, input.throttle, time, dt, started); tickHud(dt);
   sky.position.copy(camera.position); if (theme.blizzard) { const k = fogAt(-sim.z); sky.material.uniforms.veil.value = k; scene.fog.color.set(FOG).lerp(WHIRL, k); } // 눈보라 속에서는 하늘도 뿌옇게 덮인다
   // 그림자 텍셀에 맞춰 이동해 떨림을 막는다
   const g = SW * 2 / SH * 8; if (still) still.aim(sim.x, sim.y, sim.z - (SW - 13), seen); else sun.target.position.set(Math.round(sim.x / g) * g, sim.y, Math.round((sim.z - (SW - 13)) / g) * g); sun.position.copy(sun.target.position).addScaledVector(sunDir, 65);
@@ -380,7 +385,7 @@ function draw() {
   if (post) {
     post.light.scene = sc; post.light.sunDir = m ? menu.sunDir : sunDir; const soft = !m && theme.soft; // 1코스: 150cm(38칸)부터 초점이 풀린다. 흐려질 곳은 접촉 그림자를 세지 않는다
     const at = soft ? Math.max(2, tmp.copy(truck.root.position).sub(camera.position).dot(camera.getWorldDirection(dir))) : 0; // 초점은 늘 차에 맞춘다
-    post.lens.focus.value = at; post.lens.far0.value = m ? 120 : soft ? at * 2 : 55; post.lens.far1.value = m ? 360 : soft ? 70 : 165; post.lens.blur.value = soft || 0.0022; post.light.gather.uniforms.reach.value.set(soft ? 34 : 60, soft ? 20 : 30);
+    post.lens.focus.value = at; post.lens.far0.value = m ? 120 : soft ? theme.crisp ?? at * 2 : 55; post.lens.far1.value = m ? 360 : soft ? theme.crisp ? 130 : 70 : 165; post.lens.blur.value = soft || 0.0022; post.light.gather.uniforms.reach.value.set(soft ? 34 : 60, soft ? 20 : 30);
     post.lens.speed.value = started && sim.phase === 'drive' ? clamp((sim.speed - 3) / 6, 0, 1) : 0; post.render();
   } else renderer.render(sc, camera);
 }

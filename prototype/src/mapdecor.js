@@ -584,6 +584,27 @@ export function buildPropGeometries(small) {
     paint(new THREE.TorusGeometry(0.32, 0.075, 6, 14).rotateX(Math.PI / 2).translate(0, 0.92, 0), 0xd6452e),
   ]);
 
+  // 다섯 꼭지 별
+  const starShape = new THREE.Shape();
+  for (let i = 0; i < 10; i++) {
+    const a = (i / 10) * Math.PI * 2 - Math.PI / 2, r = i % 2 ? 0.15 : 0.34;
+    if (i === 0) starShape.moveTo(Math.cos(a) * r, Math.sin(a) * r);
+    else starShape.lineTo(Math.cos(a) * r, Math.sin(a) * r);
+  }
+  starShape.closePath();
+  const starIcon = new THREE.ExtrudeGeometry(starShape, { depth: 0.08, bevelEnabled: true, bevelSize: 0.04, bevelThickness: 0.04, bevelSegments: 2 }).center();
+
+  // 크리스마스 코스 마당의 꾸민 트리: 눈 얹힌 층마다 색색 방울을 두르고 꼭대기에 별을 단다
+  const tier = [[1.12, 1.15, 0.62], [0.9, 1.05, 1.24], [0.66, 0.95, 1.84], [0.42, 0.8, 2.42]], balls = [0xe23a2a, 0xffc93c, 0x3f8fe0, 0xfff1c4];
+  const xmasTree = mergeGeometries([
+    paint(new THREE.CylinderGeometry(0.13, 0.17, 0.5, 8).translate(0, 0.2, 0), 0x6d4526),
+    ...tier.flatMap(([r, h, y], k) => [
+      paint(new THREE.ConeGeometry(r, h, small ? 12 : 20, 3).translate(0, y + h / 2 - 0.25, 0), 0x2f7a43), paint(new THREE.ConeGeometry(r * 0.62, h * 0.6, small ? 12 : 20).translate(0, y + h * 0.71 - 0.25, 0), 0xf3f8ff),
+      ...Array.from({ length: 9 - k * 2 }, (_, i) => { const a = (i / (9 - k * 2)) * Math.PI * 2 + k * 0.5; return paint(new THREE.SphereGeometry(0.085, 8, 6).translate(Math.cos(a) * r * 0.95, y - 0.2, Math.sin(a) * r * 0.95), balls[(i + k) % 4]); }),
+    ]),
+    paint(starIcon.clone().scale(1.1, 1.1, 1.4).rotateZ(Math.PI).translate(0, 3.42, 0), 0xffcf3a),
+  ]);
+
   // 연못과 시냇가의 엄마 오리·아기 오리
   const duck = mergeGeometries([
     paint(new THREE.SphereGeometry(1, 12, 9).scale(0.54, 0.32, 0.34).translate(-0.06, 0.26, 0), 0xfff4df),
@@ -639,19 +660,9 @@ export function buildPropGeometries(small) {
     depth: 0.28, bevelEnabled: true, bevelSize: 0.14, bevelThickness: 0.14, bevelSegments: 4, curveSegments: 32,
   }).center();
 
-  // 다섯 꼭지 별
-  const starShape = new THREE.Shape();
-  for (let i = 0; i < 10; i++) {
-    const a = (i / 10) * Math.PI * 2 - Math.PI / 2, r = i % 2 ? 0.15 : 0.34;
-    if (i === 0) starShape.moveTo(Math.cos(a) * r, Math.sin(a) * r);
-    else starShape.lineTo(Math.cos(a) * r, Math.sin(a) * r);
-  }
-  starShape.closePath();
-  const starIcon = new THREE.ExtrudeGeometry(starShape, { depth: 0.08, bevelEnabled: true, bevelSize: 0.04, bevelThickness: 0.04, bevelSegments: 2 }).center();
-
   return {
     terrace, stepStone, scarecrow, mailbox, muscatCrate, harvestCrate,
-    beehive, snowman, duck, duckling,
+    beehive, snowman, xmasTree, duck, duckling,
     sunIcon, cloudIcon, miniCloud, rainCurtain, snowCurtain, moonIcon, starIcon,
   };
 }

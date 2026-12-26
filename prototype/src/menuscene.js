@@ -875,6 +875,7 @@ export function createMenuScene(hdr, save, phone) {
       if (snowy) {
         const sx = h.x + 3.65, sz = h.z + 2.75;
         snowmen.push(mat4(sx, landH(sx, sz), sz, -0.35, 0.95));
+        if (s.calm) { const tx = h.x - 3.6, tz = h.z + 2.9; put(map, propG.xmasTree, solidVertexMat, tx, landH(tx, tz), tz); }
         snowCaps.push(mat4(h.x - 1.55, h.y + 0.18, h.z + 2.7, 0, 1.25, 0, 0, 0.3, 1.05));
       }
       if (oak) acornDeco.push(mat4(h.x - 2.5, by + 0.28, h.z + 1.85, 0.5, 0.46, Math.PI / 2 - 0.2, 0.35));
