@@ -18,8 +18,8 @@ export class Builder {
     this.grid(spine.map(({ p, side, face }, i) => { const t = i / (spine.length - 1); return Array.from({ length: across + 1 }, (_, j) => {
       const u = j / across * 2 - 1, q = shape(t, u), n = face.clone().addScaledVector(side, -(q.slope ?? 0)).normalize(); return this.vert(p.clone().addScaledVector(side, q.x).addScaledVector(face, q.z), n, q.u, q.v, q.c, part); }); }));
   }
-  tube(points, radius, sides, color, part) {
-    const spine = frames(points); this.grid(spine.map(({ p, side, face }, i) => { const t = i / (points.length - 1), r = radius(t); return Array.from({ length: sides + 1 }, (_, j) => { const a = j / sides * TAU, n = side.clone().multiplyScalar(Math.cos(a)).addScaledVector(face, Math.sin(a)); return this.vert(p.clone().addScaledVector(n, r), n, j / sides, t, color(t), part); }); }));
+  tube(points, radius, sides, color, part, lead) { // lead: 곧추선 기둥은 옆쪽을 주어야 비틀리지 않는다
+    const spine = frames(points, lead); this.grid(spine.map(({ p, side, face }, i) => { const t = i / (points.length - 1), r = radius(t); return Array.from({ length: sides + 1 }, (_, j) => { const a = j / sides * TAU, n = side.clone().multiplyScalar(Math.cos(a)).addScaledVector(face, Math.sin(a)); return this.vert(p.clone().addScaledVector(n, r), n, j / sides, t, color(t), part); }); }));
   }
   build() {
     const g = new THREE.BufferGeometry(), set = (n, a, k) => g.setAttribute(n, new THREE.BufferAttribute(new Float32Array(a), k));

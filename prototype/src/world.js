@@ -19,6 +19,7 @@ import { LANE_L, LANE_S0, LANE_W, leafLitter, trackMap } from './traces.js';
 import { pumpkinGeometry } from './pickup.js';
 import { crowns, driftLeaves, RILL, RINGS, streaks } from './rain.js';
 import { frog } from './frog.js';
+import { VINE_SPAN, cluster, grapeMat, grapeSkin, trellis } from './grape.js';
 import { ivy, ivySkin } from './ivy.js';
 import { LAMP_AT, lanternGeometry, lanternHalo, lanternMat } from './lantern.js';
 import { boughs, fallenLeaves, leafFall, mushrooms, sheaves, silverGrass, trunks, wither } from './autumn.js';
@@ -142,6 +143,7 @@ export async function buildWorld(scene, camera, sun, theme, low, touch) {
   smallPlants(scene, sun, low || touch ? 1 : 1.7); litter(scene, theme.autumn ? 3.2 : 1); if (AUTUMN) (theme.oak ? oakGrove : chestnutGrove)(scene); else if (theme.oak) oaks(scene); if (!theme.snow) flowers(scene, sun); else if (SNOW) winterPlants(scene);
   await scans(scene, sun);
   if (WET) scene.traverse(o => { const m = o.material; if (o.isMesh && m?.isMeshStandardMaterial && !m.userData.dry && m.roughness > 0.45 && !m.transparent) { m.userData.dry = true; m.roughness = Math.max(0.62, m.roughness * 0.7); m.color.multiplyScalar(RAIN ? 0.84 : 0.92); } }); // 비에 젖으면 짙어지고 번들거린다
+  if (THRU && theme.vineyard) vineyard(scene);
   const lamps = THRU && theme.lantern && lanterns(scene);
   const home = house(scene); if (theme.snow) snowCover(scene);
   leanShadows(scene, culls.map(c => c.lod).filter(Boolean));
@@ -795,6 +797,18 @@ function woods(scene, oak) {
     for (let k = 0; k < 3; k++) { const yaw = home + (k - 1) * 1.0 + range(-0.25, 0.25), h = range(9.5, 13.5) + k % 2 * 2, [cx, cz] = stems[i % 3].at(h / q.w), ca = Math.cos(q.a), sa = Math.sin(q.a), m = mat4(q.x + (cx * ca + cz * sa + Math.cos(yaw) * 0.25) * q.w, q.y + h, q.z + (cz * ca - cx * sa - Math.sin(yaw) * 0.25) * q.w, range(-0.12, 0.12), yaw, 0, range(0.95, 1.25)), v = (i + k) % 3; limbs[v].push(m); shapes[v].tips.forEach((p, j) => { if ((i + j + k) % 4 === 0) hung.push(p.clone().applyMatrix4(m)); }); } });
   const far = FINE && boughs(false, oak, MAPLE, KAKI); shapes.forEach((g, v) => plant(scene, Object.assign([g], { file: KAKI ? 'crop' : 'autumn', lod: far && [far[v]] }), limbs[v], 0, { tint: (k, i) => k.set(0xffffff) }));
   return { trees, hung };
+}
+// 샤인머스캣 시렁: 트인 길섶을 따라 서너 칸씩 이어 세운다. 땅이 기울면 칸도 따라 기운다
+function vineyard(scene) {
+  const open = s => ![...STAGE.canals, ...(STAGE.fields ?? []).map(([a, b]) => ({ a, b })), ...(STAGE.bypass ?? []), ...(STAGE.forks ?? [])].some(c => s > c.a - 4 && s < c.b + 4) && !(s > STAGE.pond[0] - 6 && s < STAGE.pond[3] + 6) && !pools().some(p => Math.abs(p.s - s) < 7);
+  const bays = [[], [], []], hang = [[], []], shapes = [0, 1, 2].map(v => trellis(FINE, v)), M4 = new THREE.Matrix4(); let side = 1;
+  for (let s = 9; s < GOAL_S - 14; side = -side) { let n = 0; for (; n < 4 && open(s) && open(s + VINE_SPAN); n++, s += VINE_SPAN) {
+    const spot = q => { const k = Math.hypot(1, pathDx(q)), d = side * 5.7, x = pathX(q) + d / k, z = -q + d * pathDx(q) / k; return new THREE.Vector3(x, ground(x, z), z); }, a = spot(s), c = spot(s + VINE_SPAN), X = c.clone().sub(a).divideScalar(VINE_SPAN), flat = Math.hypot(X.x, X.z), Z = new THREE.Vector3(-X.z / flat, 0, X.x / flat).multiplyScalar(-side); if (Math.abs(X.y) > 0.55) continue;
+    const v = Math.floor(rnd() * 3), m = M4.makeBasis(X, new THREE.Vector3(0, 1, 0), Z).setPosition(a).clone(); bays[v].push(m); for (const p of shapes[v].drops) { const w = p.clone().applyMatrix4(m), k = range(0.68, 1.12); hang[Math.floor(rnd() * 2)].push(mat4(w.x, w.y, w.z, range(-0.08, 0.08), rnd() * 6.3, range(-0.08, 0.08), k)); }
+  } s += n ? range(12, 24) : 5; }
+  atlas.grape = grapeSkin(); const all = bays.flat(), of = i => (i < bays[0].length ? 0 : i < bays[0].length + bays[1].length ? 1 : 2);
+  plant(scene, Object.assign(shapes, { file: 'grape', lod: FINE && [0, 1, 2].map(v => trellis(false, v)) }), all, 0, { tint: k => k.set(0xffffff) }, of);
+  const skin = grapeMat(thruLight('', 0.36)); hang.forEach((list, v) => instanced(scene, cluster(FINE, v), skin, list, { lod: FINE && cluster(false, v) }));
 }
 // 청사초롱: 길 양쪽에 번갈아 세운다. 차 앞의 두 등만 진짜 빛을 내고, 나머지는 빛무리로 보인다
 function lanterns(scene) {
