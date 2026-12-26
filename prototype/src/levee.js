@@ -7,6 +7,7 @@ import { farmPaint, farmWood, timber } from './farmyard.js';
 import { step, wildflowers } from './plants.js';
 import { duckweed, rice, tray } from './rice.js';
 import { birdTape, scarecrows } from './scarecrow.js';
+import { strawField } from './straw.js';
 import { RAMP, STAGE, base, canalWater, deck, ground, height, leveeOff, noise, pathDx, pathX, pathYaw } from './track.js';
 import { instanced, plant, quality, tex, turf } from './world.js';
 
@@ -49,15 +50,18 @@ function bankMat(faded, wet) { // 다져진 흙, 어깨의 이끼와 풀, 손으
 
 export function finePaddies(scene, phone, theme) {
   const list = STAGE.canals.filter(c => c.levee); if (!list.length) return () => {};
-  const { FINE, AUTUMN, WET } = quality(), cold = STAGE.frozen, kind = cold ? 'stub' : ['autumn', 'dusk'].includes(STAGE.theme) ? 'ripe' : theme.seedling ? 'seed' : 'green', dirt = bankMat(AUTUMN || cold, WET), hills = [], sod = [], buds = [], weed = [], trays = [], homes = [], banks = [], crows = [], tapes = [], stakes = [];
-  if (cold) dirt.userData.snow = 'smoothstep(.35,.8,sUp)*.62'; // 겨울 논: 베고 남은 그루터기만 얼음 위로 나온다
+  const { FINE, AUTUMN, WET } = quality(), cold = STAGE.frozen, kind = cold ? 'stub' : ['autumn', 'dusk'].includes(STAGE.theme) ? 'ripe' : theme.seedling ? 'seed' : 'green', dirt = bankMat(AUTUMN || cold, WET), hills = [], sod = [], buds = [], weed = [], trays = [], homes = [], banks = [], crows = [], tapes = [], stakes = [], bales = [], stooks = [];
+  if (cold) dirt.userData.snow = 'smoothstep(.35,.8,sUp)*(.66-.24*vSkin.z)'; // 겨울 논: 베고 남은 그루터기만 얼음 위로 나온다
   for (const c of list) {
     const bed = new THREE.Mesh(bank(c, FINE), dirt); bed.castShadow = bed.receiveShadow = true; bed.userData.still = true; scene.add(bed); banks.push([bed, c]);
     const y = canalWater(c), beds = kind !== 'seed' ? [] : [[c.a + 3, 1], [c.b - 4.2, -1]].flatMap(([q, dir]) => [0, 1, 2, 3].map(i => ({ s: q + (i % 2) * 0.86, side: leveeOff(q) + dir * (c.half + 2.1 + (c.high ? 1.2 : 0) + (i >> 1) * 1.62), i }))), gap = kind === 'seed' ? 1.0 : phone ? 1.25 : 1.05; let row = 0;
     for (const q of beds) { const [x, z] = at(q.s, q.side); trays.push(mat4(x, y - 0.03, z, 0, pathYaw(q.s) + 0.07 * (q.i - 1.5), 0, 1)); } // 모판은 논둑 곁 얕은 물에 띄워 둔다
+    if (cold) { const L = c.b - c.a, put = (list, u, dir, d, r, k) => { const s = c.a + u * L, [x, z] = at(s, leveeOff(s) + dir * (d + (c.high ? 2 : 0))); list.push({ x, y, z, r: pathYaw(s) + r, k }); }; // 볏짚 곤포와 기대 세운 볏단
+      for (const [u, d, r] of [[0.30, 7.2, 0.5], [0.345, 9.6, 0.9], [0.62, 6.6, -0.4], [0.80, 10, 1.4]]) put(bales, u, -1, d, r); for (const [u, d] of [[0.24, 5.2], [0.44, 5.6], [0.64, 5.1], [0.84, 5.7], [0.34, 9.6], [0.54, 9.9], [0.74, 9.5]]) put(stooks, u, 1, d, u * 40); }
+    const lain = (x, z) => bales.some(q => Math.hypot(q.x - x, q.z - z) < 1.45) || stooks.some(q => Math.hypot(q.x - x, q.z - z) < 1.0);
     for (let s = c.a + 1.8; s < c.b - 1.6; s += gap, row++) for (const dir of [-1, 1]) for (let d = 0; d < 25; d += 0.8) {
       const reach = c.half + 1.1 + (c.arch + 1) * 0.62 * Math.sin(Math.PI * (s - c.a) / (c.b - c.a)), side = leveeOff(s) + dir * (reach + d); if (Math.abs(Math.abs(side) - 14) < 1) continue;
-      const [x, z] = at(s, side), n = noise(x * 2.3, z * 2.3); if (n > 0.93 && !cold || beds.some(q => Math.abs(q.s - s) < 0.75 && Math.abs(q.side - side) < 1.15)) continue; // 빠뜨린 자리
+      const [x, z] = at(s, side), n = noise(x * 2.3, z * 2.3); if (n > 0.93 && !cold || cold && lain(x, z) || beds.some(q => Math.abs(q.s - s) < 0.75 && Math.abs(q.side - side) < 1.15)) continue; // 빠뜨린 자리
       hills.push(mat4(x + (n - 0.5) * 0.20, y - 0.05, z + 0.16 * (noise(z * 3, x) - 0.5), 0.10 * Math.sin(n * 40), n * 25, 0.10 * Math.cos(n * 31), (kind === 'seed' ? 1.05 : 1) * (0.84 + 0.36 * noise(x * 0.2, z * 0.2))));
       if (!cold && kind !== 'ripe' && noise(x * 0.7 + 3, z * 0.7) > 0.72 && row % 2) weed.push(mat4(x + 0.4, y + 0.006, z + 0.5, 0, n * 9, 0, 0.7 + 0.7 * n));
     }
@@ -77,7 +81,7 @@ export function finePaddies(scene, phone, theme) {
   if (buds.length) plant(scene, Object.assign(wildflowers(FINE), { lod: FINE && wildflowers(false) }), buds, 0.05, { small: true, cast: FINE, tint: (k, i) => k.set([0xffffff, 0xffd24a, 0xfff0a0][i % 3]) });
   if (weed.length) plant(scene, Object.assign([0, 1, 2].map(duckweed), { grass: true }), weed, 0, { small: true, cast: false, fade: false, far: 60 });
   if (trays.length) plant(scene, Object.assign([tray(FINE)], { grass: true, lod: FINE && [tray(false)] }), trays, 0.06, { small: true, fade: false, far: 80 });
-  scarecrows(scene, crows, FINE); if (tapes.length) { birdTape(scene, tapes, FINE); instanced(scene, timber(2, 1, 1, 4, FINE).scale(1, 0.5, 1), farmWood(), stakes); }
+  strawField(scene, bales, stooks, FINE); scarecrows(scene, crows, FINE); if (tapes.length) { birdTape(scene, tapes, FINE); instanced(scene, timber(2, 1, 1, 4, FINE).scale(1, 0.5, 1), farmWood(), stakes); }
   const flit = dragonflies(scene, homes, AUTUMN);
   return (t, s) => { for (const [m, c] of banks) m.visible = c.b > s - 14 && c.a < s + 150; flit(t, s); };
 }

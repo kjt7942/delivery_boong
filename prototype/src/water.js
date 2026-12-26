@@ -22,7 +22,8 @@ export function createWater(scene, camera, uTime, sunDir, theme, low, touch) {
     geo.setAttribute('depth', new THREE.BufferAttribute(depth, 1));
     let m;
     if (plain) {
-      m = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ color: cold ? 0xbcd6e4 : STAGE.frozen ? 0x3f8f94 : calm ? 0x2a2216 : 0x3d3424, roughness: calm ? 0.1 : rough, normalMap: nm, normalScale: new THREE.Vector2(0.15, 0.15).multiplyScalar(calm ? 0.22 : theme.thru ? 0.55 : 1), transparent: true, opacity: cold ? 0.97 : 0.75, envMapIntensity: calm ? 2.6 : theme.thru ? 1.5 : 2 }));
+      m = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ color: cold ? theme.thru ? 0x54798c : 0xbcd6e4 : STAGE.frozen ? 0x3f8f94 : calm ? 0x2a2216 : 0x3d3424, roughness: calm ? 0.1 : rough, normalMap: nm, normalScale: new THREE.Vector2(0.15, 0.15).multiplyScalar(calm ? 0.22 : theme.thru ? 0.55 : 1), transparent: true, opacity: cold ? 0.97 : 0.75, envMapIntensity: calm ? 2.6 : theme.thru ? 1.5 : 2 }));
+      if (cold) m.material.userData.snow = 'max(smoothstep(.50,.58,sNoise(vCover*.62)*.72+sNoise(vCover*1.9)*.28)*.95, .85*smoothstep(.035,.008,sCrack(vCover.xz*.42 + .10*sNoise(vCover*2.)))*smoothstep(.36,.5,sNoise(vCover*.9+5.)))'; // 바람에 쓸린 눈이 군데군데 남고 흰 금이 갔다
       const shore = theme.thru && !cold; // 얕아지며 스러지는 물가
       if (wet || shore) m.material.onBeforeCompile = sh => { sh.uniforms.uTime = uTime;
       if (shore) { sh.vertexShader = 'attribute float depth; varying float vD;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n vD = depth;'); sh.fragmentShader = 'varying float vD;\n' + sh.fragmentShader.replace('#include <color_fragment>', '#include <color_fragment>\n diffuseColor.rgb *= mix(1.7, 1., smoothstep(.0,.25,vD)); diffuseColor.a *= smoothstep(.0,.075,vD) * mix(.75,1.2,smoothstep(.05,.45,vD));').replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\n reflectedLight.directSpecular *= .3;'); } // 낮은 해가 웅덩이를 하얗게 태우지 않게

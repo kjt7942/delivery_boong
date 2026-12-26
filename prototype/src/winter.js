@@ -3,7 +3,9 @@ import * as THREE from 'three';
 import { arc, between, Builder, GOLD, mix, random, TAU, V } from './plants.js';
 
 const NOISE = `float sHash(vec3 p){ p = fract(p*.1031); p += dot(p, p.zyx+31.32); return fract((p.x+p.y)*p.z); }
-  float sNoise(vec3 p){ vec3 i = floor(p), f = fract(p); f = f*f*(3.-2.*f); return mix(mix(mix(sHash(i),sHash(i+vec3(1,0,0)),f.x),mix(sHash(i+vec3(0,1,0)),sHash(i+vec3(1,1,0)),f.x),f.y),mix(mix(sHash(i+vec3(0,0,1)),sHash(i+vec3(1,0,1)),f.x),mix(sHash(i+vec3(0,1,1)),sHash(i+vec3(1,1,1)),f.x),f.y),f.z); }\n`;
+  float sNoise(vec3 p){ vec3 i = floor(p), f = fract(p); f = f*f*(3.-2.*f); return mix(mix(mix(sHash(i),sHash(i+vec3(1,0,0)),f.x),mix(sHash(i+vec3(0,1,0)),sHash(i+vec3(1,1,0)),f.x),f.y),mix(mix(sHash(i+vec3(0,0,1)),sHash(i+vec3(1,0,1)),f.x),mix(sHash(i+vec3(0,1,1)),sHash(i+vec3(1,1,1)),f.x),f.y),f.z); }\n
+  float sCrack(vec2 p){ vec2 i = floor(p), f = fract(p); float a = 9., b = 9.; for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) { vec2 g = vec2(x, y); float d = length(g + vec2(sHash(vec3(i+g, 1.)), sHash(vec3(i+g, 8.))) - f); if (d < a) { b = a; a = d; } else b = min(b, d); } return b - a; }
+`;
 // amount: 덮이는 정도의 식(sUp은 위를 보는 정도, sN은 얼룩). cap: 돌처럼 단단한 것 위에 도톰하게 부풀리는 두께
 export function snowLayer(sh, amount, cap) {
   sh.vertexShader = 'varying vec3 vCover;\n' + sh.vertexShader.replace('#include <project_vertex>', `{ vec3 sUpL = vec3(0., 1., 0.); float sSize = 1.; vec4 sw = vec4(transformed, 1.);
