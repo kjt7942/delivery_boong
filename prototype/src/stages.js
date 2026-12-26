@@ -184,7 +184,7 @@ function long({ goal, canals, movers = [], rocks = [], cargo, ...o }) {
 }
 // 코스 첫 고개에는 코스 폭 전체에 같은 경사를 놓는다.
 // 고개 코스의 화면 분위기(theme.js). 앞 번호부터 차례로
-for (const [i, mood] of ['clearHill', 'clearRise', 'clearHarvest', 'clearBreeze', 'clearMist', 'clearGlow', 'clearCrag', 'clearTilth', 'clearKaki', 'clearReap', 'clearBow', 'clearMoon', 'clearGrove', 'clearVine', 'clearPaddy', 'clearCloud', 'clearHive'].entries()) STAGES[14 + i].mood = mood;
+for (const [i, mood] of ['clearHill', 'clearRise', 'clearHarvest', 'clearBreeze', 'clearMist', 'clearGlow', 'clearCrag', 'clearTilth', 'clearKaki', 'clearReap', 'clearBow', 'clearMoon', 'clearGrove', 'clearVine', 'clearPaddy', 'clearCloud', 'clearHive', 'clearGale'].entries()) STAGES[14 + i].mood = mood;
 for (const [i, stage] of STAGES.entries()) {
   if (i < 4) continue;
   const group = Math.floor(i / 4);

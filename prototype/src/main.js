@@ -72,6 +72,10 @@ const MOON = `
 const SEA = `
       for(int i=0;i<4;i++){ float f=float(i), w=fbm(vec2(a*(4.+f*1.6)+uTime*(.0016+.0009*f)+f*7.3,f*3.)), puff=1.-abs(2.*fbm(vec2(a*(15.+f*5.)+uTime*.003,d.y*(46.-f*7.))+w*2.4+f*4.)-1.), e=.090-f*.034+(w-.5)*.11+(puff-.5)*.022, deep=e-d.y;
         float lit=exp(-max(deep,0.)*30.)*(.30+.85*puff)+.16*puff; vec3 sea=mix(top*.62+vec3(.20,.19,.25), sunC*.40+vec3(.42,.38,.40), clamp(lit,0.,1.))+sunC*(.14*pow(s,3.)+.30*pow(s,14.))*lit; c=mix(c,sea,smoothstep(-.003,.007+.004*f,deep)*(.80+.05*f)); }`;
+// 먹구름 틈: 지평선 가까이 찢어진 구름 사이로 저녁놀이 새어 든다
+const RIFT = `
+      { float b=fbm(vec2(a*3.2+uTime*.005,y*17.)), rag=fbm(vec2(a*9.+uTime*.008,y*30.)+4.), band=smoothstep(.0,.03,y)*smoothstep(.27,.11,y+(b-.5)*.26+(rag-.5)*.06), near=.22+.78*pow(max(dot(normalize(d.xz),normalize(sun.xz)),0.),4.);
+        c=mix(c, mix(vec3(.62,.24,.16),vec3(1.5,.86,.38),smoothstep(.21,.09,y+(b-.5)*.14))*(.7+.55*b), band*near*.92); c+=vec3(.20,.085,.04)*near*smoothstep(.42,.08,y)*smoothstep(.40,.75,b); }`;
 const sky = new THREE.Mesh(new THREE.SphereGeometry(220, 32, 20), new THREE.ShaderMaterial({
   side: THREE.BackSide, depthWrite: false, uniforms: { uTime, sun: { value: sunDir }, fog: { value: new THREE.Color(FOG) }, top: { value: new THREE.Color(...theme.skyTop) }, sunC: { value: new THREE.Color(theme.sun) }, hill: { value: new THREE.Color(theme.hill) }, cloud: { value: theme.cloud }, star: { value: theme.star ? 1 : 0 }, glow: { value: theme.glow ?? 1 }, ...(theme.bolt && { bolt: { value: new THREE.Vector3() } }) },
   vertexShader: 'varying vec3 v; void main(){ v=normalize(position); gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.); }',
@@ -85,7 +89,7 @@ const sky = new THREE.Mesh(new THREE.SphereGeometry(220, 32, 20), new THREE.Shad
       if(star>.5){ vec2 g=vec2(atan(d.x,d.z)*60.,d.y*70.), q=fract(g)-.5; float r=h(floor(g)); c+=vec3(.8,.9,1.)*step(.93,r)*(glow<1. ? .42*smoothstep(.30,.0,length(q)) : smoothstep(.12,.0,length(q)))*(.5+.5*sin(uTime*2.+r*400.))*smoothstep(.1,.4,y); }${theme.galaxy ? GALAXY : ''}
       vec2 p=d.xz/(y+.16)*1.1+vec2(uTime*.006,0.); float k=fbm(p), m=smoothstep(.62-cloud*.3,.95-cloud*.2,k)*smoothstep(.03,.22,y);
       vec3 lit=mix(fog*1.12+sunC*.12*pow(s,2.), top*.55+fog*.35, smoothstep(.45,.9,fbm(p+sun.xz*.25))); c=mix(c,lit,m*.85);
-      float a=atan(d.x,-d.z);${theme.heap ? HEAP : ''}${theme.bolt ? ' c+=lightning(d,a,m);' : ''}
+      float a=atan(d.x,-d.z);${theme.heap ? HEAP : ''}${theme.rift ? RIFT : ''}${theme.bolt ? ' c+=lightning(d,a,m);' : ''}
       for(int i=0;i<3;i++){ float f=float(i), r=.115-f*.036+(fbm(vec2(a*(3.+f*2.)+f*9.,f))-.5)*(.13-f*.025); r+=(n(vec2(a*(70.+f*50.),f))-.5)*.006*f;
         c=mix(c, mix(hill,fog,.74-f*.17)+sunC*.05*pow(s,3.), smoothstep(r+.0025,r-.0025,d.y)); }${theme.sea ? SEA : ''}${theme.bow ? BOW : ''}
       gl_FragColor=vec4(mix(c,fog,smoothstep(${theme.sea ? '-.02,-.10' : '.02,-.06'},d.y)*.7),1.);

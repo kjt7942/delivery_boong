@@ -32,7 +32,7 @@ function bank(c, fine) {
   } if (i < rows) for (let j = 0; j < W - 1; j++) { const q = i * W + j; idx.push(q, q + 1, q + W, q + 1, q + W + 1, q + W); } }
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setAttribute('skin', new THREE.Float32BufferAttribute(skin, 3)); g.setIndex(idx); g.computeVertexNormals(); return g;
 }
-function bankMat(faded) { // 다져진 흙, 어깨의 이끼와 풀, 손으로 매끈하게 바른 젖은 진흙
+function bankMat(faded, wet) { // 다져진 흙, 어깨의 이끼와 풀, 손으로 매끈하게 바른 젖은 진흙
   const m = new THREE.MeshStandardMaterial({ map: tex('forest_ground_04_Diffuse.webp', true), normalMap: tex('forest_ground_04_nor_gl.webp'), normalScale: new THREE.Vector2(1.5, 1.5), roughness: 0.95, side: THREE.DoubleSide }), mud = { value: tex('forest_ground_06_Diffuse.webp', true) }, moss = { value: tex('mossy_rock_Diffuse.webp', true) };
   m.onBeforeCompile = sh => { sh.uniforms.tMud = mud; sh.uniforms.tMoss = moss;
     sh.vertexShader = 'attribute vec3 skin; varying vec3 vSkin;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n vSkin = skin;');
@@ -41,15 +41,15 @@ function bankMat(faded) { // 다져진 흙, 어깨의 이끼와 풀, 손으로 �
       vec3 soil = diffuseColor.rgb*vec3(1.5,1.2,.95)*(.62+.42*grain), slick = texture2D(tMud, vMapUv*vec2(.9,1.5)).rgb*vec3(.86,.66,.48), sod = texture2D(tMoss, vMapUv*1.9).rgb*mix(${faded ? 'vec3(.80,.80,.28), vec3(1.35,.96,.46)' : 'vec3(.60,.84,.25), vec3(.95,.92,.36)'}, smoothstep(.35,.75,big));
       float kWet = smoothstep(.15,.75, vSkin.y + (br-.5)*.25), kSod = smoothstep(.30,.72, vSkin.x + (br-.5)*.45);
       soil *= 1.-.20*vSkin.z; vec3 g = mix(mix(soil, sod, kSod), slick*(1.-.38*kWet), max(kWet, smoothstep(.0,.35,vSkin.y)*.8));
-      diffuseColor.rgb = g*(.84+.30*big*.6);`)
-      .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\n roughnessFactor = mix(roughnessFactor, .42, kWet*.8) - .08*vSkin.z;')
+      diffuseColor.rgb = g*(.84+.30*big*.6)${wet ? '*.76' : ''};`)
+      .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\n roughnessFactor = mix(roughnessFactor, .42, kWet*.8) - .08*vSkin.z;' + (wet ? ' roughnessFactor = mix(roughnessFactor*.74, .22, vSkin.z*smoothstep(.62,.35,br)*.8);' : ''))
       .replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\n reflectedLight.directSpecular *= mix(1., .10, kWet);'); };
   return m;
 }
 
 export function finePaddies(scene, phone, theme) {
   const list = STAGE.canals.filter(c => c.levee); if (!list.length) return () => {};
-  const { FINE, AUTUMN } = quality(), cold = STAGE.frozen, kind = cold ? 'stub' : ['autumn', 'dusk'].includes(STAGE.theme) ? 'ripe' : theme.seedling ? 'seed' : 'green', dirt = bankMat(AUTUMN || cold), hills = [], sod = [], buds = [], weed = [], trays = [], homes = [], banks = [], crows = [], tapes = [], stakes = [];
+  const { FINE, AUTUMN, WET } = quality(), cold = STAGE.frozen, kind = cold ? 'stub' : ['autumn', 'dusk'].includes(STAGE.theme) ? 'ripe' : theme.seedling ? 'seed' : 'green', dirt = bankMat(AUTUMN || cold, WET), hills = [], sod = [], buds = [], weed = [], trays = [], homes = [], banks = [], crows = [], tapes = [], stakes = [];
   if (cold) dirt.userData.snow = 'smoothstep(.35,.8,sUp)*.62'; // 겨울 논: 베고 남은 그루터기만 얼음 위로 나온다
   for (const c of list) {
     const bed = new THREE.Mesh(bank(c, FINE), dirt); bed.castShadow = bed.receiveShadow = true; bed.userData.still = true; scene.add(bed); banks.push([bed, c]);
@@ -69,7 +69,7 @@ export function finePaddies(scene, phone, theme) {
       if (c.high) { const b = 1.2 + 1.15 * noise(s * 8.1, dir * 11), [u, v, w] = face(c, s, b, dir); if (v > y + 0.2) { const q = 0.32 + 0.45 * noise(s * 2.7, dir * 4 + 9); sod.push(mat4(u, v - 0.04, w, 0, s * 13.1, -dir * 0.30, q * 1.1, q, q * 1.1)); } }
     }
     if (!cold) for (let s = c.a + 1.5; s < c.b - 1; s += 2.3) { const dir = noise(s * 2.1, 5) > 0.5 ? 1 : -1, [x, h, z] = face(c, s, 1.06 + 0.2 * noise(s, 2), dir); buds.push(mat4(x, h - 0.03, z, 0, s * 3, -dir * 0.12, 0.42 + 0.2 * noise(s, 8))); }
-    if (!cold) for (let i = 0; i < (phone ? 4 : 7); i++) { const s = c.a + (i + 0.5) * (c.b - c.a) / (phone ? 4 : 7), dir = i % 2 ? 1 : -1, sit = i % 3 === 1; if (sit) { const [x, h, z] = face(c, s, 1.1, dir); homes.push({ x, y: h + 0.62, z, s, sit }); } else { const [x, z] = at(s, leveeOff(s) + dir * (3 + 4 * noise(s, 6))); homes.push({ x, y: y + 1.5 + noise(s, 4), z, s }); } }
+    if (!cold && !theme.rain) for (let i = 0; i < (phone ? 4 : 7); i++) { const s = c.a + (i + 0.5) * (c.b - c.a) / (phone ? 4 : 7), dir = i % 2 ? 1 : -1, sit = i % 3 === 1; if (sit) { const [x, h, z] = face(c, s, 1.1, dir); homes.push({ x, y: h + 0.62, z, s, sit }); } else { const [x, z] = at(s, leveeOff(s) + dir * (3 + 4 * noise(s, 6))); homes.push({ x, y: y + 1.5 + noise(s, 4), z, s }); } }
   }
   const geos = Object.assign([0, 1, 2].map(v => rice(kind, FINE, v)), { grass: true, lod: FINE && [0, 1, 2].map(v => rice(kind, false, v)) });
   plant(scene, geos, hills, cold ? 0 : 0.05, { small: true, mirror: !cold, fade: 'near', far: 100, crisp: 6, cast: FINE }); // 낟알과 잎맥은 가까운 포기에서만 보인다

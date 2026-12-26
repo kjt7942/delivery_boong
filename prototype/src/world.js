@@ -65,7 +65,7 @@ let THRU = 0, NIGHT = false, WET = false, RAIN = false, GALE = 0, AUTUMN = 0, MA
 const thruLight = (old, k) => !THRU ? old : `
       reflectedLight.directDiffuse += diffuseColor.rgb * vec3(1.25,1.1,.5) * (directLight.color * saturate(dot(-geometryNormal, directLight.direction)) + .8 * getHemisphereLightIrradiance(hemisphereLights[0], -geometryNormal)) * RECIPROCAL_PI * ${(THRU * k).toFixed(3)}`;
 // 세밀하게 깎은 식물(plants.js)을 심는다. 모양이 여러 개면 번갈아 쓴다
-let FINE = true; export const quality = () => ({ THRU, FINE, SNOW, AUTUMN }); const atlas = {}, crops = {}; // crops: 밭작물과 감나무(plots.js)에 넘기는 재질
+let FINE = true; export const quality = () => ({ THRU, FINE, SNOW, AUTUMN, WET }); const atlas = {}, crops = {}; // crops: 밭작물과 감나무(plots.js)에 넘기는 재질
 export function plant(scene, geos, mats, sway, opts, pick = i => i % geos.length) {
   const grass = geos.grass, file = geos.file ?? 'plants'; if (!grass) atlas[file] ??= { map: tex(`${file}.webp`, true), normalMap: tex(`${file}_n.webp`) };
   const mat = plantMat({ ...(grass ? {} : atlas[file]), soft: geos.soft, sway, light: thruLight('', 1), uTime, uFar: GRASS, fade: opts.fade ?? opts.small, wet: WET, gale: GALE }); if (SNOW) mat.userData.snow = grass ? 'smoothstep(.5,.95,sUp)*.62' : 'smoothstep(.35,.8,sUp)*.80';
