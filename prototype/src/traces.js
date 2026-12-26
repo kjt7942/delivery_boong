@@ -1,17 +1,17 @@
-// 차가 지나간 흔적: 바퀴 자국, 흙먼지, 물보라, 밟히거나 날리는 낙엽. 지금은 1코스에서만 쓴다
+// 차가 지나간 흔적: 바퀴 자국, 흙먼지, 물보라, 밟히거나 날리는 낙엽. 고화질 빛(theme.js의 thru)을 쓰는 코스에서만 만든다
 // 바퀴 자국은 길을 곧게 편 그림(가로 길 폭, 세로 거리)에 바퀴가 지나갈 때마다 GPU로 찍어 두고, 땅 셰이더(world.js terrain)가 그 그림으로 흙을 누른다
 import * as THREE from 'three';
-import { WATER_Y, ground, height, pathX, pools, puddleY, surfaceAt } from './track.js';
+import { STAGE, WATER_Y, canalWater, height, pathX, pools, puddleY, surfaceAt } from './track.js';
 import { SIZE } from './sim.js';
 
-export const LANE_W = 9, LANE_S0 = -10, LANE_L = 180; // 자국을 남기는 길 폭과, 시작점, 거리 (1코스 150에 맞췄다)
+export const LANE_W = 9, LANE_S0 = -10, LANE_L = 180; // 자국을 남기는 길 폭과, 시작점, 그림 한 장의 거리. 더 긴 코스는 같은 그림을 돌려 쓴다
 const TAU = Math.PI * 2, jit = a => (Math.random() - 0.5) * a, clamp = (v, a, b) => Math.min(b, Math.max(a, v));
-const waterY = (x, z) => { const p = pools().find(q => Math.abs(q.s + z) < 5); return p ? puddleY(p.s) : WATER_Y; };
+const waterY = (x, z) => { const c = STAGE.canals.find(q => -z > q.a && -z < q.b); if (c) return canalWater(c); const p = pools().find(q => Math.abs(q.s + z) < 5); return p ? puddleY(p.s) : WATER_Y; };
 
 // ---- 바퀴 자국 그림 ----
 // R: 높이(0.5가 원래 땅, 낮으면 눌린 곳), G: 젖은 정도, B: 자국이 있는 정도
 export function trackMap(small) {
-  const target = new THREE.WebGLRenderTarget(small ? 512 : 1024, 8192, { depthBuffer: false, magFilter: THREE.LinearFilter, minFilter: THREE.LinearFilter });
+  const target = new THREE.WebGLRenderTarget(small ? 512 : 1024, 8192, { depthBuffer: false, wrapT: THREE.RepeatWrapping, magFilter: THREE.LinearFilter, minFilter: THREE.LinearFilter });
   return { target, uniform: { value: target.texture } };
 }
 function stamper(renderer, target) {
@@ -38,15 +38,19 @@ function stamper(renderer, target) {
       float rim=smoothstep(.92,1.08,a)*(1.-smoothstep(1.12,1.34,a))*(.7+.3*sin(q.y*2.6)); float h=.5-(mix(.15,.08,big)+mix(.22,.34,big)*lug)*in1*k.x+.20*rim*k.x;
       gl_FragColor=vec4(h, k.y*in1, in1*k.x, k.z*(1.-smoothstep(1.2,1.34,a))); }` });
   const mesh = new THREE.Mesh(geo, mat), scene = new THREE.Scene(), cam = new THREE.Camera(); mesh.frustumCulled = false; scene.add(mesh); let n = 0;
+  const blank = new THREE.Color().setRGB(0.5, 0, 0, THREE.LinearSRGBColorSpace); let clean = LANE_S0 + LANE_L; // clean: 여기까지는 앞이 비어 있다
   const paint = clear => { const old = renderer.getRenderTarget(), auto = renderer.autoClear, c = new THREE.Color(), a = renderer.getClearAlpha(); renderer.getClearColor(c); renderer.setRenderTarget(target); renderer.autoClear = false;
-    if (clear) { renderer.setClearColor(new THREE.Color().setRGB(0.5, 0, 0, THREE.LinearSRGBColorSpace), 1); renderer.clear(); renderer.setClearColor(c, a); } else renderer.render(scene, cam);
+    if (clear) { renderer.setClearColor(blank, 1); renderer.clear(); renderer.setClearColor(c, a); } else renderer.render(scene, cam);
     renderer.setRenderTarget(old); renderer.autoClear = auto; };
   return {
-    clear() { n = 0; paint(true); },
+    clear() { n = 0; clean = LANE_S0 + LANE_L; paint(true); },
+    // 앞쪽 48칸을 미리 비운다. 한 바퀴(180칸) 전에 찍은 자국이 다시 나타나지 않는다
+    ahead(s) { while (s + 48 > clean) { const h = target.height, y = Math.floor((clean - LANE_S0) / LANE_L % 1 * h); target.scissorTest = true; target.scissor.set(0, y, target.width, Math.ceil(8 / LANE_L * h) + 1); paint(true); target.scissorTest = false; target.scissor.set(0, 0, target.width, h); clean += 8; } },
     // a→b로 굴러간 바퀴 한 토막. 좌표는 [길 가운데에서 벗어난 거리, 출발점부터의 거리]
-    add(a, b, half, roll0, roll1, depth, wet, style) {
-      if (n >= MAX) return; const dx = b[0] - a[0], ds = b[1] - a[1], l = Math.hypot(dx, ds) || 1, nx = ds / l * half * 1.35, ns = -dx / l * half * 1.35, at = (p, i, k, s, r) => { pos.set([(p[0] + nx * k) / LANE_W * 2, (p[1] + ns * k - LANE_S0) / LANE_L * 2 - 1, 0], (n * 4 + i) * 3); uv.set([k * 1.35, r], (n * 4 + i) * 2); force.set([depth, wet, 1, style], (n * 4 + i) * 4); };
+    add(a, b, half, roll0, roll1, depth, wet, style, lap = Math.floor((a[1] - LANE_S0) / LANE_L)) {
+      if (n >= MAX) return; const dx = b[0] - a[0], ds = b[1] - a[1], l = Math.hypot(dx, ds) || 1, nx = ds / l * half * 1.35, ns = -dx / l * half * 1.35, at = (p, i, k, s, r) => { pos.set([(p[0] + nx * k) / LANE_W * 2, ((p[1] + ns * k - LANE_S0) / LANE_L - lap) * 2 - 1, 0], (n * 4 + i) * 3); uv.set([k * 1.35, r], (n * 4 + i) * 2); force.set([depth, wet, 1, style], (n * 4 + i) * 4); };
       at(a, 0, -1, 0, roll0); at(a, 1, 1, 0, roll0); at(b, 2, 1, 0, roll1); at(b, 3, -1, 0, roll1); n++;
+      const end = Math.floor((b[1] - LANE_S0) / LANE_L); if (end !== lap && lap === Math.floor((a[1] - LANE_S0) / LANE_L)) this.add(a, b, half, roll0, roll1, depth, wet, style, end); // 그림의 이음매를 넘는 토막은 양쪽에 찍는다
     },
     flush() { if (!n) return; geo.setDrawRange(0, n * 6); for (const k of ['position', 'uv', 'force']) geo.attributes[k].needsUpdate = true; paint(false); n = 0; },
   };
@@ -99,7 +103,7 @@ function sprayer(scene, N, sunColor) {
 // ---- 낙엽 ----
 // 바퀴에 밟히면 납작해지고, 빠르게 지나가면 바람에 떠올라 뒤집히며 내려앉는다
 const M = new THREE.Matrix4(), Q = new THREE.Quaternion(), Q2 = new THREE.Quaternion(), A = new THREE.Vector3(), B = new THREE.Vector3(), UP = new THREE.Vector3(0, 1, 0), C = new THREE.Color();
-const slope = (x, z, out) => out.set(ground(x - 0.2, z) - ground(x + 0.2, z), 0.4, ground(x, z - 0.2) - ground(x, z + 0.2)).normalize();
+const slope = (x, z, out) => out.set(height(x - 0.2, z) - height(x + 0.2, z), 0.4, height(x, z - 0.2) - height(x, z + 0.2)).normalize();
 export function leafLitter(scene, geos, mat, list) {
   const leaves = list.map((m, i) => { const p = new THREE.Vector3(), q = new THREE.Quaternion(), s = new THREE.Vector3(); m.matrix.decompose(p, q, s); return { home: { p: p.clone(), q: q.clone(), s: s.x }, p, q, s: s.x, flat: 0, press: 0, air: false, v: new THREE.Vector3(), spin: new THREE.Vector3(), color: m.color, wait: 0 }; });
   const meshes = geos.map((g, k) => { const own = leaves.filter((_, i) => i % geos.length === k), m = new THREE.InstancedMesh(g, mat, own.length); own.forEach((l, i) => { l.mesh = m; l.i = i; m.setColorAt(i, l.color); }); m.receiveShadow = m.castShadow = true; m.frustumCulled = false; m.layers.set(1); m.instanceMatrix.setUsage(THREE.DynamicDrawUsage); scene.add(m); return m; });
@@ -113,14 +117,14 @@ export function leafLitter(scene, geos, mat, list) {
         if (!l.air) {
           const dx = l.p.x - car.x, dz = l.p.z - car.z; if (l.press !== l.flat) { l.flat = Math.min(l.press, l.flat + dt * 12); put(l); } if (dx * dx + dz * dz > 9 || v < 0.6) continue; l.wait -= dt;
           const reach = l.s * 0.45; let hit = false; for (const w of wheels) if (Math.abs((l.p.x - w.x) * fz - (l.p.z - w.z) * fx) < w.half + reach && Math.abs((l.p.x - w.x) * fx + (l.p.z - w.z) * fz) < 0.16 + reach) hit = true;
-          if (hit) { if (!l.press) { l.press = 1; l.p.y = ground(l.p.x, l.p.z) + 0.018; slope(l.p.x, l.p.z, A); Q2.setFromUnitVectors(A.set(0, 1, 0).applyQuaternion(l.q), slope(l.p.x, l.p.z, B)); l.q.premultiply(Q2); stain(l, 0.72); put(l); } l.wait = 0.25; continue; }
+          if (hit) { if (!l.press) { l.press = 1; l.p.y = height(l.p.x, l.p.z) + 0.018; slope(l.p.x, l.p.z, A); Q2.setFromUnitVectors(A.set(0, 1, 0).applyQuaternion(l.q), slope(l.p.x, l.p.z, B)); l.q.premultiply(Q2); stain(l, 0.72); put(l); } l.wait = 0.25; continue; }
           // 차가 막 지나간 자리: 뒤따르는 바람에 떠오른다. 밟혀 붙은 잎은 잘 뜨지 않는다
           const along = dx * fx + dz * fz, across = dx * -fz + dz * fx; if (l.wait > 0 || v < 2.6 || along > 0.9 || along < -2.0 || Math.abs(across) > 1.5) continue; if (Math.random() > dt * v * (l.press ? 0.25 : 2.2)) { continue; }
           const side = Math.sign(across) || 1, k = clamp(v / 8, 0.3, 1.2) * (l.press ? 0.7 : 1); l.air = true; l.v.set(car.vx * 0.32 + -fz * side * (0.7 + Math.random()) * k + jit(0.8), (1.5 + Math.random() * 1.7) * k, car.vz * 0.32 + fx * side * (0.7 + Math.random()) * k + jit(0.8)); l.spin.set(jit(14), jit(9), jit(14)); l.phase = Math.random() * 6;
         } else {
           const drag = Math.exp(-1.5 * dt); l.v.x = l.v.x * drag + Math.sin(time * 5 + l.phase) * dt * 1.6; l.v.z = l.v.z * drag + Math.cos(time * 4.3 + l.phase) * dt * 1.6; l.v.y = Math.max(-0.9, l.v.y - 3.4 * dt); l.p.addScaledVector(l.v, dt); l.flat = Math.max(0, l.flat - dt * 1.5); l.spin.multiplyScalar(Math.exp(-0.7 * dt));
           const w = l.spin.length(); if (w > 0.01) l.q.premultiply(Q2.setFromAxisAngle(A.copy(l.spin).divideScalar(w), w * dt));
-          const inWater = surfaceAt(l.p.x, l.p.z) === 'water', g = (inWater ? waterY(l.p.x, l.p.z) : ground(l.p.x, l.p.z)) + 0.03;
+          const inWater = surfaceAt(l.p.x, l.p.z) === 'water', g = (inWater ? waterY(l.p.x, l.p.z) : height(l.p.x, l.p.z)) + 0.03;
           if (l.p.y < g + 0.25 && l.v.y < 0) { slope(l.p.x, l.p.z, B); if (inWater) B.copy(UP); A.set(0, 1, 0).applyQuaternion(l.q); if (A.dot(B) < 0) B.negate(); Q2.setFromUnitVectors(A, B); l.q.premultiply(Q.identity().slerp(Q2, Math.min(1, dt * 9))); } // 내려앉으며 땅에 눕는다
           if (l.p.y <= g) { l.p.y = g; l.air = false; l.press = l.flat = 0; l.wait = 0.6; slope(l.p.x, l.p.z, B); if (inWater) B.copy(UP); A.set(0, 1, 0).applyQuaternion(l.q); if (A.dot(B) < 0) B.negate(); l.q.premultiply(Q2.setFromUnitVectors(A, B)); }
           put(l);
@@ -139,12 +143,12 @@ export function createTraces(renderer, scene, map, litter, sunColor, small, prin
   const reset = () => { stamp.clear(); spray.clear(); litter?.reset(); for (const w of wheels) { w.last = null; w.wet = w.dirty = 0; } was = false; };
   return { reset, fit,
     tick(dt, time, sim) {
-      const sy = Math.sin(sim.yaw), cy = Math.cos(sim.yaw), v = Math.abs(sim.speed), dir = Math.sign(sim.speed) || 1, rate = dt * 60 * k0; let inWater = 0, frontWater = false;
+      const sy = Math.sin(sim.yaw), cy = Math.cos(sim.yaw), v = Math.abs(sim.speed), dir = Math.sign(sim.speed) || 1, rate = dt * 60 * k0; let inWater = 0, frontWater = false; stamp.ahead(-sim.z);
       for (const w of wheels) {
         w.x = sim.x + w.lx * cy + w.lz * sy; w.z = sim.z - w.lx * sy + w.lz * cy; w.y = height(w.x, w.z); const on = surfaceAt(w.x, w.z), s = -w.z, p = [w.x - pathX(s), s], grounded = sim.fall <= 0;
         const step = w.last ? Math.hypot(p[0] - w.last[0], p[1] - w.last[1]) : 0; w.on = on; if (on === 'water') { inWater++; frontWater ||= w.front; w.wet = 1; } else { w.wet *= Math.exp(-step / 5); }
         if (on === 'mud') w.dirty = 1; else w.dirty *= Math.exp(-step / 3.5);
-        if (step > 2.5 || !w.last || !grounded) w.last = p; // 되돌아가거나 건너뛴 자리에는 긋지 않는다
+        if (step > 2.5 || !w.last || !grounded || on === 'wood') w.last = p; // 되돌아가거나 건너뛴 자리에는 긋지 않는다
         else if (step > 0.05) { const deep = { mud: 1, dry: 0.34, gravel: 0.16, grass: 0.12, water: 0.5 }[on] ?? 0; w.roll += step * dir; stamp.add(w.last, p, w.half * (on === 'mud' ? 1.12 : 1), (w.roll - step * dir) * w.pitch, w.roll * w.pitch, Math.min(1.25, Math.max(deep, w.dirty * 0.6, w.wet * 0.5) * w.press), Math.max(w.wet * 0.9, on === 'mud' ? 0.45 : w.dirty * 0.5), w.style); w.last = p; }
         // 흙먼지: 마른 길에서 빠를수록, 뒷바퀴에서 더 난다
         if ((on === 'dry' || on === 'gravel') && v > 1.2 && w.wet < 0.2 && Math.random() < rate * clamp((v - 1) / 13, 0, 0.6) * (w.front ? 0.35 : 1)) spray.emit('dust', w.x + jit(0.12), w.y + 0.07, w.z + jit(0.12), sim.vx * 0.16 + cy * w.side * 0.3 + jit(0.5), 0.35 + Math.random() * 0.45, sim.vz * 0.16 - sy * w.side * 0.3 + jit(0.5), 0.7 + v * 0.05);

@@ -8,7 +8,8 @@ import { mergeGeometries, mergeVertices } from 'three/addons/utils/BufferGeometr
 import { base, ground, deck, blendAt, pathX, pathDx, pathYaw, pathDist, iceAt, partsAt, gateOpen, bridgeSway, fogAt, height, canalWater, HOUSE, GOAL_S, STAGE, WATER_Y, puddleY, pools, forkK, LANE, bypassDist, fieldK, noise, ss, surfaceAt } from './track.js';
 import { createWater } from './water.js';
 import { grassTufts, wildflowers, ferns, plantMat, cabbageLeaves, deadLeaves, leeks, twigs } from './plants.js';
-import { BUTTERFLIES, jarSkin, planks, slab, wingSkin } from './crafts.js';
+import { PAD_TALL, corns, gourd, gourdFlowers, gourdLeaves, gourdStem, gourdVine } from './gourds.js';
+import { BUTTERFLIES, bamboo, boardMat, bridgeBoard, jarSkin, planks, rope, ropeKnot, ropeMat, slab, wingSkin } from './crafts.js';
 import { LANE_L, LANE_S0, LANE_W, leafLitter, trackMap } from './traces.js';
 import { pumpkinGeometry } from './pickup.js';
 
@@ -133,7 +134,7 @@ export async function buildWorld(scene, camera, sun, theme, low, touch) {
 // 널다리: 상판 널, 받침 들보, 대나무 말뚝과 새끼줄
 function bridges(scene) {
   if (!STAGE.canals.length) return () => {};
-  const planks = [], moving = [], poles = [], ropes = [], beams = [], up = new THREE.Vector3(0, 1, 0);
+  const boards = [], moving = [], poles = [], ropes = [], beams = [], knots = [], lines = [], up = new THREE.Vector3(0, 1, 0);
   const point = (s, side, dy = 0) => { const n = Math.hypot(1, pathDx(s)), x = pathX(s) + side / n, z = -s + side * pathDx(s) / n; return new THREE.Vector3(x, (deck(x, z, 0.6) ?? ground(x, z)) + dy, z); };
   const between = (a, b, r) => { const d = b.clone().sub(a), l = d.length(); return new THREE.Matrix4().compose(a.clone().add(b).multiplyScalar(0.5), new THREE.Quaternion().setFromUnitVectors(up, d.normalize()), new THREE.Vector3(r, l, r)); };
   for (const c of STAGE.canals) {
@@ -142,28 +143,36 @@ function bridges(scene) {
     for (let i = 0; i <= n; i++) {
       const s = c.a - 0.3 + i * 0.4, l = point(s, -c.half), q = point(s, c.half), f = point(s + 0.2, 0), k = point(s - 0.2, 0);
       const plank = mat4((l.x + q.x) / 2, (l.y + q.y) / 2 - 0.05, (l.z + q.z) / 2, Math.atan2(f.y - k.y, 0.4), pathYaw(s) + range(-0.025, 0.025), Math.atan2(q.y - l.y, 2 * c.half), 2 * c.half + range(0.1, 0.45), 0.1, 0.36);
-      if (c.sway) moving.push({ s, plank }); else planks.push(plank);
+      if (c.sway) moving.push({ s, plank }); else boards.push(plank);
     }
     for (const side of [-1, 1]) {
       let prev = null, pb = null;
       for (let s = c.a - 0.5; s <= c.b + 0.6; s += (c.b - c.a + 1) / Math.round((c.b - c.a + 1) / 1.9)) {
-        const foot = point(s, side * (c.half + 0.32), -1.6), top = point(s, side * (c.half + 0.32), 0.75); poles.push(between(foot, top, 0.055));
-        const knot = top.clone(); knot.y -= 0.12;
-        if (prev) { const m = prev.clone().add(knot).multiplyScalar(0.5); m.y -= 0.16; ropes.push(between(prev, m, 0.025), between(m, knot, 0.025)); } prev = knot;
+        const foot = point(s, side * (c.half + 0.32), -1.6), top = point(s, side * (c.half + 0.32), 0.75); poles.push(between(foot, top, THRU ? 0.072 : 0.055));
+        const knot = top.clone(); knot.y -= THRU ? 0.2 : 0.12; if (THRU) knots.push(mat4(knot.x, knot.y, knot.z, 0, pathYaw(s) + (side > 0 ? 0 : Math.PI), 0, 0.072));
+        if (prev) { const m = prev.clone().add(knot).multiplyScalar(0.5); m.y -= 0.16; if (THRU) lines.push(rope([prev, prev.clone().lerp(m, 0.5).setY(prev.y * 0.35 + m.y * 0.65), m, m.clone().lerp(knot, 0.5).setY(knot.y * 0.35 + m.y * 0.65), knot], 0.03, FINE)); else ropes.push(between(prev, m, 0.025), between(m, knot, 0.025)); } prev = knot;
         const bm = point(s, side * c.half * 0.6, -0.2); if (pb) beams.push(between(pb, bm, 0.1)); pb = bm;
       }
     }
   }
-  const plank = new THREE.BoxGeometry(1, 1, 1, 6, 1, 1), rod = new THREE.CylinderGeometry(1, 1, 1, 9);
-  const wood = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.8 });
-  wood.onBeforeCompile = sh => { // 나뭇결
+  if (THRU) { // 비바람에 바랜 널, 대나무 말뚝, 꼬인 새끼줄
+    const twine = ropeMat(), wood = boardMat(), log = boardMat(0x6b5238), post = new THREE.CylinderGeometry(1, 1, 1, 12), white = new Float32Array(post.attributes.position.count * 3).fill(1); post.setAttribute('color', new THREE.BufferAttribute(white, 3));
+    for (let v = 0; v < 3; v++) instanced(scene, bridgeBoard(v + 1, FINE), wood, boards.filter((_, i) => i % 3 === v), { lod: FINE && bridgeBoard(v + 1, false), tint: (k, i) => k.setHSL(0.08 + 0.03 * noise(i * 1.3, v), 0.16, 0.66 + 0.30 * noise(i * 0.9 + v, 3)) });
+    instanced(scene, bamboo(FINE), new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.5 }), poles, { tint: (k, i) => k.setHSL(0.11 + 0.05 * noise(i * 0.8, 1), 0.3, 0.72 + 0.2 * noise(i * 1.7, 4)) });
+    instanced(scene, ropeKnot(FINE), twine, knots); instanced(scene, post, log, beams);
+    if (lines.length) { const m = new THREE.Mesh(mergeGeometries(lines), twine); m.castShadow = m.receiveShadow = true; m.userData.still = true; scene.add(m); }
+    if (!moving.length) return () => {};
+  }
+  const plank = THRU ? bridgeBoard(1, FINE) : new THREE.BoxGeometry(1, 1, 1, 6, 1, 1), rod = new THREE.CylinderGeometry(1, 1, 1, 9);
+  const wood = THRU ? boardMat() : new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.8 });
+  if (!THRU) wood.onBeforeCompile = sh => { // 나뭇결
     sh.vertexShader = 'varying vec3 vG;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n vG = (instanceMatrix*vec4(position,1.)).xyz; vG.x = position.x*3.; vG.y = position.z + instanceMatrix[3].z*3.7;');
     sh.fragmentShader = 'varying vec3 vG;\n' + sh.fragmentShader.replace('#include <color_fragment>', '#include <color_fragment>\n float gr = sin(vG.y*46. + sin(vG.x*2.3 + vG.y*5.)*2.2)*.5+.5; diffuseColor.rgb *= .74 + .26*gr - .3*smoothstep(.93,1.,sin(vG.y*17.+vG.x*.3));');
   };
-  instanced(scene, plank, wood, planks, { tint: (k, i) => k.setHSL(0.075 + 0.02 * noise(i * 1.3, 0), 0.34, 0.4 + 0.18 * noise(i * 0.9, 3)) });
-  instanced(scene, rod, new THREE.MeshStandardMaterial({ color: 0xa9a05a, roughness: 0.5 }), poles);
-  instanced(scene, rod, new THREE.MeshStandardMaterial({ color: 0xc9ab72, roughness: 1 }), ropes);
-  instanced(scene, rod, new THREE.MeshStandardMaterial({ color: 0x5b4028, roughness: 0.9 }), beams);
+  if (!THRU) instanced(scene, plank, wood, boards, { tint: (k, i) => k.setHSL(0.075 + 0.02 * noise(i * 1.3, 0), 0.34, 0.4 + 0.18 * noise(i * 0.9, 3)) });
+  if (!THRU) instanced(scene, rod, new THREE.MeshStandardMaterial({ color: 0xa9a05a, roughness: 0.5 }), poles);
+  if (!THRU) instanced(scene, rod, new THREE.MeshStandardMaterial({ color: 0xc9ab72, roughness: 1 }), ropes);
+  if (!THRU) instanced(scene, rod, new THREE.MeshStandardMaterial({ color: 0x5b4028, roughness: 0.9 }), beams);
   if (!moving.length) return () => {};
   const deckMesh = new THREE.InstancedMesh(plank, wood, moving.length);
   const tilt = new THREE.Matrix4(), m = new THREE.Matrix4();
@@ -283,11 +292,11 @@ function litter(scene, k0 = 1) {
   leaf.rotateX(-Math.PI / 2); leaf.computeVertexNormals();
   const leaves = scatter(230 * k0, 1.2, 9, -10, GOAL_S + 12, 8).map(q => mat4(q.x, q.y + 0.03, q.z, range(-0.25, 0.25), rnd() * 6.3, range(-0.25, 0.25), range(0.22, 0.6)));
   // 잎과 가지를 땅의 기울기에 맞춰 눕힌다
-  const lay = m => { if (!THRU) return m; const [x, z] = [m.elements[12], m.elements[14]], y = m.elements[13], n = new THREE.Vector3(ground(x - 0.25, z) - ground(x + 0.25, z), 0.5, ground(x, z - 0.25) - ground(x, z + 0.25)).normalize(); return m.setPosition(0, 0, 0).premultiply(new THREE.Matrix4().makeRotationFromQuaternion(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), n))).setPosition(x, y, z); };
+  const lay = m => { if (!THRU) return m; const [x, z] = [m.elements[12], m.elements[14]], y = m.elements[13], n = new THREE.Vector3(height(x - 0.25, z) - height(x + 0.25, z), 0.5, height(x, z - 0.25) - height(x, z + 0.25)).normalize(); return m.setPosition(0, 0, 0).premultiply(new THREE.Matrix4().makeRotationFromQuaternion(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), n))).setPosition(x, y, z); };
   const mat = new THREE.MeshStandardMaterial({ side: THREE.DoubleSide, roughness: 0.7 });
   if (THRU) { // 길에도 몇 장 더 떨어뜨린다. 밟거나 스치면 움직인다(traces.js)
     let s = 91; const r = () => (s = (s * 16807) % 2147483647) / 2147483647, fallen = leaves.map(lay);
-    for (let i = 0; i < 110; i++) { const at = 1 + r() * (GOAL_S - 4), d = (r() + r() - 1) * 2.3, x = pathX(at) + d, z = -at, k = 0.2 + r() * 0.26, e = [r() * 0.3 - 0.15, r() * 6.3, r() * 0.3 - 0.15]; if (surfaceAt(x, z) !== 'water' && ground(x, z) > WATER_Y + 0.05) fallen.push(lay(mat4(x, ground(x, z) + 0.03, z, ...e, k))); }
+    for (let i = 0; i < 110; i++) { const at = 1 + r() * (GOAL_S - 4), d = (r() + r() - 1) * 2.3, x = pathX(at) + d, z = -at, k = 0.2 + r() * 0.26, e = [r() * 0.3 - 0.15, r() * 6.3, r() * 0.3 - 0.15]; if (surfaceAt(x, z) !== 'water' && height(x, z) > WATER_Y + 0.05) fallen.push(lay(mat4(x, height(x, z) + 0.03, z, ...e, k))); }
     atlas.veg ??= { map: tex('veg.webp', true), normalMap: tex('veg_n.webp') };
     litterBox = leafLitter(scene, deadLeaves(FINE), plantMat({ ...atlas.veg, sway: 0, light: thruLight('', 1), uTime, uFar: GRASS, fade: true }), fallen.map((matrix, i) => ({ matrix, color: new THREE.Color().setHSL(0.06 + 0.06 * noise(i * 1.7, 4), 0.25, 0.62 + 0.36 * noise(i * 0.8, 9)) })));
   }
@@ -366,7 +375,30 @@ function air(scene, theme) {
 }
 
 // 2단계 호박밭: 호박, 우산 같은 호박잎, 거목처럼 선 옥수수
+const rindMat = () => new THREE.MeshPhysicalMaterial({ map: tex('rind.webp', true), normalMap: tex('rind_n.webp'), normalScale: new THREE.Vector2(0.9, 0.9), vertexColors: true, roughness: 0.52, clearcoat: 0.22, clearcoatRoughness: 0.42 });
+function pumpkinPatch(scene) {
+  const kinds = [{ ribs: 14, flat: 0.62, depth: 0.17 }, { ribs: 12, flat: 0.78 }, { ribs: 16, flat: 0.56, depth: 0.19 }, { ribs: 11, flat: 0.7, green: true, depth: 0.12 }], pick = i => [0, 1, 2, 0, 3, 1, 2][i % 7], spots = [];
+  for (const q of scatter(200, 6.5, 24, -10, GOAL_S + 22, 13)) { const R = range(1.3, 3.6); if (spots.length < 40 * longer() && Math.abs(q.d) > R + 4 && spots.every(o => Math.hypot(o.x - q.x, o.z - q.z) > o.R + R + 0.6)) spots.push({ ...q, R: pick(spots.length) === 3 ? R * 0.75 : R, a: rnd() * 6, t: range(-0.2, 0.2) }); }
+  const skin = rindMat(), stems = [0, 1].map(v => gourdStem(v + 1, FINE)), ends = [], lie = spots.map((q, i) => mat4(q.x, q.y + q.R * kinds[pick(i)].flat * 0.80, q.z, q.t, q.a, q.t * 0.7, q.R)); // 바닥이 흙에 조금 묻힌다
+  kinds.forEach((k, v) => { const ids = spots.map((_, i) => i).filter(i => pick(i) === v); instanced(scene, gourd(v + 1, { ...k, fine: FINE }), skin, ids.map(i => lie[i]), { lod: FINE && gourd(v + 1, { ...k, fine: false }), tint: (c, n) => { const i = ids[n]; return c.setHSL(k.green ? 0.2 : 0.06 + 0.07 * noise(i * 1.9, 2), 0.16 + 0.3 * noise(i * 1.3, 6), 0.86 + 0.12 * noise(i * 0.7, 8)); } }); });
+  const tops = spots.map((q, i) => lie[i].clone().multiply(mat4(0, kinds[pick(i)].flat - 0.17, 0, 0, q.a * 3, 0, 0.9)));
+  stems.forEach((g, v) => { plant(scene, Object.assign([g], { grass: true }), tops.filter((_, i) => i % 2 === v), 0, { small: false }); }); tops.forEach((m, i) => ends.push(stems[i % 2].userData.end.clone().applyMatrix4(m)));
+  // 덩굴: 꼭지에서 땅으로 내려와 길 바깥으로 기어간다. 마디마다 잎이나 꽃, 덩굴손이 난다
+  const pads = PAD_TALL.map(() => []), blooms = [], groups = new Map();
+  spots.forEach((q, i) => { const pts = [], nodes = [], away = Math.sign(pathDist(q.x, q.s)) || 1; let a = (away > 0 ? 0 : Math.PI) + range(-1, 1), x = ends[i].x, z = ends[i].z; const n = 26, L = range(0.30, 0.42);
+    for (let k = 0; k <= n; k++) { const d = Math.hypot(x - q.x, z - q.z) / q.R, floor = ground(x, z) + 0.07, over = d < 1.12 ? q.y + q.R * kinds[pick(i)].flat * (0.80 + 0.95 * Math.sqrt(Math.max(0, 1 - (d / 1.12) ** 2))) + 0.05 : floor; pts.push(new THREE.Vector3(x, k ? Math.max(floor, over) : ends[i].y, z)); if (k > 7 && k % 4 === 0) nodes.push(pts.at(-1));
+      a += range(-0.3, 0.3); x += Math.cos(a) * L; z += Math.sin(a) * L; if (Math.abs(pathDist(x, -z)) < 3.4) break; }
+    if (pts.length > 4) { const key = Math.floor(q.z / CHUNK); if (!groups.has(key)) groups.set(key, []); groups.get(key).push({ pts: new THREE.CatmullRomCurve3(pts).getPoints(FINE ? 60 : 26), nodes }); }
+    nodes.forEach((p, k) => { if ((i + k) % 3 === 1) blooms.push(mat4(p.x, p.y, p.z, range(-0.2, 0.2), rnd() * 6.3, range(-0.2, 0.2), range(0.75, 1.15))); else pads[(i + k) % 5 === 0 ? 0 : 1].push(mat4(p.x, p.y, p.z, 0, rnd() * 6.3, 0, range(0.7, 1.25))); }); });
+  for (const lines of groups.values()) { const m = new THREE.Mesh(gourdVine(lines, FINE), plantMat({ sway: 0, light: thruLight('', 1), uTime, uFar: GRASS })); m.castShadow = m.receiveShadow = true; m.userData.still = true; scene.add(m); }
+  for (const q of scatter(210, 5, 22, -12, GOAL_S + 22, 12.5)) { const h = range(1.6, 5.2), R = range(1.1, 2.6); if (q.d < R + 2.7) continue; const v = PAD_TALL.reduce((b, t, i) => i && Math.abs(t - h / R) < Math.abs(PAD_TALL[b] - h / R) ? i : b, 1); pads[v].push(mat4(q.x, q.y, q.z, 0, rnd() * 6.3, 0, R)); if (rnd() < 0.18) blooms.push(mat4(q.x + 0.5, ground(q.x + 0.5, q.z + 0.4), q.z + 0.4, 0, rnd() * 6.3, 0, range(1, 1.5))); }
+  const leafy = Object.assign(gourdLeaves(FINE), { file: 'gourd' }), light = FINE && gourdLeaves(false); pads.forEach((list, v) => plant(scene, Object.assign([leafy[v]], { file: 'gourd', lod: light && [light[v]] }), list, 0.012, { tint: (k, i) => k.setHSL(0.17 + 0.06 * noise(i * 1.3, v), 0.28, 0.74 + 0.2 * noise(i * 0.6, 3)) }));
+  plant(scene, Object.assign(gourdFlowers(FINE), { file: 'gourd', lod: FINE && gourdFlowers(false) }), blooms, 0.03, { small: true }, i => +(i % 3 === 2));
+  const tall = scatter(80, 6.5, 30, -14, GOAL_S + 26, 14).map(q => mat4(q.x, q.y - 0.1, q.z, 0, rnd() * 6.3, range(-0.03, 0.03), range(14, 20)));
+  plant(scene, Object.assign(corns(FINE), { file: 'gourd', lod: FINE && corns(false) }), tall, 0.008, { tint: (k, i) => k.setHSL(0.14 + 0.08 * noise(i * 1.1, 5), 0.25, 0.78 + 0.18 * noise(i * 0.5, 1)) });
+}
 function pumpkinField(scene, sun) {
+  if (THRU) return pumpkinPatch(scene);
   const big = pumpkinGeometry(1, 12, 60, 20), stem = new THREE.CylinderGeometry(0.07, 0.15, 0.4, 7, 3), sp = stem.attributes.position; for (let i = 0; i < sp.count; i++) sp.setX(i, sp.getX(i) + (sp.getY(i) + 0.2) ** 2 * 0.5);
   const spots = [];
   for (const q of scatter(200, 6.5, 24, -10, GOAL_S + 22, 13)) { const R = range(1.3, 3.6); if (spots.length < 40 * longer() && Math.abs(q.d) > R + 4 && spots.every(o => Math.hypot(o.x - q.x, o.z - q.z) > o.R + R + 0.6)) spots.push({ ...q, R, a: rnd() * 6, t: range(-0.2, 0.2) }); }
@@ -404,7 +436,7 @@ function trodden(sh) {
   sh.vertexShader = 'attribute vec2 lane; varying vec2 vLane;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n vLane = lane;');
   sh.fragmentShader = 'uniform sampler2D tTrack; varying vec2 vLane;\n' + sh.fragmentShader
     .replace('#include <color_fragment>', `#include <color_fragment>
-        vec2 tk = vec2(vLane.x / ${f(LANE_W)} + .5, (vLane.y - ${f(LANE_S0)}) / ${f(LANE_L)}); float seen = smoothstep(24., 9., cam) * step(abs(tk.x - .5), .495) * step(abs(tk.y - .5), .498);
+        vec2 tk = vec2(vLane.x / ${f(LANE_W)} + .5, (vLane.y - ${f(LANE_S0)}) / ${f(LANE_L)}); float seen = smoothstep(24., 9., cam) * step(abs(tk.x - .5), .495) * step(.002, tk.y);
         vec4 trk = vec4(.5, 0., 0., 0.); if (seen > 0.) trk = mix(trk, texture2D(tTrack, tk), seen); float dent = trk.r - .5;
         diffuseColor.rgb *= clamp(1. + dent * 1.6, .32, 1.3) * (1. - .42 * trk.g);`)
     .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
@@ -644,12 +676,12 @@ function house(scene) {
   const V = (x, y) => new THREE.Vector2(x, y);
   const body = new THREE.LatheGeometry(new THREE.SplineCurve([V(0.62, 0), V(0.88, 0.45), V(1, 1.05), V(0.92, 1.6), V(0.7, 1.95), V(0.72, 2.05), V(0.78, 2.08)]).getPoints(40), THRU && FINE ? 112 : 56);
   const lid = oak ? cupGeometry().scale(1.1, 1.35, 1.1) : new THREE.LatheGeometry(new THREE.SplineCurve([V(0.86, 0), V(0.88, 0.08), V(0.6, 0.24), V(0.2, 0.34), V(0.17, 0.44), V(0.001, 0.47)]).getPoints(28), 48);
-  const skins = THRU && [jarSkin(true, !FINE), jarSkin(false, true)], glaze = (c, k = 0) => THRU ? new THREE.MeshPhysicalMaterial({ ...skins[k], bumpScale: 2.2, color: new THREE.Color().setRGB(...(c === 0x4a2616 ? [1.0, 1.0, 1.0] : [1.8, 1.65, 1.4])), roughness: 0.42, clearcoat: 0.45, clearcoatRoughness: 0.28, side: THREE.DoubleSide }) : new THREE.MeshPhysicalMaterial({ color: c, roughness: 0.38, clearcoat: 0.7, clearcoatRoughness: 0.25, side: THREE.DoubleSide });
+  const skins = THRU && !dusk && [jarSkin(true, !FINE), jarSkin(false, true)], glaze = (c, k = 0) => skins ? new THREE.MeshPhysicalMaterial({ ...skins[k], bumpScale: 2.2, color: new THREE.Color().setRGB(...(c === 0x4a2616 ? [1.0, 1.0, 1.0] : [1.8, 1.65, 1.4])), roughness: 0.42, clearcoat: 0.45, clearcoatRoughness: 0.28, side: THREE.DoubleSide }) : new THREE.MeshPhysicalMaterial({ color: c, roughness: 0.38, clearcoat: 0.7, clearcoatRoughness: 0.25, side: THREE.DoubleSide });
   const dark = glaze(oak ? 0x9a5a20 : 0x4a2616), ochre = glaze(oak ? 0xb87a34 : 0x7d4522), cupM = oak && cupMat(), caps = THRU && new Map([[dark, glaze(0x4a2616, 1)], [ochre, glaze(0x7d4522, 1)]]);
-  const gourd = pumpkinGeometry(1, 12, 72, 32), rind = c => new THREE.MeshPhysicalMaterial({ color: c, roughness: 0.4, clearcoat: 0.4, clearcoatRoughness: 0.4 });
-  const stalkGeo = new THREE.LatheGeometry([V(0.3, 0), V(0.2, 0.1), V(0.13, 0.3), V(0.12, 0.5), V(0.16, 0.56), V(0.001, 0.57)], 9), stalkMat = new THREE.MeshStandardMaterial({ color: 0x6f7436, roughness: 0.8 });
+  const squash = THRU ? gourd(9, { ribs: 12, depth: 0.14, wild: 0.6, fine: FINE }) : pumpkinGeometry(1, 12, 72, 32), peel = THRU && dusk && rindMat(), rind = c => peel ? Object.assign(peel.clone(), { color: new THREE.Color(c).lerp(new THREE.Color(0xffffff), c === 0xd9661a ? 0.78 : 0.45) }) : new THREE.MeshPhysicalMaterial({ color: c, roughness: 0.4, clearcoat: 0.4, clearcoatRoughness: 0.4 });
+  const stalkGeo = new THREE.LatheGeometry([V(0.3, 0), V(0.2, 0.1), V(0.13, 0.3), V(0.12, 0.5), V(0.16, 0.56), V(0.001, 0.57)], 9), stalkMat = THRU ? new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.75, side: THREE.DoubleSide }) : new THREE.MeshStandardMaterial({ color: 0x6f7436, roughness: 0.8 }), peg = THRU ? gourdStem(3, FINE) : stalkGeo;
   const pot = (x, z, r, m) => {
-    if (dusk) { const q = r * 1.22; add(gourd, rind(m === dark ? 0xd9661a : 0xe89a2c), x, 0.3 + q * 0.72, z).scale.set(q, q * 1.12, q); const l = add(stalkGeo, stalkMat, x, 0.3 + q * (0.72 + 0.66 * 1.12), z); l.scale.setScalar(r); return l; } add(body, m, x, 0.35, z).scale.setScalar(r); const l = add(lid, cupM || (caps && caps.get(m)) || m, x, 0.35 + (oak ? 1.5 : 2.06) * r, z); l.scale.setScalar(r); return l; };
+    if (dusk) { const q = r * 1.22; add(squash, rind(m === dark ? 0xd9661a : 0xe89a2c), x, 0.3 + q * 0.72, z).scale.set(q, q * 1.12, q); const l = add(peg, stalkMat, x, 0.3 + q * (0.72 + 0.66 * 1.12), z); if (THRU) l.rotation.y = x; l.scale.setScalar(r); return l; } add(body, m, x, 0.35, z).scale.setScalar(r); const l = add(lid, cupM || (caps && caps.get(m)) || m, x, 0.35 + (oak ? 1.5 : 2.06) * r, z); l.scale.setScalar(r); return l; };
   const stoneMat = new THREE.MeshStandardMaterial({ map: tex('mossy_rock_Diffuse.webp', true), roughness: 0.85, color: 0xcfc4b4 });
   if (THRU) { // 막돌로 두른 장독대
     stoneMat.color.setRGB(1.75, 1.62, 1.45); stoneMat.onBeforeCompile = sh => { // 세 방향에서 무늬를 입혀 옆면이 늘어나지 않게 한다
@@ -672,10 +704,11 @@ function house(scene) {
     add(new THREE.TorusGeometry(1.08, 0.1, 14, 72), wood, 0, 0, 0.16, door); for (const y of [-0.45, 0.45]) for (let i = -2; i <= 2; i++) add(new THREE.SphereGeometry(0.036, 10, 6), brass, i * 0.34, y, 0.255, door);
     add(new THREE.CylinderGeometry(0.17, 0.17, 0.03, 24).rotateX(Math.PI / 2), brass, 0.62, 0, 0.22, door);
   }
+  if (THRU && dusk) add(new THREE.TorusGeometry(1.17, 0.13, 12, 72), new THREE.MeshStandardMaterial({ color: 0xd99a4e, roughness: 0.8 }), 0, 0, -0.02, door); // 문을 파낸 자리에 드러난 속살
   add(flat, wood, 0, 0, 0, door).scale.set(1.12, 1.12, 1); add(flat, blue, 0, 0, 0.06, door).scale.set(0.98, 0.98, 1);
   for (const y of [-0.45, 0.45]) add(new THREE.BoxGeometry(1.6, 0.1, 0.05), brass, 0, y, 0.22, door);
   add(new THREE.SphereGeometry(0.1, 14, 10), brass, 0.62, 0, 0.3, door);
-  const winY = dusk ? 3.7 : 3.75, winR = R * (dusk ? 1.03 : 0.93);
+  const winY = dusk ? 3.7 : 3.75, winR = R * (dusk ? (THRU ? 1.14 : 1.03) : 0.93);
   const glow = new THREE.MeshStandardMaterial({ color: 0x2a2018, emissive: 0xffa63d, emissiveIntensity: 0 });
   for (const s of [-1, 1]) {
     const w = new THREE.Group(); w.rotation.y = s * 0.68; g.add(w);

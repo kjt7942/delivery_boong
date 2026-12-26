@@ -8,7 +8,7 @@ export const STAGES = [
     cargo: [['pea', -0.28, -0.25], ['tomato', 0.25, -0.24], ['cucumber', 0, 0.05], ['tomato', -0.28, 0.28], ['pea', 0.28, 0.27]],
   },
   {
-    title: '호박밭 널다리', intro: '해가 지기 전에 도랑을 건너, 호박 집까지<br>호박은 무거우니 다리에서 천천히 가세요.', theme: 'dusk',
+    title: '호박밭 널다리', intro: '해가 지기 전에 도랑을 건너, 호박 집까지<br>호박은 무거우니 다리에서 천천히 가세요.', theme: 'dusk', mood: 'clearDusk',
     goal: 182, wave: [6, 0.038, 2.2, 0.09, 0], climb: [114, 138, 3], mud: [112, 117, 134, 141], gravel: [12, 17, 26, 31], pond: [55, 61, 70, 77], puddles: [144],
     // half: 다리 반폭, arch: 가운데 솟음, bank: 옆 기울기
     canals: [{ a: 34, b: 44, half: 1.75, arch: 0, bank: 0 }, { a: 91, b: 107, half: 1.6, arch: 1.1, bank: 0 }, { a: 151, b: 162, half: 1.65, arch: 0.3, bank: 0.09 }],
