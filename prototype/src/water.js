@@ -2,6 +2,7 @@
 import * as THREE from 'three';
 import { Reflector } from 'three/addons/objects/Reflector.js';
 import { ground, STAGE } from './track.js';
+import { RINGS } from './rain.js';
 
 export function createWater(scene, camera, uTime, sunDir, theme, low, touch) {
   const N = 256, data = new Uint8Array(N * N * 4), waves = [];
@@ -11,6 +12,7 @@ export function createWater(scene, camera, uTime, sunDir, theme, low, touch) {
     let dx = 0, dy = 0; for (const [a, b, p] of waves) { const c = Math.cos((a * x + b * y) / N * 6.2832 + p) / waves.length; dx += a * c; dy += b * c; }
     data.set([128 + dx * 30, 128 + dy * 30, 255, 255], (y * N + x) * 4);
   }
+  const wet = theme.rain && theme.thru; // 빗방울 파문
   const nm = new THREE.DataTexture(data, N, N); nm.wrapS = nm.wrapT = THREE.RepeatWrapping; nm.magFilter = THREE.LinearFilter; nm.minFilter = THREE.LinearMipmapLinearFilter; nm.generateMipmaps = true; nm.needsUpdate = true;
   const pools = [];
   const add = (x, z, y, w, d, plain = low, rough = 0.2, cold = STAGE.frozen) => { // plain: 거울 반사 없이 그린다. 반사 물 하나마다 화면을 한 번 더 그리고 메모리를 쓴다
@@ -18,12 +20,15 @@ export function createWater(scene, camera, uTime, sunDir, theme, low, touch) {
     for (let i = 0; i < p.count; i++) depth[i] = y - ground(x + p.getX(i), z - p.getY(i));
     geo.setAttribute('depth', new THREE.BufferAttribute(depth, 1));
     let m;
-    if (plain) m = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ color: cold ? 0xbcd6e4 : STAGE.frozen ? 0x3f8f94 : 0x3d3424, roughness: rough, normalMap: nm, normalScale: new THREE.Vector2(0.15, 0.15), transparent: true, opacity: cold ? 0.97 : 0.75, envMapIntensity: 2 }));
-    else {
+    if (plain) {
+      m = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ color: cold ? 0xbcd6e4 : STAGE.frozen ? 0x3f8f94 : 0x3d3424, roughness: rough, normalMap: nm, normalScale: new THREE.Vector2(0.15, 0.15), transparent: true, opacity: cold ? 0.97 : 0.75, envMapIntensity: 2 }));
+      if (wet) m.material.onBeforeCompile = sh => { sh.uniforms.uTime = uTime; sh.vertexShader = 'varying vec3 vW;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n vW = (modelMatrix * vec4(position, 1.)).xyz;');
+      sh.fragmentShader = 'uniform float uTime; varying vec3 vW;' + RINGS + '\n' + sh.fragmentShader.replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\n { float far = distance(cameraPosition, vW); if (far < 26.) { vec2 q = rainRings(vW.xz, uTime) * .30 * (1. - smoothstep(12., 26., far)); normal = normalize(normal + (viewMatrix * vec4(q.x, 0., q.y, 0.)).xyz); } }'); };
+    } else {
       m = new Reflector(geo, { textureWidth: touch ? 512 : 1024, textureHeight: touch ? 288 : 576, clipBias: 0.003, multisample: 0, shader: {
         name: 'Pond', uniforms: { color: { value: null }, tDiffuse: { value: null }, textureMatrix: { value: null }, tN: { value: null }, uTime: { value: 0 }, sun: { value: null }, sunC: { value: null }, fogC: { value: null }, fogD: { value: 0 } },
         vertexShader: 'attribute float depth; uniform mat4 textureMatrix; varying vec4 vR; varying vec3 vW; varying float vD; void main(){ vD=depth; vR=textureMatrix*vec4(position,1.); vec4 w=modelMatrix*vec4(position,1.); vW=w.xyz; gl_Position=projectionMatrix*viewMatrix*w; }',
-        fragmentShader: `${cold ? '#define FROZEN\n' : STAGE.frozen ? '#define SPA\n' : ''}uniform sampler2D tDiffuse,tN; uniform float uTime,fogD; uniform vec3 sun,sunC,fogC; varying vec4 vR; varying vec3 vW; varying float vD;
+        fragmentShader: `${wet ? '#define RAIN\n' + RINGS : ''}${cold ? '#define FROZEN\n' : STAGE.frozen ? '#define SPA\n' : ''}uniform sampler2D tDiffuse,tN; uniform float uTime,fogD; uniform vec3 sun,sunC,fogC; varying vec4 vR; varying vec3 vW; varying float vD;
           vec2 h22(vec2 p){ return fract(sin(vec2(dot(p,vec2(127.1,311.7)),dot(p,vec2(269.5,183.3))))*43758.5453); }
           float crack(vec2 p){ vec2 i=floor(p), f=fract(p); float a=9., b=9.; for(int y=-1;y<=1;y++) for(int x=-1;x<=1;x++){ vec2 g=vec2(x,y); float d=length(g+h22(i+g)-f); if(d<a){ b=a; a=d; } else b=min(b,d); } return b-a; }
           void main(){
@@ -43,6 +48,9 @@ export function createWater(scene, camera, uTime, sunDir, theme, low, touch) {
             c=mix(c,fogC,1.-exp(-fogD*fogD*dc*dc)); gl_FragColor=vec4(c, smoothstep(-.02,.02,vD));
             #else
             vec2 a=texture2D(tN,vW.xz*.11+vec2(.013,.02)*uTime).xy-.502, b=texture2D(tN,vW.zx*.27-vec2(.02,.011)*uTime).xy-.502, w=a+b*.6;
+            #ifdef RAIN
+            vec2 rr=vec2(0.); { float far=distance(cameraPosition,vW); if(far<26.) rr=rainRings(vW.xz,uTime)*(1.-smoothstep(12.,26.,far)); } w=w*.6+rr*.10;
+            #endif
             vec3 n=normalize(vec3(w.x*.22,1.,w.y*.22)), v=normalize(cameraPosition-vW); float dc=distance(cameraPosition,vW);
             vec3 refl=min(texture2D(tDiffuse, vR.xy/vR.w + w*.055).rgb, vec3(3.));
             float F=.2+.8*(.05+.95*pow(1.-max(dot(n,v),0.),3.));
@@ -52,6 +60,9 @@ export function createWater(scene, camera, uTime, sunDir, theme, low, touch) {
             #endif
             float g=pow(max(dot(reflect(-v,normalize(vec3(w.x*.55,1.,w.y*.55))),sun),0.),260.);
             vec3 c=mix(bed,refl,clamp(F*1.15,0.,.92))+sunC*g*.9;
+            #ifdef RAIN
+            c*=1.+clamp(dot(rr,vec2(-.35,.8)),-.5,.7)*.75; // 파문의 볕 드는 쪽은 밝고 뒤쪽은 어둡다
+            #endif
             float edge=smoothstep(.0,.05,vD)*(1.-smoothstep(.05,.13,vD)); c+=vec3(.16,.13,.1)*edge*(.5+w.x);
             c=mix(c,fogC,1.-exp(-fogD*fogD*dc*dc));
             gl_FragColor=vec4(c, smoothstep(-.01,.05,vD)*mix(.62,.95,smoothstep(.05,.7,vD)+F*.3));

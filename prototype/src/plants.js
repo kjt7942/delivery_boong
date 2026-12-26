@@ -201,9 +201,9 @@ export function twigs(fine) { // 마디마다 굵어지고 조금씩 꺾인다. 
 }
 
 // 재질 하나로 잎맥 무늬, 꽃 색, 비침, 거칠기를 부위마다 다르게 낸다. light: 잎을 뚫고 나오는 빛을 더하는 셰이더 문장
-export function plantMat({ map, normalMap, sway, light, uTime, uFar, fade, soft }) { // soft: 솜털처럼 가장자리를 번지게 그린다
+export function plantMat({ map, normalMap, sway, light, uTime, uFar, fade, soft, wet }) { // soft: 솜털처럼 가장자리를 번지게 그린다
   const grass = !map, m = new THREE.MeshStandardMaterial({ vertexColors: true, side: THREE.DoubleSide, map: map ?? null, normalMap: normalMap ?? null, alphaTest: grass ? 0 : soft ? 0.03 : 0.42, alphaToCoverage: !grass });
-  m.customProgramCacheKey = () => `plant${sway}${grass}${fade}${soft}`;
+  m.customProgramCacheKey = () => `plant${sway}${grass}${fade}${soft}${wet}`;
   m.onBeforeCompile = sh => {
     sh.uniforms.uTime = uTime; sh.uniforms.uFar = uFar;
     sh.vertexShader = 'attribute vec4 part; varying vec4 vPart; varying vec2 vBlade; uniform float uTime, uFar;\n' + sh.vertexShader
@@ -219,7 +219,7 @@ export function plantMat({ map, normalMap, sway, light, uTime, uFar, fade, soft 
         #endif`);
     sh.fragmentShader = 'varying vec4 vPart; varying vec2 vBlade;\n' + sh.fragmentShader
       .replace('#include <map_fragment>', grass ? '' : 'vec4 leafTex = texture2D(map, vMapUv); leafTex = mix(vec4(1.), leafTex, vPart.x); diffuseColor *= leafTex;')
-      .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = vPart.w;')
+      .replace('#include <roughnessmap_fragment>', wet ? 'diffuseColor.rgb *= .88 * (1. + bead * (.55 * dot(bd, vec2(.3, -.8)) - .10)); float roughnessFactor = vPart.w * .6; roughnessFactor = mix(roughnessFactor, .04, bead);' : 'float roughnessFactor = vPart.w;')
       .replace('#include <lights_physical_fragment>', '#include <lights_physical_fragment>\n material.specularColor *= .6; material.specularColorBlended *= .6; material.specularF90 = .2; // 잎은 비스듬한 햇빛에도 거울처럼 하얗게 타지 않는다')
       .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>\n${light} * vPart.z * mix(vec3(1.), vec3(.8, .91, 2.), vPart.y); // 꽃잎은 제 색 그대로 비친다`)
       .replace('#include <shadowmap_pars_fragment>', THREE.ShaderChunk.shadowmap_pars_fragment.replaceAll('interleavedGradientNoise( gl_FragCoord.xy )', '.3').replaceAll('shadowCoord.z += shadowBias;', `shadowCoord.z += shadowBias * ${grass ? '9.' : '3.5'};`)); // 가는 잎에 점박이 그림자가 생기지 않게 표본을 흩뜨리지 않고, 제 그림자에 줄무늬가 지지 않게 띄운다
@@ -230,6 +230,19 @@ export function plantMat({ map, normalMap, sway, light, uTime, uFar, fade, soft 
         diffuseColor.rgb *= 1. + seen * ((vein - .5) * .13 - .10 * acr); diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * 1.55 + vec3(.02,.02,.0), rib * .6 * seen * step(.001, vPart.z - .5));`)
       .replace('#include <normal_fragment_maps>', `{ vec3 ax = dFdx(-vViewPosition), ay = dFdy(-vViewPosition); float slope = sign(vBlade.x - .5) * .012 - sin(vBlade.x * 75.4) * .011 * seen; vec3 r1 = cross(ay, normal), r2 = cross(normal, ax); float det = dot(ax, r1); normal = normalize(abs(det) * normal - sign(det) * slope * (dFdx(vBlade.x) * r1 + dFdy(vBlade.x) * r2)); }`);
     else sh.fragmentShader = sh.fragmentShader.replace('#include <normal_fragment_maps>', THREE.ShaderChunk.normal_fragment_maps.replace('mapN.xy *= normalScale;', 'mapN.xy *= normalScale; mapN = mix(vec3(0., 0., 1.), mapN, vPart.x);'));
+    if (wet) { // 빗방울이 잎에 구슬로 맺힌다. 잎의 크기와 상관없이 방울 크기는 같다
+      sh.vertexShader = 'varying vec2 vDrop;\n' + sh.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>
+        { vec3 q = position; float k = 1.;
+        #ifdef USE_INSTANCING
+          k = length(instanceMatrix[1].xyz); q += fract(instanceMatrix[3].xyz);
+        #endif
+        vDrop = (q.xy + q.z * vec2(.37, .61)) * k * ${grass ? '9.' : '6.5'}; }`);
+      sh.fragmentShader = 'varying vec2 vDrop;\n' + sh.fragmentShader.replace('#include <logdepthbuf_fragment>', `float bead = 0.; vec2 bd = vec2(0.), bx = dFdx(vDrop), by = dFdy(vDrop); float bseen = 1. - smoothstep(.10, .30, max(length(bx), length(by)));
+        if (bseen > 0.) { vec2 g = floor(vDrop); vec3 r = fract(sin(vec3(dot(g, vec2(127.1, 311.7)), dot(g, vec2(269.5, 183.3)), dot(g, vec2(419.2, 371.9)))) * 43758.5453); float rad = .10 + .24 * r.z * r.z; vec2 d = (fract(vDrop) - .5 - (r.xy - .5) * .5) / rad; float l = dot(d, d); if (l < 1. && r.z > .3) { bead = smoothstep(1., .8, l) * bseen; bd = d * bead; } }
+        #include <logdepthbuf_fragment>`);
+      sh.fragmentShader = sh.fragmentShader.replace('#include <lights_physical_fragment>', `if (bead > 0.) { vec3 ax = dFdx(-vViewPosition), ay = dFdy(-vViewPosition), r1 = cross(ay, normal), r2 = cross(normal, ax); float det = dot(ax, r1); vec2 sl = -bd * ${grass ? '.10' : '.14'}; normal = normalize(abs(det) * normal - sign(det) * (dot(sl, bx) * r1 + dot(sl, by) * r2)); }
+        #include <lights_physical_fragment>`);
+    }
   };
   return m;
 }

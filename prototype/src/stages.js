@@ -25,7 +25,7 @@ export const STAGES = [
     cargo: [['cabbage', 0, -0.17], ['radish', -0.3, 0.29], ['eggplant', 0.3, 0.29], ['tomato', 0, 0.3], ['pepper', -0.3, -0.35]],
   },
   {
-    title: '비 오는 텃밭', intro: '비에 젖어 길이 질퍽하고 돌멩이도 굴러왔어요.<br>진흙 언덕은 어떤 차든 저속 기어로 올라가세요.', theme: 'rain',
+    title: '비 오는 텃밭', intro: '비에 젖어 길이 질퍽하고 돌멩이도 굴러왔어요.<br>진흙 언덕은 어떤 차든 저속 기어로 올라가세요.', theme: 'rain', mood: 'clearRain',
     rough: [[20, 31], [51, 60], [115, 121.5]], ridge: 0.11, jolt: 1.4, // rough: 울퉁불퉁한 구간들 [시작, 끝], ridge: 요철 높이, jolt: 덜컹거릴 때 짐이 튀는 정도 (1~3코스에는 없다)
     goal: 228, wind: 2.6, soggy: true, climbSlip: 0.2, // soggy: 길 전체가 질퍽하다, climbSlip: 진흙에서 고속 기어에 남는 힘의 상한
     wave: [7, 0.048, 2.6, 0.11, 0.8], climb: [90, 114, 3], mud: [88, 93, 112, 118], gravel: [14, 20, 30, 36], pond: [60, 66, 76, 83], puddles: [121, 186],
