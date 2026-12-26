@@ -129,6 +129,8 @@ assert.equal(wheelInput(3) + 0, 0); assert(wheelInput(20) > 0 && wheelInput(20) 
 assert.deepEqual([0.1, 0.4, 0.6, 0.9, -1, 2].map(f => notch(f)), [0, 1, 2, 3, 0, 3]); assert.deepEqual([notch(0.27, 0), notch(0.3, 0)], [0, 1]); assert.deepEqual(GEARS.map(g => [g.go, g.low, g.brake]), [[1, false, false], [1, true, false], [0, false, true], [-1, false, false]]);
 setStage(0); const late = createSim(); late.time = STAGE.limit; late.step({ throttle: 0, steer: 0 }, DT); assert.equal(late.phase, 'fail');
 late.reset(); assert.equal(late.phase, 'drive'); late.cargo.forEach(c => { c.state = 'lost'; }); late.step({ throttle: 0, steer: 0 }, DT); assert.equal(late.phase, 'fail');
+// 달팽이와 부딪히면 어느 달팽이인지 남아 그 달팽이만 움츠리고, 다시 시작하면 지워진다
+{ setStage(5); const m = createSim(), o = STAGE.movers.find(q => q.kind === 'snail'); m.place(o.s); m.x = moverAt(o, m.time).x + 0.3; m.step({ throttle: 0, steer: 0 }, DT); assert(m.bumped?.o === o && m.hits === 1); m.reset(); assert.equal(m.bumped, null); setStage(0); }
 // 지갑: 돈이 모자라면 못 사고, 사면 한 번만 빠진다
 assert.equal(reward(2, 5, 5), 1050); assert.equal(reward(19, 5, 5), 7000);
 assert(!pickCar(save, 'classic') && !buyOption(save, 'rails'));

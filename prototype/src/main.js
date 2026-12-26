@@ -76,7 +76,7 @@ if ((theme.rain || theme.dew) && theme.thru) { // 젖은 땅과 차에 노을 �
   dome.add(sky, soil); scene.environment = pm.fromScene(dome, 0.02, 0.1, 400).texture; pm.dispose(); scene.add(sky);
 }
 const world = await buildWorld(scene, camera, sunDir, theme, low, phone), sim = createSim(specOf(save)), audio = createAudio();
-const ready = new Set(scene.children), tickMovers = buildMovers(scene, !low && !phone), tickPaddies = buildPaddies(scene, phone);
+const ready = new Set(scene.children), tickMovers = buildMovers(scene), tickPaddies = buildPaddies(scene, phone);
 if (theme.snow) for (const o of scene.children) if (!ready.has(o)) snowCover(o); // 나중에 놓은 표지판, 채소, 논둑에도 눈이 쌓인다
 const toy = !!theme.soft && !low; // 1코스: 차를 손때 묻은 장난감처럼 칠한다
 const still = theme.thru && stillShadows(renderer, sun, sunDir), lean = () => [truck.root, ...truck.cargo].forEach(o => { leanShadows(o); if (still) sortCasters(o); }); // 1코스: 움직이지 않는 그림자는 저장해 두고 쓴다
@@ -330,7 +330,7 @@ function tick(dt) {
   if (sim.falls > seenFalls) snap(); seenFalls = sim.falls;
   const lost = sim.cargo.length - sim.kept(); if (lost > lostSeen) { audio.drop(); sim.cargo.forEach((c, i) => $('cargo').children[i]?.classList.toggle('lost', c.state === 'lost')); } lostSeen = lost;
   if (sim.phase === 'fail' && $('card').hidden) showFail();
-  tickArrive(dt); tickCamera(time, dt); world.water.tick(-sim.z); world.farmTick(started ? sim.time : 0, sim.z); const seen = world.cull(camera.position.z); tickMovers(started ? sim.time : time, sim.z, sim.crushed); tickPaddies(time, sim); world.air.tick(time, sim.gust, sim.z); storm?.(time); audio.update(sim, input.throttle, time, dt); tickHud(dt);
+  tickArrive(dt); tickCamera(time, dt); world.water.tick(-sim.z); world.farmTick(started ? sim.time : 0, sim.z); const seen = world.cull(camera.position.z); tickMovers(started ? sim.time : time, sim.z, sim.crushed, sim.bumped); tickPaddies(time, sim); world.air.tick(time, sim.gust, sim.z); storm?.(time); audio.update(sim, input.throttle, time, dt); tickHud(dt);
   sky.position.copy(camera.position);
   // 그림자 텍셀에 맞춰 이동해 떨림을 막는다
   const g = SW * 2 / SH * 8; if (still) still.aim(sim.x, sim.y, sim.z - (SW - 13), seen); else sun.target.position.set(Math.round(sim.x / g) * g, sim.y, Math.round((sim.z - (SW - 13)) / g) * g); sun.position.copy(sun.target.position).addScaledVector(sunDir, 65);

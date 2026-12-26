@@ -16,7 +16,7 @@ const STOCK = { power: 1, climb: 0.45, top: 1, steamUse: 1, wall: BED.wall, mud:
 export function createSim(spec) {
   const sim = { cargo: [], spec: { ...STOCK, ...spec } };
   sim.reset = () => {
-    Object.assign(sim, { phase: 'drive', time: 0, steam: 100, cp: 0, wet: 0, mud: 0, filling: false, refill: false, falls: 0, hits: 0, hitT: 0, sticky: 0, crushed: new Set() });
+    Object.assign(sim, { phase: 'drive', time: 0, steam: 100, cp: 0, wet: 0, mud: 0, filling: false, refill: false, falls: 0, hits: 0, hitT: 0, bumped: null, sticky: 0, crushed: new Set() });
     sim.cargo = STAGE.cargo.map(([kind, x, z], i) => ({ id: i, kind, r: CARGO_R[kind], state: 'bed', x, y: CARGO_R[kind], z, vx: 0, vy: 0, vz: 0 }));
     sim.place(0);
   };
@@ -197,7 +197,7 @@ function hitMovers(m, { fx, fz }, dt) {
         m.x += nx * pen; m.z += nz * pen;
         if (rel < 0) { m.vx -= nx * rel * 1.25; m.vz -= nz * rel * 1.25; m.vy += Math.min(1.6, -rel * 0.35); }
         if (!m.hitT) m.hits++;
-        m.hitT = 0.6;
+        m.hitT = 0.6; m.bumped = { o, t: m.time }; // 부딪힌 달팽이가 움츠린다 (snail.js)
       }
     });
   }

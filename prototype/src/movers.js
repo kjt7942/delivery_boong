@@ -2,7 +2,6 @@
 import * as THREE from 'three';
 import { chestnut, snowball } from './rollers.js';
 import { snail } from './snail.js';
-import { wildSnail } from './wildsnail.js';
 import { acorn, squirrel } from './squirrel.js';
 import { buildPlots } from './plots.js';
 import { mergeParts } from './merge.js';
@@ -12,7 +11,7 @@ import { height, moverAt, MOVER_R, pathX, pathDx, pathYaw, STAGE } from './track
 const std = (color, o = {}) => new THREE.MeshStandardMaterial({ color, roughness: 0.6, ...o });
 const add = (g, geo, mat, x = 0, y = 0, z = 0) => { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); m.castShadow = m.receiveShadow = true; g.add(m); return m; };
 
-export const buildMover = (kind, fine) => kind === 'snail' && fine !== undefined && STAGE.mood?.startsWith('clear') ? wildSnail(fine) : ({ snail, acorn, squirrel, chestnut, snowball })[kind]();
+export const buildMover = kind => ({ snail, acorn, squirrel, chestnut, snowball })[kind]();
 
 // 나무 표지판. 그림은 무엇이 나오는지 알려 준다
 let skin;
@@ -44,10 +43,10 @@ function sign(kind) {
 }
 
 const FACE = new Set(['snail', 'squirrel']); // 가는 쪽을 보는 것
-export function buildMovers(scene, fine) {
+export function buildMovers(scene) {
   const put = (kind, s, side = 3.5) => { const n = Math.hypot(1, pathDx(s)), x = pathX(s) + side / n, z = -s + side * pathDx(s) / n, o = sign(kind); o.position.set(x, height(x, z), z); o.rotation.set(0, pathYaw(s) - 0.25 * Math.sign(side), 0.04); scene.add(o); };
   const plots = buildPlots(scene);
-  const list = (STAGE.movers ?? []).filter(o => MOVER_R[o.kind]).map(o => { const v = buildMover(o.kind, fine); scene.add(v.g); return { o, v }; });
+  const list = (STAGE.movers ?? []).filter(o => MOVER_R[o.kind]).map(o => { const v = buildMover(o.kind); scene.add(v.g); return { o, v }; });
   // 같은 장애물이 이어지면 첫 앞에만 세운다
   let last = {}; for (const { o } of list) { if (!(o.s - last[o.kind] < 16)) put(o.kind, o.s - 9); last[o.kind] = o.s; }
   let row = -99; for (const o of STAGE.movers ?? []) if (o.kind === 'rock') { if (o.s - row > 16) put('rock', o.s - 4.2, -o.open * 3.6); // 피하는 쪽 시야를 가리지 않게 막힌 쪽에 세운다
@@ -61,8 +60,8 @@ export function buildMovers(scene, fine) {
   for (const q of STAGE.ice ?? []) put('ice', q[0] - 5);
   // 물을 보충할 수 있는 곳마다 물방울 표지판 (갈림길은 물 있는 쪽 입구)
   { if (!STAGE.frozen) put('water', STAGE.pond[0] - 5, -3.6); for (const p of STAGE.puddles ?? []) put('water', p - 6.5, -3.6); for (const f of STAGE.forks ?? []) put('water', f.a - 2, f.water * 3.8); }
-  return (time, z, crushed) => { plots(time, z, crushed); for (const { o, v } of list) {
+  return (time, z, crushed, bumped) => { plots(time, z, crushed); for (const { o, v } of list) {
     const p = moverAt(o, time); v.g.visible = p.k > 0.01; v.g.position.set(p.x, height(p.x, p.z) - (o.kind === 'snail' ? 0.02 : 0.05), p.z); v.g.scale.setScalar(Math.max(0.01, p.k));
-    v.g.rotation.y = pathYaw(o.s) + (FACE.has(o.kind) && p.dir < 0 ? Math.PI : 0); v.tick(time, p.side, p, Math.abs(p.z - z));
+    v.g.rotation.y = pathYaw(o.s) + (FACE.has(o.kind) && p.dir < 0 ? Math.PI : 0); v.tick(time, p.side, p, Math.abs(p.z - z), bumped?.o === o ? time - bumped.t : 99);
   } };
 }
