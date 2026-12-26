@@ -16,13 +16,16 @@ export function createWater(scene, camera, uTime, sunDir, theme, low, touch) {
   const nm = new THREE.DataTexture(data, N, N); nm.wrapS = nm.wrapT = THREE.RepeatWrapping; nm.magFilter = THREE.LinearFilter; nm.minFilter = THREE.LinearMipmapLinearFilter; nm.generateMipmaps = true; nm.needsUpdate = true;
   const pools = [];
   const add = (x, z, y, w, d, plain = low, rough = 0.2, cold = STAGE.frozen) => { // plain: 거울 반사 없이 그린다. 반사 물 하나마다 화면을 한 번 더 그리고 메모리를 쓴다
-    const geo = new THREE.PlaneGeometry(w, d, Math.ceil(w * 1.6), Math.ceil(d * 1.6)), p = geo.attributes.position, depth = new Float32Array(p.count);
-    for (let i = 0; i < p.count; i++) depth[i] = y - ground(x + p.getX(i), z - p.getY(i));
+    const fine = theme.thru && w < 12, geo = new THREE.PlaneGeometry(w, d, Math.ceil(w * (fine ? 3 : 1.6)), Math.ceil(d * (fine ? 3 : 1.6))), p = geo.attributes.position, depth = new Float32Array(p.count);
+    for (let i = 0; i < p.count; i++) depth[i] = y - ground(x + p.getX(i), z - p.getY(i)) - (fine ? 0.4 * Math.max(0, 1 - (d / 2 - Math.abs(p.getY(i))) / 1.4) : 0); // 물판 끝이 잘려 보이지 않게
     geo.setAttribute('depth', new THREE.BufferAttribute(depth, 1));
     let m;
     if (plain) {
-      m = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ color: cold ? 0xbcd6e4 : STAGE.frozen ? 0x3f8f94 : 0x3d3424, roughness: rough, normalMap: nm, normalScale: new THREE.Vector2(0.15, 0.15), transparent: true, opacity: cold ? 0.97 : 0.75, envMapIntensity: 2 }));
-      if (wet) m.material.onBeforeCompile = sh => { sh.uniforms.uTime = uTime; sh.vertexShader = 'varying vec3 vW;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n vW = (modelMatrix * vec4(position, 1.)).xyz;');
+      m = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ color: cold ? 0xbcd6e4 : STAGE.frozen ? 0x3f8f94 : 0x3d3424, roughness: rough, normalMap: nm, normalScale: new THREE.Vector2(0.15, 0.15).multiplyScalar(theme.thru ? 0.55 : 1), transparent: true, opacity: cold ? 0.97 : 0.75, envMapIntensity: theme.thru ? 1.5 : 2 }));
+      const shore = theme.thru && !cold; // 얕아지며 스러지는 물가
+      if (wet || shore) m.material.onBeforeCompile = sh => { sh.uniforms.uTime = uTime;
+      if (shore) { sh.vertexShader = 'attribute float depth; varying float vD;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n vD = depth;'); sh.fragmentShader = 'varying float vD;\n' + sh.fragmentShader.replace('#include <color_fragment>', '#include <color_fragment>\n diffuseColor.rgb *= mix(1.7, 1., smoothstep(.0,.25,vD)); diffuseColor.a *= smoothstep(.0,.075,vD) * mix(.75,1.2,smoothstep(.05,.45,vD));'); }
+      if (!wet) return; sh.vertexShader = 'varying vec3 vW;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n vW = (modelMatrix * vec4(position, 1.)).xyz;');
       sh.fragmentShader = 'uniform float uTime; varying vec3 vW;' + RINGS + '\n' + sh.fragmentShader.replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\n { float far = distance(cameraPosition, vW); if (far < 26.) { vec2 q = rainRings(vW.xz, uTime) * .30 * (1. - smoothstep(12., 26., far)); normal = normalize(normal + (viewMatrix * vec4(q.x, 0., q.y, 0.)).xyz); } }'); };
     } else {
       m = new Reflector(geo, { textureWidth: touch ? 512 : 1024, textureHeight: touch ? 288 : 576, clipBias: 0.003, multisample: 0, shader: {

@@ -88,7 +88,7 @@ export const STAGES = [
   long({ title: '별빛 돌밭길', intro: '갈림길 두 번과 돌밭이 기다려요.<br>고개에 오르기 전에 물을 가득 보충하세요.', theme: 'night', mood: 'starNight', goal: 340, 
     forks: [{ a: 126, b: 164, water: -1 }, { a: 282, b: 318, water: 1 }], bogs: [[174, 196]], canals: [[252, 266]], rocks: [[210, 1], [224, -1], [238, 1]], puddles: [],
     cargo: ['squash', 'zucchini', 'pepper', 'grape', 'eggplant'] }),
-  long({ title: '비바람 고갯길', intro: '비바람이 몰아치고 진창이 두 곳 있어요.<br>옆바람을 버티며 천천히 다리를 건너세요.', theme: 'storm', goal: 380, wind: 2.4,
+  long({ title: '비바람 고갯길', intro: '비바람이 몰아치고 진창이 두 곳 있어요.<br>옆바람을 버티며 천천히 다리를 건너세요.', theme: 'storm', mood: 'clearStorm', goal: 380, wind: 2.4,
     forks: [{ a: 184, b: 222, water: 1 }, { a: 330, b: 366, water: -1 }], bogs: [[128, 150], [272, 294]], canals: [[160, 173], [308, 320]], movers: [['snail', 236], ['snail', 248]], puddles: [261],
     cargo: ['cabbage', 'radish', 'apple', 'pear', 'pepper', 'grape'] }),
   long({ title: '단풍 험한 골', intro: '긴 산길에 다람쥐, 다리, 진창이 번갈아 나와요.<br>물웅덩이를 만나면 꼭 물을 보충하세요.', theme: 'autumn', goal: 420, 

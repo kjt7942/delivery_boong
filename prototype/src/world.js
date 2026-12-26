@@ -5,7 +5,7 @@ import * as THREE from 'three';
 import { leanShadows, mergeParts, tight } from './merge.js';
 import { FBXLoader } from 'three/addons/loaders/FBXLoader.js';
 import { mergeGeometries, mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
-import { base, ground, deck, blendAt, pathX, pathDx, pathYaw, pathDist, iceAt, partsAt, gateOpen, bridgeSway, fogAt, height, canalWater, HOUSE, GOAL_S, STAGE, WATER_Y, puddleY, pools, forkK, LANE, bypassDist, fieldK, noise, ss, surfaceAt, laneX } from './track.js';
+import { base, ground, deck, blendAt, pathX, pathDx, pathYaw, pathDist, iceAt, partsAt, gateOpen, bridgeSway, fogAt, height, canalWater, HOUSE, GOAL_S, STAGE, WATER_Y, puddleY, pools, forkK, LANE, bypassDist, fieldK, noise, ss, surfaceAt, laneScale, laneX } from './track.js';
 import { createWater } from './water.js';
 import { grassTufts, wildflowers, ferns, plantMat, cabbageLeaves, deadLeaves, leeks, twigs } from './plants.js';
 import { PAD_TALL, corns, gourd, gourdFlowers, gourdLeaves, gourdStem, gourdVine } from './gourds.js';
@@ -297,7 +297,7 @@ function leafRuns() {
   const runs = [], flat = new THREE.Quaternion(); let s0 = 77; const r = () => (s0 = (s0 * 16807) % 2147483647) / 2147483647;
   const lean = (x, z) => new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), new THREE.Vector3(height(x - 0.2, z) - height(x + 0.2, z), 0.4, height(x, z - 0.2) - height(x, z + 0.2)).normalize());
   for (let s = 6, i = 0; s < GOAL_S - 4; s += 1.1, i++) { // 물길. 물가나 다리에 걸리면 그 앞에서 끝난다
-    const side = i % 2 ? 1 : -1, off = (r() - 0.5) * 0.12, pts = []; for (let q = s, end = s - 3 - 4 * r(); q > end && q > 1; q -= 0.5) { const x = pathX(q) + RILL.at(side, q) + off, z = -q; if (['water', 'wood'].includes(surfaceAt(x, z)) || height(x, z) > base(q) + 0.6) break; pts.push({ p: new THREE.Vector3(x, height(x, z) + 0.025, z), q: lean(x, z) }); }
+    const side = i % 2 ? 1 : -1, off = (r() - 0.5) * 0.12, pts = []; for (let q = s, end = s - 3 - 4 * r(); q > end && q > 1; q -= 0.5) { const x = pathX(q) + RILL.at(side, q) / laneScale(q) + off, z = -q; if (['water', 'wood'].includes(surfaceAt(x, z)) || height(x, z) > base(q) + 0.6) break; pts.push({ p: new THREE.Vector3(x, height(x, z) + 0.025, z), q: lean(x, z) }); }
     if (pts.length > 3) runs.push({ pts, time: (pts.length - 1) * 0.5 / (RILL.v * (0.75 + 0.35 * r())), size: 0.17 + 0.13 * r() });
   }
   const float = (at, n, y, time) => { const pts = []; for (let k = 0; k <= n; k++) { const [x, z] = at(k / n); if (ground(x, z) > y - 0.04) { if (pts.length > 3) break; pts.length = 0; continue; } pts.push({ p: new THREE.Vector3(x, y + 0.012, z), q: flat }); } if (pts.length > 3) runs.push({ pts, time: time * (pts.length - 1) / n, size: 0.2 + 0.16 * r() }); };
@@ -492,7 +492,7 @@ function trodden(sh) {
     .replace('#include <color_fragment>', `#include <color_fragment>
         vec2 tk = vec2(vLane.x / ${f(LANE_W)} + .5, (vLane.y - ${f(LANE_S0)}) / ${f(LANE_L)}); float seen = smoothstep(24., 9., cam) * step(abs(tk.x - .5), .495) * step(.002, tk.y);
         vec4 trk = vec4(.5, 0., 0., 0.); if (seen > 0.) trk = mix(trk, texture2D(tTrack, tk), seen); float dent = trk.r - .5;
-        diffuseColor.rgb *= clamp(1. + dent * 1.6, .32, 1.3) * (1. - .42 * trk.g);${WET ? ' film = max(film, smoothstep(-.05,-.22,dent)*.85); // 바퀴 자국에 물이 찬다' : ''}`)
+        diffuseColor.rgb *= clamp(1. + dent * 1.6, .32, 1.3) * (1. - .42 * trk.g);${WET ? ' film = max(film, smoothstep(-.05,-.22,dent)*.85*smoothstep(.80,.93,vUp)); // 바퀴 자국에 물이 찬다' : ''}`)
     .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
         if (seen > 0.) { vec2 e = vec2(${f(1 / w)}, ${f(1 / h)}); float hx = texture2D(tTrack, tk + vec2(e.x, 0.)).r - texture2D(tTrack, tk - vec2(e.x, 0.)).r, hs = texture2D(tTrack, tk + vec2(0., e.y)).r - texture2D(tTrack, tk - vec2(0., e.y)).r;
           vec3 dig = vec3(hx * ${f(0.17 / (2 * LANE_W / w))}, 0., -hs * ${f(0.17 / (2 * LANE_L / h))}) * seen; normal = normalize(normal - (viewMatrix * vec4(clamp(dig, -1.4, 1.4), 0.)).xyz); }`)
