@@ -1,6 +1,6 @@
 """밤나무길 무늬 그림: public/tex/autumn.webp, autumn_n.webp(밤잎 셋과 단풍잎), bark.webp, bark_n.webp(밤나무 껍질, 사방으로 이어진다). 사용: python tools/look/autumn_tex.py
 밤잎: 길쭉한 잎에 나란한 곁맥이 톱니 끝까지 곧게 뻗고, 맥마다 끝이 바늘처럼 나온다. 물들 때는 가장자리와 맥 사이부터 누렇게 바랜다
-배치는 1024 기준: 밤잎 x 0, 240, 480(폭 240, 높이 680, 아래가 잎자루), 단풍잎 x 720~1024, y 0~304"""
+배치는 1024 기준: 밤잎 x 0, 240, 480(폭 240, 높이 680, 아래가 잎자루), 단풍잎 x 720~1024, y 0~304, 떡갈잎 x 0, 300, 600(폭 300, 높이 340, y 684부터)"""
 import numpy as np
 from PIL import Image
 from scipy import ndimage as nd
@@ -37,6 +37,23 @@ def maple():
     dist = nd.distance_transform_edt(~V) / S; a = nd.gaussian_filter(V.astype(float), .6 * S); big = fbm(h, w, 80 * S, 200); net = cells(h, w, 7 * S, 201, fbm(h, w, 20 * S, 9)) / S; red, amber = np.array([.62, .075, .03]), np.array([.86, .34, .05])
     c = red + (amber - red) * np.clip(smooth(.45, .75, big) + .5 * np.exp(-R * 3), 0, 1)[..., None]; c = c * (.84 + .18 * (1 - np.exp(-net / 1.4)))[..., None]; c = c * (1 - .45 * smooth(.03, .0, inside + .03 * (big - .5)))[..., None]; c = c + (np.array([.85, .45, .20]) - c) * (a * .55)[..., None]; c[stem & ~leaf] = [.42, .12, .06]
     return c, 4 * (1 - np.exp(-dist / 5)) + 3 * a, leaf | stem
+def oak(kind): # 떡갈잎: 끝이 넓고 가장자리가 둥글게 물결친다. 갈래마다 곁맥이 하나씩 들어간다
+    h, w = 340 * S, 300 * S; r = np.random.default_rng(240 + kind); yy, xx = np.mgrid[0:h, 0:w]; stalk = .07; k = (.985 - stalk); v = (1 - yy / h - stalk) / k; x = (xx / w - .5) * w / h / k; bow = .03 * np.sin(v * 2.6 + kind * 2) - .03 * np.sin(kind * 2); x = x - bow; t = np.clip(v, 0, 1); m = 7
+    body = lambda t: (.055 + .30 * smooth(0, .60, t)) * np.sqrt(np.clip(1 - np.clip((t - .60) / .40, 0, 1) ** 1.8, 0, 1)) * np.clip(t * 12, 0, 1); ph = lambda t, sd: (t * 1.04 - .02) * m + .5 * (sd > 0)
+    prof = body(t) * (1 + .15 * np.where(x > 0, np.sin(2 * np.pi * ph(t + .05, 1) - 1.2), np.sin(2 * np.pi * ph(t + .05, -1) - 1.2)) * smooth(.04, .3, t)) + .016 * (fbm(h, w, 40 * S, kind) - .5); inside = prof - np.abs(x); bw = lambda q: .03 * np.sin(q * 2.6 + kind * 2) - .03 * np.sin(kind * 2)
+    X = lambda q: (q * k * h / w + .5) * w; Y = lambda q: (1 - (q * k + stalk)) * h; mid = [([(X(bw(q)), Y(q)) for q in np.linspace(-.075, .97, 40)], 6.4 * S, 1.3 * S)]; side, fine = [], []
+    for i in range(m + 1):
+        for sd in (-1, 1):
+            f = (i + .15 - .5 * (sd > 0)) / m / 1.04
+            if f < .03 or f > .9: continue
+            g = grow((X(bw(f)), Y(f)), -np.pi / 2 + sd * (1.02 - .35 * f), float(body(min(.97, f + .16))) * h * 1.35, -sd * .35, 16); side.append((g, 3.0 * S, 1.0 * S))
+            for j in range(3, 16, 2): q = 1 if j % 4 == 1 else -1; b = np.arctan2(g[j][1] - g[j - 1][1], g[j][0] - g[j - 1][0]); fine.append((grow(g[j], b + q * 1.05, h * .06, -q * .3, 6), 1.3 * S, .7 * S))
+    leaf = (inside > 0) & (v > 0) & (v < 1); V1, V2, V3 = strokes(h, w, mid), strokes(h, w, side) & leaf, strokes(h, w, fine) & leaf; dist = nd.distance_transform_edt(~(V1 | V2 | V3)) / S; net = cells(h, w, 6 * S, 260 + kind, fbm(h, w, 20 * S, 9)) / S; soft = lambda q, s: nd.gaussian_filter(q.astype(float), s * S); a, b, c3 = soft(V1, .7), soft(V2, .6), soft(V3, .5)
+    A, B, C = [np.array(q) for q in (([.66, .30, .08], [.80, .50, .13], [.32, .14, .06]), ([.40, .42, .09], [.66, .52, .11], [.42, .22, .07]), ([.44, .24, .10], [.58, .36, .17], [.22, .12, .06]))[kind]]
+    big = fbm(h, w, 100 * S, 270 + kind); spot = fbm(h, w, 34 * S, 280 + kind); c = A + (B - A) * smooth(.36, .66, big)[..., None]; br = np.clip(smooth(.05, .0, inside + .05 * (spot - .5)) * .85 + smooth(.62, .74, spot) * .7, 0, 1)[..., None]; c = c + (C - c) * br
+    for _ in range(18): qx, qy, R = r.uniform(-.28, .28), r.uniform(.1, .92), r.uniform(.003, .009); c = c * (1 - .7 * smooth(R, R * .4, np.hypot(x - qx, v - qy) + .006 * (spot - .5)))[..., None]
+    c = c * (.87 + .16 * (1 - np.exp(-net / 1.3)))[..., None]; c = c + (np.array([.84, .66, .36]) - c) * np.clip(a * .75 + b * .55 + c3 * .25, 0, 1)[..., None]
+    return c, 5.5 * (1 - np.exp(-dist / 5)) + .9 * (1 - np.exp(-net / 1.4)) + 6 * a + 2.6 * b + 1.0 * c3, leaf | V1 & (v < .97)
 def wrap(h, w, sh, sw, seed): # 이음매 없는 잡음
     r = np.random.default_rng(seed); o = 0
     for k in range(4): a, b = h // max(2, sh >> k), w // max(2, sw >> k); g = r.random((a, b)); y, x = np.mgrid[0:h, 0:w]; o = o + nd.map_coordinates(g, [y * a / h, x * b / w], order=1, mode='grid-wrap') * .5 ** k
@@ -57,7 +74,7 @@ save = lambda a, f, **o: Image.fromarray((np.clip(a, 0, 1) * 255 + .5).astype('u
 if __name__ == '__main__':
     W = N * S; col, hgt, alp = np.zeros((W, W, 3)), np.zeros((W, W)), np.zeros((W, W))
     def put(x, y, q): c, h, a = q; H, w = h.shape; col[y:y + H, x:x + w] = c; hgt[y:y + H, x:x + w] = h; alp[y:y + H, x:x + w] = a
-    [put(240 * S * i, 0, chestnut(i)) for i in range(3)]; put(720 * S, 0, maple()); n = normal(hgt, .8); idx = nd.distance_transform_edt(alp < .5, return_distances=False, return_indices=True); col, n = col[tuple(idx)], n[tuple(idx)]; alp = nd.gaussian_filter(alp, .8)
+    [put(240 * S * i, 0, chestnut(i)) for i in range(3)]; put(720 * S, 0, maple()); [put(300 * S * i, 684 * S, oak(i)) for i in range(3)]; n = normal(hgt, .8); idx = nd.distance_transform_edt(alp < .5, return_distances=False, return_indices=True); col, n = col[tuple(idx)], n[tuple(idx)]; alp = nd.gaussian_filter(alp, .8)
     save(np.dstack([col, alp]), 'autumn.webp', quality=90, exact=True, alpha_quality=95); save(n * .5 + .5, 'autumn_n.webp', quality=88)
     c, H = bark(); save(c, 'bark.webp', quality=88); save(normal(H, .55, 'wrap') * .5 + .5, 'bark_n.webp', quality=88)
     print([(f, (OUT / f).stat().st_size // 1024, 'KB') for f in ('autumn.webp', 'autumn_n.webp', 'bark.webp', 'bark_n.webp')])
