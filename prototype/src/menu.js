@@ -72,6 +72,12 @@ export function createMenu({ save, stageNo, hdr, phone, start, home, bought }) {
     stage3d ??= createMenuScene(hdr, save, phone);
     mode = m; car = ids.indexOf(save.car); document.body.classList.add('menu'); $('garage').hidden = m !== 'garage'; $('map').hidden = m !== 'map';
     $('pins').replaceChildren(...STAGES.map((s, i) => el('button', { className: 'pin', ariaLabel: `${i + 1}코스 ${nameOf(s)}`, onclick: () => choose(i) }, el('b', {}, el('span', { textContent: i + 1 })), el('span', { className: 'stars' }, ...stars(save.best[i]?.stars ?? 0)))));
+    if (m === 'map' && new URLSearchParams(location.search).get('q') !== 'low') {
+      for (const pin of $('pins').querySelectorAll('b')) {
+        pin.style.backgroundImage = 'linear-gradient(115deg, #fff5, transparent 47%, #5a210b26)';
+        pin.style.outline = '2px solid #ffffff70'; pin.style.outlineOffset = '-4px';
+      }
+    }
     stage3d.set(m); draw();
   }
   function close() { mode = ''; document.body.classList.remove('menu'); $('garage').hidden = $('map').hidden = true; }
