@@ -1,7 +1,9 @@
 // 메뉴용 3D 무대 두 개: 차가 늘어선 헛간 차고, 코스가 이어진 농장 지도.
 // 차는 CARS, 코스는 STAGES 개수만큼 자리가 저절로 늘어난다
 import { grassTufts, wildflowers, cabbageLeaves, plantMat } from './plants.js';
-import { jarSkin, planks, slab } from './crafts.js';
+import { gourd, gourdStem } from './gourds.js';
+import { jarSkin, planks, slab, bridgeBoard, boardMat, bamboo, ropeMat, rope, ropeKnot } from './crafts.js';
+import { weatherCutouts, frost, reflection } from './mapcraft.js';
 import { mapBatches } from './mapdetail.js';
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
@@ -75,7 +77,8 @@ export function createMenuScene(hdr, save, phone) {
   sun.castShadow = true; sun.shadow.mapSize.setScalar(phone ? 2048 : 4096); sun.shadow.bias = -0.0005; sun.shadow.normalBias = 0.04;
   const barn = new THREE.Group(), map = new THREE.Group(); scene.add(sun, sun.target, hemi, barn, map);
   const fineMap = new URLSearchParams(location.search).get('q') !== 'low';
-  if (fineMap) map.userData.batches = mapBatches(map);
+  const mapSun = new THREE.Vector3(-0.92, 0.56, -0.44);
+  if (fineMap) map.userData.batches = mapBatches(map, mapSun);
   scene.fog = new THREE.FogExp2(0xffffff, 0);
   const ids = Object.keys(CARS), rest = createSim({}), pose = (x, y, z, yaw, extra) => ({ ...rest, x, y, z, yaw, phase: 'idle', steam: 100, cargo: rest.cargo, ...extra });
 
@@ -234,7 +237,10 @@ export function createMenuScene(hdr, save, phone) {
       return -0.18 + 0.43 * ss(0, 0.75, edge);
     }
     if (pHit) y += 0.1 + Math.sin(z * Math.PI / 0.8) * 0.13;
-    y -= 1.56 * (1 - ss(1.4, 4.2, rd));
+    if (fineMap && rd < 5.2) {
+      const bank = rd + 0.86 * (noise(x * 0.51, z * 0.6) - 0.5) + 0.38 * (noise(x * 1.8, z * 2.1) - 0.5);
+      y = y * ss(2.8, 5.1, bank) - 1.44 + 0.79 * ss(0.65, 2.6, bank) + 0.65 * ss(2.35, 4.5, bank);
+    } else y -= 1.56 * (1 - ss(1.4, 4.2, rd));
     y -= 1.12 * pondCarve;
     return y;
   };
@@ -287,6 +293,16 @@ export function createMenuScene(hdr, save, phone) {
         }
         let bankM = 1 - ss(2.2, 4.9, rd);
         for (let m = 0; m < ponds.length; m++) bankM = Math.max(bankM, 1 - ss(3.8, 5.6, Math.hypot(x - ponds[m].x, z - ponds[m].z)));
+        if (fineMap) {
+          const dry = ss(0.37, 0.83, noise(x * 0.16 + 11, z * 0.19) + 0.18 * (noise(x * 1.9, z * 1.5) - 0.5));
+          const bare = ss(0.64, 0.92, noise(x * 0.48 + 4, z * 0.42) + 0.24 * roadM);
+          c.lerp(k.set(0x697233), 0.55).lerp(k.set(0xa28a52), dry * 0.78).lerp(k.set(0x785237), bare * 0.86);
+          c.multiplyScalar(0.58 + 0.56 * noise(x * 0.84, z * 0.84));
+          if (STAGES[hi].theme === 'snow') {
+            const flakes = ss(0.43, 0.78, noise(x * 0.17, z * 0.19) + noise(x, z) * 0.2);
+            weatherW = Math.max(weatherW, flakes * (1 - bankM) * (1 - plotM) * (1 - ss(8, 18, Math.abs(x - homes[hi].x))));
+          }
+        }
         c.toArray(GC, id * 3);
         GS[id * 4] = roadM; GS[id * 4 + 1] = plotM; GS[id * 4 + 2] = bankM; GS[id * 4 + 3] = weatherW;
       }
@@ -388,11 +404,13 @@ export function createMenuScene(hdr, save, phone) {
     }
 
     // 3. 아치형 널다리(받침 들보·말뚝·새끼줄 난간)와 4면 나무 울타리
+    const knots = [], cord = fineMap && ropeMat();
     const wood = plankMat(), deckP = [], beams = [], posts = [], ropes = [], fence = [], UP = new THREE.Vector3(0, 1, 0);
     const span = (a, b, r) => { const d = b.clone().sub(a), l = d.length(); return new THREE.Matrix4().compose(a.clone().add(b).multiplyScalar(0.5), new THREE.Quaternion().setFromUnitVectors(UP, d.normalize()), new THREE.Vector3(r, l, r)); };
     for (const rx of rivers) {
       const ci = road.findIndex(q => q.x > streamX(rx, q.z));
       if (ci < 14) continue;
+      const lines = [];
       for (const s of [-1, 1]) {
         let prevTop = null, prevBeam = null;
         for (let k = -9; k <= 9; k++) {
@@ -403,11 +421,15 @@ export function createMenuScene(hdr, save, phone) {
           if (s < 0) deckP.push(mat4(q.x, 0.06 + arch, q.z, a + Math.PI / 2 + range(-0.018, 0.018), 4.3 + range(-0.1, 0.14), 0, 0, 0.14, 0.52));
           if (k % 3 === 0) {
             const px = q.x + nx * s * 2.15, pz = q.z + nz * s * 2.15, topY = 0.92 + arch;
-            posts.push(mat4(px, topY - 0.65, pz, 0, 1.5, 0, Math.PI / 2, 0.15, 0.15));
+            if (fineMap) {
+              posts.push(mat4(px, topY - 0.74, pz, a, 0.091, 0, 0, 1.86, 0.091));
+              knots.push(mat4(px, topY, pz, a, 0.091));
+            } else posts.push(mat4(px, topY - 0.65, pz, 0, 1.5, 0, Math.PI / 2, 0.15, 0.15));
             const top = new THREE.Vector3(px, topY, pz);
             if (prevTop) {
               const mid = prevTop.clone().add(top).multiplyScalar(0.5); mid.y -= 0.12;
-              ropes.push(span(prevTop, mid, 0.042), span(mid, top, 0.042));
+              if (fineMap) lines.push(rope([prevTop, mid, top], 0.038, false));
+              else ropes.push(span(prevTop, mid, 0.042), span(mid, top, 0.042));
             }
             prevTop = top;
             const bm = new THREE.Vector3(q.x + nx * s * 1.45, -0.06 + arch, q.z + nz * s * 1.45);
@@ -416,11 +438,12 @@ export function createMenuScene(hdr, save, phone) {
           }
         }
       }
+      if (lines.length) put(map, mergeGeometries(lines), cord);
     }
     // 오리 연못의 작은 나무 선착장
     for (const pd of ponds) {
       for (let k = 0; k < 4; k++) deckP.push(mat4(pd.x - 3.6 + k * 0.52, pd.wy + 0.18, pd.z, Math.PI / 2, 1.45, 0, 0, 0.1, 0.42));
-      for (const s of [-0.58, 0.58]) posts.push(mat4(pd.x - 2.05, pd.wy + 0.15, pd.z + s, 0, 0.95, 0, Math.PI / 2, 0.11, 0.11));
+      for (const s of [-0.58, 0.58]) posts.push(fineMap ? mat4(pd.x - 2.05, pd.wy + 0.15, pd.z + s, 0, 0.08, 0, 0, 0.95, 0.08) : mat4(pd.x - 2.05, pd.wy + 0.15, pd.z + s, 0, 0.95, 0, Math.PI / 2, 0.11, 0.11));
     }
     // 4면 나무 울타리 (길 쪽 가운데에는 작은 출입구를 비운다)
     for (const q of plots) {
@@ -447,14 +470,10 @@ export function createMenuScene(hdr, save, phone) {
     }
     const tmpC = new THREE.Color();
     if (fineMap) {
-      const bolts = [];
-      for (const board of deckP) for (const side of [-0.39, 0.39]) {
-        const p = new THREE.Vector3(side, 0.5, 0).applyMatrix4(board);
-        bolts.push(mat4(p.x, p.y, p.z, 0, 0.052, 0, 0, 0.032, 0.052));
-      }
-      many(map, new THREE.SphereGeometry(1, 6, 4), std(0x594537, { metalness: 0.64 }), bolts, null, false);
-    }
-    many(map, new RoundedBoxGeometry(1, 1, 1, 1, 0.03), wood, [...deckP, ...posts], (cl, i) => cl.set(0xa47142).lerp(tmpC.set(0xc6935d), noise(i * 1.7, 5)));
+      many(map, bridgeBoard(3, true), boardMat(0x997452), deckP, (cl, i) => cl.setScalar(0.63 + noise(i * 3.4, 6) * 0.56));
+      many(map, bamboo(false), std(0xddca92, { vertexColors: true }), posts);
+      many(map, ropeKnot(false), cord, knots);
+    } else many(map, new RoundedBoxGeometry(1, 1, 1, 1, 0.03), wood, [...deckP, ...posts], (cl, i) => cl.set(0xa47142).lerp(tmpC.set(0xc6935d), noise(i * 1.7, 5)));
     many(map, new THREE.CylinderGeometry(1, 1, 1, 7), std(0x634529, { roughness: 0.9 }), beams);
     many(map, new THREE.CylinderGeometry(1, 1, 1, 6), std(0xd8bc7e, { roughness: 0.95 }), ropes);
     many(map, fineMap ? new RoundedBoxGeometry(1, 1, 1, 1, 0.09) : new THREE.BoxGeometry(1, 1, 1), wood, fence, (cl, i) => cl.set(0xc4ae88).lerp(tmpC.set(0xdcc9a6), noise(i * 1.3, 4)));
@@ -462,11 +481,15 @@ export function createMenuScene(hdr, save, phone) {
     // 4. 6종 작물 밭 + 허수아비와 건초 더미
     const cropGeos = buildCropGeometries(phone || SMALL, fineMap), crops = Array.from({ length: 6 }, () => []);
     const vegMat = breezeMat(sunDir, 0.022, { vertexColors: true, roughness: 0.5 });
-    const paddies = [], ice = [], seedlings = [];
+    const paddies = [], ice = [], seedlings = [], stubble = [];
     const propG = buildPropGeometries(phone || SMALL), scarecrows = [], bales = [];
+    if (fineMap) Object.assign(propG, weatherCutouts());
     for (const q of plots) {
       if (q.paddy) {
         (q.frozen ? ice : paddies).push(mat4(q.x, 0.055, q.z));
+        if (q.frozen) for (let x = -4; x <= 4; x += 0.72) for (let z = -3; z <= 3; z += 0.78) {
+          if (noise(x * 3, z * 2) > 0.38) stubble.push(mat4(q.x + x, 0.05, q.z + z, x * z, 0.23 + noise(z, x) * 0.24));
+        }
         if (!q.frozen) for (let x = -3.9; x <= 4; x += 0.65) for (let z = -2.9; z <= 3; z += 0.72)
           seedlings.push(mat4(q.x + x, 0.02, q.z + z, x * z, 0.53 + 0.3 * noise(x, z)));
       }
@@ -491,15 +514,20 @@ export function createMenuScene(hdr, save, phone) {
       const surface = new THREE.PlaneGeometry(9.3, 7.3).rotateX(-Math.PI / 2);
       const pool = color => std(color, { normalMap: nRock, normalScale: new THREE.Vector2(0.15, 0.15), roughness: 0.24 });
       many(map, surface, pool(0x629d99), paddies, null, false);
-      many(map, surface, pool(0xbcdfee), ice, null, false);
+      const frozen = pool(0xb4e3f4);
+      Object.assign(frozen, { map: frost(paper), transparent: true, opacity: 0.88, roughness: 0.39 });
+      many(map, surface, frozen, ice, null, false);
+      const cut = mergeGeometries(Array.from({ length: 5 }, (_, i) =>
+        new THREE.CylinderGeometry(0.046, 0.062, 0.45 + 0.12 * (i % 3), 5).translate(0, 0.23, 0.085).rotateX(0.26).rotateY(i * 2.4)));
+      many(map, cut, std(0x78562f), stubble);
       const leaves = cabbageLeaves(false);
       cropGeos[0] = mergeGeometries(Array.from({ length: 13 }, (_, i) => {
         const inner = i >= 7;
-        return leaves[+inner].clone().scale(0.83, 0.94, 0.83).rotateX(inner ? 0.14 : 0.58 - i * 0.05)
+        return leaves[+inner].clone().scale(0.66, 0.84, 0.66).rotateX(inner ? 0.14 : 0.58 - i * 0.05)
           .translate(0, inner ? 0.24 : 0, inner ? 0.19 : 0.08).rotateY(i * 2.4);
       }));
     }
-    cropGeos.forEach((g, i) => many(map, g, fineMap && !i ? plant(0.02, 'veg') : vegMat, crops[i]));
+    cropGeos.forEach((g, i) => many(map, g, fineMap && !i ? plant(0.02, 'veg') : vegMat, crops[i], fineMap && !i ? (cl, j) => cl.setRGB(0.82, 1.72 + noise(j, 3), 0.45) : null));
     const solidVertexMat = std(0xffffff, { vertexColors: true, roughness: 0.72, side: THREE.DoubleSide });
     many(map, propG.scarecrow, solidVertexMat, scarecrows);
     many(map, new RoundedBoxGeometry(1.36, 0.74, 0.86, 3, 0.13), strawMat(), bales);
@@ -591,6 +619,47 @@ export function createMenuScene(hdr, save, phone) {
       tufts.push(mat4(x, landH(x, z, d) - 0.04, z, rnd() * 6.28, range(0.75, 1.55)));
     }
 
+    if (fineMap) {
+      // 담장과 돌틈의 군락. 기존 난수 순서를 건드리지 않는다.
+      const cluster = (x, z, n, r, seed) => {
+        for (let j = 0; j < n; j++) {
+          const a = seed + j * 2.4, dx = x + Math.sin(a) * r * Math.sqrt(j / n), dz = z + Math.cos(a) * r * Math.sqrt(j / n);
+          const y = landH(dx, dz);
+          if (y < WATER_Y || roadD(dx, dz) < 1.92) continue;
+          tufts.push(mat4(dx, y - 0.05, dz, a, 0.65 + noise(j + x, z) * 0.84));
+        }
+      };
+      fence.forEach((m, i) => { if (m.elements[1] > 1) cluster(m.elements[12], m.elements[14], 5, 0.67, i); });
+      rocks.forEach((m, i) => cluster(m.elements[12] + m.elements[0] * 0.78, m.elements[14], 4, 0.58, i));
+      homes.forEach(h => { for (let j = 0; j < 13; j++) cluster(h.x + 5.1 * Math.cos(j * 2.4), h.z - 0.85 + 5.1 * Math.sin(j * 2.4), 5, 0.65, j); });
+      for (let i = 1; i < road.length; i += 2) {
+        const p = road[i], a = Math.atan2(p.z - road[i - 1].z, p.x - road[i - 1].x), d = (i % 4 === 1 ? -1 : 1) * (2.24 + noise(i, 7));
+        cluster(p.x - Math.sin(a) * d, p.z + Math.cos(a) * d, 5, 0.82, i);
+      }
+      const stems = flowers.splice(0);
+      stems.forEach((m, i) => {
+        if (i % 3) return;
+        const e = m.elements;
+        for (let j = 0; j < 3; j++) {
+          const a = i + j * 2.4, x = e[12] + Math.cos(a) * 0.44, z = e[14] + Math.sin(a) * 0.44;
+          flowers.push(mat4(x, landH(x, z) - 0.025, z, a, 0.45 + 0.31 * noise(x * 2, z)));
+        }
+        cluster(e[12], e[14], 3, 0.6, i);
+      });
+    }
+
+    if (fineMap) {
+      waterMat.uniforms.canopy = { value: reflection(paper, [...roundTrees, ...pineTrees, ...kakiTrees], deckP) };
+      for (const rx of rivers) for (let z = -45; z < 29; z += 0.37) for (const side of [-1, 1]) {
+        const x = streamX(rx, z) + side * (2.47 + noise(rx, z * 2.9) * 1.76);
+        const y = landH(x, z), r = 0.055 + noise(x * 5, z) ** 2 * 0.32;
+        if (roadD(x, z) < 2.4) continue;
+        rocks.push(mat4(x, y + 0.025, z, z * x, r, 0, 0, r * 0.7, r));
+        if (y > WATER_Y - 0.12 && noise(x, z * 6) > 0.47)
+          tufts.push(mat4(x, y - 0.04, z, x * 4, 0.65 + noise(z, x)));
+      }
+    }
+
     // sRGB 팔레트를 선형 공간으로 변환해 계절별 색감이 하얗게 날아가지 않고 깊고 따뜻하게 표현되게 한다
     const TREE_PAL = {
       dawn: [0x58a038, 0x72b642, 0x8cc64c],
@@ -605,7 +674,8 @@ export function createMenuScene(hdr, save, phone) {
     };
     const foliageTone = (cl, th, i) => {
       const pal = TREE_PAL[th] ?? TREE_PAL.meadow;
-      return cl.set(pal[i % 3]).lerp(tmpC.set(pal[(i + 1) % 3]), noise(i * 1.9, 5));
+      cl.set(pal[i % 3]).lerp(tmpC.set(pal[(i + 1) % 3]), noise(i * 1.9, 5));
+      return fineMap ? cl.lerp(tmpC.set(0x78834b), 0.24) : cl;
     };
     const treeMat = breezeMat(sunDir, 0.014, { vertexColors: true, roughness: 0.62 });
     const softWindMat = breezeMat(sunDir, 0.045, { vertexColors: true, roughness: 0.58 });
@@ -671,18 +741,30 @@ export function createMenuScene(hdr, save, phone) {
     const jarG = new THREE.LatheGeometry(new THREE.SplineCurve([[0.62, 0], [0.88, 0.45], [1, 1.05], [0.92, 1.6], [0.7, 1.95], [0.78, 2.08]].map(q => new THREE.Vector2(...q))).getPoints(24), jarSeg);
     const lidG = new THREE.LatheGeometry(new THREE.SplineCurve([[0.86, 0], [0.88, 0.08], [0.6, 0.24], [0.2, 0.34], [0.17, 0.44], [0.001, 0.47]].map(q => new THREE.Vector2(...q))).getPoints(16), phone ? 24 : 32);
     const bandG = new THREE.TorusGeometry(0.99, 0.036, 6, jarSeg).rotateX(Math.PI / 2);
-    const gourdG = pumpkinGeometry(1, 12, phone ? 36 : 48, phone ? 16 : 22);
-    const stalkG = new THREE.LatheGeometry([[0.28, 0], [0.19, 0.1], [0.13, 0.3], [0.11, 0.5], [0.15, 0.56], [0.001, 0.57]].map(q => new THREE.Vector2(...q)), 8);
+    const gourdG = fineMap ? gourd(9, { ribs: 12, depth: 0.16, wild: 0.68, fine: true }) : pumpkinGeometry(1, 12, phone ? 36 : 48, phone ? 16 : 22);
+    const stalkG = fineMap ? gourdStem(3, true) : new THREE.LatheGeometry([[0.28, 0], [0.19, 0.1], [0.13, 0.3], [0.11, 0.5], [0.15, 0.56], [0.001, 0.57]].map(q => new THREE.Vector2(...q)), 8);
     const cupG = cupGeometry(phone ? 28 : 40, phone ? 64 : 96), nutG = nutGeometry(16, 22);
     const discG = new THREE.CylinderGeometry(1, 1, 0.24, 28).rotateX(Math.PI / 2);
 
     const stoneMat = std(0xd4c9b8, { map: tRock, normalMap: nRock, normalScale: new THREE.Vector2(0.45, 0.45), roughness: 0.86 });
     const glazeMat = new THREE.MeshPhysicalMaterial({ color: 0xffffff, roughness: 0.34, clearcoat: 0.82, clearcoatRoughness: 0.22, side: THREE.DoubleSide });
     if (fineMap) {
-      Object.assign(glazeMat, jarSkin(true, true), { bumpScale: 2, roughness: 0.42, clearcoat: 0.54 });
-      glazeMat.color.setRGB(6.4, 8.2, 9);
+      Object.assign(glazeMat, jarSkin(true, true), { bumpScale: 3.4, roughness: 0.52, clearcoat: 0.36, clearcoatRoughness: 0.34 });
+      glazeMat.color.setRGB(6.8, 8.6, 9.5);
+      // 유약이 얇은 어깨와 흙먼지 낀 굽, 물레의 미세한 띠.
+      glazeMat.onBeforeCompile = sh => {
+        sh.uniforms.clay = { value: tMud };
+        sh.fragmentShader = 'uniform sampler2D clay;\n' + sh.fragmentShader.replace('#include <map_fragment>', `#include <map_fragment>
+          vec2 uv = vMapUv; float grit = texture2D(clay, uv * vec2(3., 1.5)).r;
+          float dust = smoothstep(.71, 1., uv.y + .24 * grit) + .8 * (1. - smoothstep(.0,.25,uv.y));
+          diffuseColor.rgb *= .62 + 1.75 * grit + .075 * sin(uv.y * 125.);
+          diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.26,.135,.068), dust * .28);`);
+      };
     }
-    const rindMat = new THREE.MeshPhysicalMaterial({ color: 0xffffff, roughness: 0.38, clearcoat: 0.48, clearcoatRoughness: 0.32 });
+    const rindMat = fineMap ? new THREE.MeshPhysicalMaterial({
+      map: loadT('rind.webp', true), normalMap: loadT('rind_n.webp'), vertexColors: true,
+      roughness: 0.61, clearcoat: 0.14, clearcoatRoughness: 0.48,
+    }) : new THREE.MeshPhysicalMaterial({ color: 0xffffff, roughness: 0.38, clearcoat: 0.48, clearcoatRoughness: 0.32 });
     const litWarm = new THREE.MeshStandardMaterial({ color: 0x5c3b12, emissive: 0xffb246, emissiveIntensity: 2.6 });
     const litBright = new THREE.MeshStandardMaterial({ color: 0x6a4414, emissive: 0xffbe52, emissiveIntensity: 4.4 });
     const doorMat = std(0x3776a6, { roughness: 0.48 }), frameMat = std(0xe5cb96, { roughness: 0.72 }), brassMat = std(0xdba642, { metalness: 0.88, roughness: 0.28 });
@@ -700,6 +782,12 @@ export function createMenuScene(hdr, save, phone) {
     const hives = [], snowmen = [], snowCaps = [], acornDeco = [];
     const glow = (col, e) => new THREE.MeshStandardMaterial({ color: col, emissive: col, emissiveIntensity: e, roughness: 0.55 });
     const sunHi = glow(0xffd24a, 0.78), sunLo = glow(0xff9642, 0.78), moonM = glow(0xffe58c, 0.95), starM = glow(0xfff4c2, 1.25);
+    const grain = fineMap && planks(1, 0xfff2d6, null, 57);
+    const paperMat = color => fineMap ? std(color, { ...grain, bumpScale: 1.2, vertexColors: true, roughness: 0.94, emissive: color, emissiveIntensity: 0.11 }) : std(color, { roughness: 0.88 });
+    if (fineMap) for (const m of [sunHi, sunLo]) {
+      Object.assign(m, grain, { vertexColors: true, bumpScale: 2, emissiveIntensity: 0.18 });
+      m.color.set(m === sunHi ? 0xfffbe6 : 0xffb275);
+    }
     const rainDropM = new THREE.MeshStandardMaterial({ color: 0xcfeeff, emissive: 0x8ccdff, emissiveIntensity: 0.35, transparent: true, opacity: 0.82, roughness: 0.2 });
     const snowFlakeM = glow(0xffffff, 0.45);
     const cloudShadowG = new THREE.CircleGeometry(4.2, 20).rotateX(-Math.PI / 2);
@@ -783,7 +871,7 @@ export function createMenuScene(hdr, save, phone) {
         }
       } else if (THEMES[s.theme]?.rain) {
         const storm = s.theme === 'storm';
-        put(skyG, propG.cloudIcon, std(storm ? 0x625c86 : 0xd0dfe9, { roughness: 0.88 })).castShadow = false;
+        put(skyG, propG.cloudIcon, paperMat(storm ? 0x625c86 : 0xd0dfe9)).castShadow = false;
         for (const off of [0, 1.35]) {
           const r = new THREE.Mesh(propG.rainCurtain, rainDropM); r.position.y = -0.6 - off; skyG.add(r); fall.push({ m: r, base: -0.6 - off, span: 1.35, speed: 4.8 });
         }
@@ -794,7 +882,7 @@ export function createMenuScene(hdr, save, phone) {
           bolt.castShadow = false; flash.push(bolt);
         }
       } else if (THEMES[s.theme]?.snow) {
-        put(skyG, propG.cloudIcon, std(0xeef4fb, { roughness: 0.88 })).castShadow = false;
+        put(skyG, propG.cloudIcon, paperMat(0xeef4fb)).castShadow = false;
         for (const off of [0, 1.4]) {
           const f = new THREE.Mesh(propG.snowCurtain, snowFlakeM); f.position.y = -0.6 - off; skyG.add(f); fall.push({ m: f, base: -0.6 - off, span: 1.4, speed: 1.8 });
         }
@@ -803,7 +891,7 @@ export function createMenuScene(hdr, save, phone) {
         const low = s.theme === 'dusk' || s.theme === 'autumn';
         put(skyG, propG.sunIcon, low ? sunLo : sunHi).castShadow = false;
         if (s.theme === 'dawn' || s.theme === 'dusk') {
-          const wisp = put(skyG, propG.miniCloud, std(low ? 0xffd1b3 : 0xfff6e8, { roughness: 0.85 }), -1.25, -0.78, 0.55);
+          const wisp = put(skyG, propG.miniCloud, fineMap ? paperMat(low ? 0xffd1b3 : 0xfff6e8) : std(low ? 0xffd1b3 : 0xfff6e8, { roughness: 0.85 }), -1.25, -0.78, 0.55);
           wisp.castShadow = false;
         }
       }
@@ -841,8 +929,8 @@ export function createMenuScene(hdr, save, phone) {
     many(map, bandG, std(0x3a2012, { roughness: 0.5 }), bands, null, false);
     many(map, lidG, glazeMat, lids, (cl, i) => cl.set(lidCols[i]));
     many(map, cupG, cupMat(), oakCups);
-    many(map, gourdG, rindMat, gourds, (cl, i) => cl.set(gourdCols[i]));
-    many(map, stalkG, std(0x6b7234, { roughness: 0.8 }), stalks);
+    many(map, gourdG, rindMat, gourds, (cl, i) => cl.set(gourdCols[i]).lerp(tmpC.set(0xffffff), fineMap ? 0.7 : 0));
+    many(map, stalkG, fineMap ? solidVertexMat : std(0x6b7234, { roughness: 0.8 }), stalks);
     many(map, discG, frameMat, [...doorFrames, ...winFrames]);
     many(map, discG, doorMat, doors);
     many(map, new RoundedBoxGeometry(1, 1, 1, 2, 0.04), wood, [...awnings, ...winBars], cl => cl.set(0x9e6c3b));
@@ -898,14 +986,14 @@ export function createMenuScene(hdr, save, phone) {
     refresh(id) { buildCar(id); },
     set(m) {
       mode = m; first = true; pan = 0; barn.visible = m === 'garage'; map.visible = m === 'map'; if (m === 'map' && riderId !== JSON.stringify(lookOf(save))) buildRider();
-      const g = m === 'garage'; sunDir.set(...(g ? [-0.45, 0.62, 0.85] : fineMap ? [-0.72, 0.84, -0.32] : [-0.52, 0.75, 0.44])).normalize();
+      const g = m === 'garage'; sunDir.set(...(g ? [-0.45, 0.62, 0.85] : fineMap ? mapSun.toArray() : [-0.52, 0.75, 0.44])).normalize();
       sky.material.uniforms.uMap.value = g ? 0 : 1;
-      sun.color.set(g ? 0xffdfae : fineMap ? 0xffe4bb : 0xfff1d2); sun.intensity = g ? 2.7 : fineMap ? 3.65 : 3.15;
+      sun.color.set(g ? 0xffdfae : fineMap ? 0xffdaa1 : 0xfff1d2); sun.intensity = g ? 2.7 : fineMap ? 4.45 : 3.15;
       sun.shadow.radius = g || !fineMap ? 1 : phone ? 2 : 3.5;
       sun.shadow.bias = g || !fineMap ? -0.0005 : -0.00016;
-      hemi.color.set(g ? 0xdcebff : 0xdff0ff); hemi.groundColor.set(g ? 0x8a6a40 : 0x9b7344); hemi.intensity = g ? 0.4 : fineMap ? 0.48 : 0.66;
-      scene.environmentIntensity = g ? 0.36 : fineMap ? 0.25 : 0.32;
-      scene.fog.color.set(g ? 0xf0d9b0 : 0xf3ecd0); scene.fog.density = g ? 0 : fineMap ? 0.0046 : 0.0034;
+      hemi.color.set(g ? 0xdcebff : fineMap ? 0xafceff : 0xdff0ff); hemi.groundColor.set(g ? 0x8a6a40 : fineMap ? 0x746b65 : 0x9b7344); hemi.intensity = g ? 0.4 : fineMap ? 0.58 : 0.66;
+      scene.environmentIntensity = g ? 0.36 : fineMap ? 0.21 : 0.32;
+      scene.fog.color.set(g ? 0xf0d9b0 : 0xf3ecd0); scene.fog.density = g ? 0 : fineMap ? 0.0031 : 0.0034;
       const S = g ? 9 : 35; Object.assign(sun.shadow.camera, { left: -S, right: S, top: S, bottom: -S, near: 1, far: 160 }); sun.shadow.camera.updateProjectionMatrix();
     },
     rotate(d) { turn += d; }, face() { turn = 0; },
