@@ -90,7 +90,7 @@ if ((theme.rain || theme.dew || theme.snow || theme.heap) && theme.thru) { // �
   dome.add(sky, soil); scene.environment = pm.fromScene(dome, 0.02, 0.1, 400).texture; pm.dispose(); scene.add(sky);
 }
 const world = await buildWorld(scene, camera, sunDir, theme, low, phone), sim = createSim(specOf(save)), audio = createAudio();
-const ready = new Set(scene.children), tickMovers = buildMovers(scene), tickPaddies = buildPaddies(scene, phone);
+const ready = new Set(scene.children), tickMovers = buildMovers(scene, world.crops), tickPaddies = buildPaddies(scene, phone);
 if (theme.snow) for (const o of scene.children) if (!ready.has(o)) snowCover(o); // 나중에 놓은 표지판, 채소, 논둑에도 눈이 쌓인다
 const toy = !!theme.soft && !low; // 1코스: 차를 손때 묻은 장난감처럼 칠한다
 const still = theme.thru && stillShadows(renderer, sun, sunDir), lean = () => [truck.root, ...truck.cargo].forEach(o => { leanShadows(o); if (still) sortCasters(o); }); // 1코스: 움직이지 않는 그림자는 저장해 두고 쓴다

@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { dye, surface } from './snail.js';
 import { cropGeo, cropTexture } from './crops.js';
+import { fineCrop, hill } from './cropsfine.js';
 import { STAGE, OBSTACLES, DROP_H, dropAt, partsAt, ground, pathX, pathDx, noise } from './track.js';
 
 const { PI, sin, cos, abs, max } = Math;
@@ -17,7 +18,7 @@ const batch = (scene, geo, mat, n) => {
   mesh.receiveShadow = true; scene.add(mesh); return mesh;
 };
 
-function field(scene, [a, b, kind]) {
+function field(scene, [a, b, kind], crops) {
   const spots = [];
   const put = (x, z, id) => {
     const r = noise(x * 3.7, z * 3.1), k = 0.83 + 0.36 * r, tilt = id ? 0.13 : 0.23;
@@ -29,10 +30,11 @@ function field(scene, [a, b, kind]) {
     const dx = pathDx(s), n = Math.hypot(1, dx); put(pathX(s) + side * d / n, -s + side * d * dx / n);
   }
 
-  const mat = kind === 'leek' ? wax({ side: THREE.DoubleSide, roughness: 0.75, clearcoat: 0.08, sheen: 0.25, sheenColor: C(0xa8c76b) })
+  const mat = crops ? crops[kind] : kind === 'leek' ? wax({ side: THREE.DoubleSide, roughness: 0.75, clearcoat: 0.08, sheen: 0.25, sheenColor: C(0xa8c76b) })
     : std({ side: THREE.DoubleSide, roughness: 0.93, map: cropTexture(), bumpMap: cropTexture(), bumpScale: 0.018 });
-  const meshes = [cropGeo(kind, false), cropGeo(kind, true), cropGeo(kind, false, true)].map(geo => {
-    const mesh = batch(scene, geo, mat, spots.length);
+  const near = crops?.fine ? 2 : 1, geos = crops ? [fineCrop(kind, 0), fineCrop(kind, near), fineCrop(kind, near, true), hill(near)] : [cropGeo(kind, false), cropGeo(kind, true), cropGeo(kind, false, true)];
+  const meshes = geos.map((geo, i) => {
+    const mesh = batch(scene, geo, i > 2 ? crops.soil : mat, spots.length);
     mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage); mesh.count = 0;
     return mesh;
   });
@@ -48,7 +50,7 @@ function field(scene, [a, b, kind]) {
       if (dz < -12 || dz > 76) continue;
       const near = (spot.x - x) ** 2 + dz * dz < spot.limit ** 2;
       const mesh = meshes[spot.id && crushed.has(spot.id) ? 2 : near ? 1 : 0];
-      mesh.setMatrixAt(mesh.count, spot.matrix); mesh.setColorAt(mesh.count, spot.tint); mesh.count++;
+      for (const o of crops ? [mesh, meshes[3]] : [mesh]) { o.setMatrixAt(o.count, spot.matrix); o.setColorAt(o.count, spot.tint); o.count++; }
     }
     for (const mesh of meshes) if (mesh.count) {
       mesh.visible = true; mesh.instanceMatrix.needsUpdate = mesh.instanceColor.needsUpdate = true; mesh.computeBoundingSphere();
@@ -258,7 +260,7 @@ function persimmons(scene) {
   };
 }
 
-export function buildPlots(scene) {
-  const fields = (STAGE.fields ?? []).map(f => field(scene, f)), drop = persimmons(scene);
+export function buildPlots(scene, crops) {
+  const fields = (STAGE.fields ?? []).map(f => field(scene, f, crops)), drop = persimmons(scene);
   return (time, z, crushed) => { for (const tick of fields) tick(crushed, z); drop(time, z); };
 }

@@ -141,10 +141,10 @@ export function ferns(fine) {
 export const step = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
 const surface = (b, along, across, f, part) => { b.grid(Array.from({ length: along + 1 }, (_, i) => Array.from({ length: across + 1 }, (_, j) => { const q = f(i / along, j / across * 2 - 1); return b.vert(V(...q.p), UP, ...q.uv, q.c ?? [1, 1, 1], part); }))); const g = b.build(); g.computeVertexNormals(); return g; };
 // 배추 잎 두 가지: [벌어진 겉잎, 오므린 속잎]. 밑동이 원점, +y로 자라고 +z가 포기 바깥쪽이다. 굵은 줄기는 두껍고 가장자리는 물결친다
-export function cabbageLeaves(fine) {
+export function cabbageLeaves(fine, seg) { // seg: [길이, 폭] 칸 수. 밭에 심는 작은 배추가 쓴다
   const outline = v => v < 0.64 ? 0.15 + 0.37 * step(0, 0.64, v) ** 0.85 : 0.52 * Math.sqrt(Math.max(0, 1 - ((v - 0.64) / 0.345) ** 2));
   const dome = v => { let y = 0, z = 0; for (let i = 0; i < 30; i++) { const a = 0.62 - 2.45 * step(0.12, 1.02, (i + 0.5) / 30 * v); y += Math.cos(a) * v / 30; z += Math.sin(a) * v / 30; } return [y, z]; }; // 밖으로 부풀었다가 끝이 포기 위를 덮는다
-  return [0, 1].map(inner => surface(new Builder(), fine ? [24, 16][inner] : 12, fine ? [18, 14][inner] : 10, (v, u) => {
+  return [0, 1].map(inner => surface(new Builder(), seg?.[0] ?? (fine ? [24, 16][inner] : 12), seg?.[1] ?? (fine ? [18, 14][inner] : 10), (v, u) => {
     const x = u * Math.max(0.02, outline(v) * 1.05), a = Math.abs(u), s = Math.sign(u), edge = a ** 2.4 * step(0.1, 0.4, v), wave = edge * (0.052 * Math.sin(v * 21 + s * 1.4) + 0.032 * Math.sin(v * 39 + s * 2 + 1)), rib = 0.055 * (1 - v) * Math.max(0, 1 - (x / 0.13) ** 2), lump = 0.013 * Math.sin(x * 19) * Math.sin(v * 17), uv = [px(350 + x / 1.12 * 700), v];
     if (inner) { const R = 0.42, q = x / R, [y, z] = dome(v); return { p: [R * Math.sin(q), y + 0.02 * edge * Math.sin(v * 30), z - R * (1 - Math.cos(q)) * (0.35 + 0.65 * v) + wave * 0.5 + rib + lump], uv, c: [1.35, 1.22, 1.5] }; } // 속은 볕을 덜 받아 노르스름하다
     return { p: [x * (1 - 0.05 * a * Math.sin(v * 21 + s)), v - 0.05 * a * a * Math.cos(v * 21 + s * 1.4) * step(0.3, 0.6, v) - 0.10 * step(0.7, 1, v), 0.34 * v ** 2 + 0.14 * step(0.6, 1, v) - 0.20 * a * a * (1 - v * 0.8) + wave + rib + lump], uv };
@@ -203,6 +203,7 @@ export function twigs(fine) { // 마디마다 굵어지고 조금씩 꺾인다. 
 // 잎 가장자리의 투명한 값이 화면에 남으면 가벼운 화질에서 뒤의 웹 페이지가 비쳐 하얀 테두리가 된다. 색만 쓰고 투명도는 건드리지 않는다
 const KEEP = { blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.ZeroFactor, blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneFactor };
 // 재질 하나로 잎맥 무늬, 꽃 색, 비침, 거칠기를 부위마다 다르게 낸다. light: 잎을 뚫고 나오는 빛을 더하는 셰이더 문장
+export const NEAR = 'transformed *= smoothstep(1.3, 3.6, distance(cameraPosition.xz, instanceMatrix[3].xz)); // 렌즈 코앞의 밭작물이 차를 가리지 않게 낮춘다\n';
 export function plantMat({ map, normalMap, sway, light, uTime, uFar, fade, soft, wet, gale }) { // soft: 솜털처럼 가장자리를 번지게 그린다
   const grass = !map, m = new THREE.MeshStandardMaterial({ vertexColors: true, side: THREE.DoubleSide, map: map ?? null, normalMap: normalMap ?? null, alphaTest: grass ? 0 : soft ? 0.03 : 0.42, alphaToCoverage: !grass, ...(grass ? {} : KEEP) });
   m.customProgramCacheKey = () => `plant${sway}${grass}${fade}${soft}${wet}${gale}`;
@@ -217,7 +218,7 @@ export function plantMat({ map, normalMap, sway, light, uTime, uFar, fade, soft,
         #ifdef USE_INSTANCING
           vec3 ip = instanceMatrix[3].xyz; float gust = ${gale ? `${gale.toFixed(2)} * (1. + .55*sin(uTime*2.3 - ip.x*.35 + ip.z*.2) + .35*sin(uTime*5.9 + ip.x*1.7 + ip.z))` : 'sin(uTime*1.6 + ip.x*.5 + ip.z*.4) + .5*sin(uTime*3.7 + ip.x*1.7)'}, bend = ${sway.toFixed(3)} * position.y * position.y;
           transformed.x += gust * bend; transformed.z += .5 * sin(uTime*2.3 + ip.z*1.3 + position.x*5.) * bend; // 잎마다 조금씩 어긋나게 흔들린다
-          ${fade ? 'float away = distance(cameraPosition.xz, ip.xz); transformed *= smoothstep(uFar, uFar*.7, away) * smoothstep(.7, 1.9, away); // 렌즈 코앞의 풀은 화면을 가리지 않게 낮춘다' : ''}
+          ${fade === 'near' ? NEAR : fade ? 'float away = distance(cameraPosition.xz, ip.xz); transformed *= smoothstep(uFar, uFar*.7, away) * smoothstep(.7, 1.9, away); // 렌즈 코앞의 풀은 화면을 가리지 않게 낮춘다' : ''}
         #endif`);
     sh.fragmentShader = 'varying vec4 vPart; varying vec2 vBlade;\n' + sh.fragmentShader
       .replace('#include <map_fragment>', grass ? '' : 'vec4 leafTex = texture2D(map, vMapUv); leafTex = mix(vec4(1.), leafTex, vPart.x); diffuseColor *= leafTex;')

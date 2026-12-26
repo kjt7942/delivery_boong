@@ -7,7 +7,7 @@ import { FBXLoader } from 'three/addons/loaders/FBXLoader.js';
 import { mergeGeometries, mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
 import { base, ground, deck, blendAt, pathX, pathDx, pathYaw, pathDist, iceAt, partsAt, gateOpen, bridgeSway, fogAt, height, canalWater, HOUSE, GOAL_S, STAGE, WATER_Y, puddleY, pools, forkK, LANE, bypassDist, fieldK, noise, ss, surfaceAt, laneScale, laneX } from './track.js';
 import { createWater } from './water.js';
-import { grassTufts, wildflowers, ferns, plantMat, cabbageLeaves, deadLeaves, leeks, twigs } from './plants.js';
+import { grassTufts, wildflowers, ferns, plantMat, cabbageLeaves, deadLeaves, leeks, twigs, NEAR } from './plants.js';
 import { PAD_TALL, corns, gourd, gourdFlowers, gourdLeaves, gourdStem, gourdVine } from './gourds.js';
 import { duck } from './ducks.js';
 import { drift as driftFog, on as foggy } from './fogbank.js';
@@ -61,7 +61,7 @@ let THRU = 0, NIGHT = false, WET = false, RAIN = false, GALE = 0, AUTUMN = 0, MA
 const thruLight = (old, k) => !THRU ? old : `
       reflectedLight.directDiffuse += diffuseColor.rgb * vec3(1.25,1.1,.5) * (directLight.color * saturate(dot(-geometryNormal, directLight.direction)) + .8 * getHemisphereLightIrradiance(hemisphereLights[0], -geometryNormal)) * RECIPROCAL_PI * ${(THRU * k).toFixed(3)}`;
 // 세밀하게 깎은 식물(plants.js)을 심는다. 모양이 여러 개면 번갈아 쓴다
-let FINE = true; const atlas = {};
+let FINE = true; const atlas = {}, crops = {}; // crops: 밭작물과 감나무(plots.js)에 넘기는 재질
 function plant(scene, geos, mats, sway, opts, pick = i => i % geos.length) {
   const grass = geos.grass, file = geos.file ?? 'plants'; if (!grass) atlas[file] ??= { map: tex(`${file}.webp`, true), normalMap: tex(`${file}_n.webp`) };
   const mat = plantMat({ ...(grass ? {} : atlas[file]), soft: geos.soft, sway, light: thruLight('', 1), uTime, uFar: GRASS, fade: opts.small, wet: WET, gale: GALE }); if (SNOW) mat.userData.snow = grass ? 'smoothstep(.5,.95,sUp)*.62' : 'smoothstep(.35,.8,sUp)*.80';
@@ -131,6 +131,10 @@ export async function buildWorld(scene, camera, sun, theme, low, touch) {
   const bridgeTick = bridges(scene), hazardTick = farmHazards(scene);
   hazardTick(0, 0);
   (isPumpkin() ? pumpkinField : vegetables)(scene, sun);
+  if (THRU && STAGE.fields?.length) { // 밭작물: 심는 일은 plots.js가 한다
+    const skin = file => { atlas[file] ??= { map: tex(`${file}.webp`, true), normalMap: tex(`${file}_n.webp`) }; return plantMat({ ...atlas[file], sway: 0.012, light: thruLight('', 1), uTime, uFar: GRASS, fade: 'near', wet: WET, gale: GALE }); };
+    Object.assign(crops, { on: true, fine: FINE, cabbage: skin('veg'), radish: skin('crop'), leek: leek(new THREE.MeshPhysicalMaterial({ vertexColors: true, side: THREE.DoubleSide, roughness: 0.45, clearcoat: 0.1, clearcoatRoughness: 0.35 }), sun, true), soil: new THREE.MeshStandardMaterial({ map: tex('forest_ground_06_Diffuse.webp', true), normalMap: tex('forest_ground_06_nor_gl.webp'), color: new THREE.Color(1.15, 0.9, 0.67), roughness: 0.95 }) });
+  }
   smallPlants(scene, sun, low || touch ? 1 : 1.7); litter(scene, theme.autumn ? 3.2 : 1); if (AUTUMN) (theme.oak ? oakGrove : chestnutGrove)(scene); else if (theme.oak) oaks(scene); if (!theme.snow) flowers(scene, sun); else if (SNOW) winterPlants(scene);
   await scans(scene, sun);
   if (WET) scene.traverse(o => { const m = o.material; if (o.isMesh && m?.isMeshStandardMaterial && !m.userData.dry && m.roughness > 0.45 && !m.transparent) { m.userData.dry = true; m.roughness = Math.max(0.62, m.roughness * 0.7); m.color.multiplyScalar(RAIN ? 0.84 : 0.92); } }); // 비에 젖으면 짙어지고 번들거린다
@@ -138,7 +142,7 @@ export async function buildWorld(scene, camera, sun, theme, low, touch) {
   leanShadows(scene, culls.map(c => c.lod).filter(Boolean));
   const sky = air(scene, theme), rain = theme.rain ? (RAIN ? downpour(scene) : rainfall(scene)) : theme.snow ? snowfall(scene) : null, drift = WET && !RAIN ? afloat(scene) : AUTUMN && falling(scene);
   const cull = z => { let seen = 0; for (const c of culls) { c.m.visible = c.a - z < 20 && z - c.b < c.far; const soft = z - c.b > FAR_LOD; if (c.lod) c.m.geometry = soft ? c.lod : c.geo; if (c.cast) c.m.castShadow = !soft; seen = (seen * 31 + (c.m.visible ? 1 : 0) + (soft ? 2 : 0)) | 0; } return seen; }; // 지나온 곳과 너무 먼 곳은 그리지 않는다
-  return { water, cull, house: home, tracks, leaves: litterBox, farmTick(t, z) { bridgeTick(t); hazardTick(t, z); }, air: rain ? { tick: (t, gust, z) => { sky.tick(t); rain.value = gust; rain.tick?.(t, z); } } : drift ? { tick: (t, _, z) => { sky.tick(t); drift(t, z); } } : sky };
+  return { crops: crops.on && crops, water, cull, house: home, tracks, leaves: litterBox, farmTick(t, z) { bridgeTick(t); hazardTick(t, z); }, air: rain ? { tick: (t, gust, z) => { sky.tick(t); rain.value = gust; rain.tick?.(t, z); } } : drift ? { tick: (t, _, z) => { sky.tick(t); drift(t, z); } } : sky };
 }
 
 // 널다리: 상판 널, 받침 들보, 대나무 말뚝과 새끼줄
@@ -625,10 +629,11 @@ function vegetables(scene, sun) {
 }
 
 // 대파 줄기: 세로 섬유결, 흙 묻은 밑동, 위로 갈수록 초록
-function leek(mat, sun) {
+function leek(mat, sun, near) {
+  if (near) mat.customProgramCacheKey = () => 'leekrow';
   mat.onBeforeCompile = sh => {
     sh.uniforms.uSun = { value: sun }; sh.uniforms.uTime = uTime;
-    sh.vertexShader = 'varying vec3 vK; uniform float uTime;\n' + sh.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>\n vK = vec3(uv, instanceMatrix[3].x);${THRU ? ' { vec3 ip = instanceMatrix[3].xyz; float up = max(0., position.y - .8); transformed.x += (sin(uTime*1.3 + ip.x*.5 + ip.z*.4) + .5*sin(uTime*2.9 + ip.x + position.x*2.)) * .035 * up * up; }' : ''}`);
+    sh.vertexShader = 'varying vec3 vK; uniform float uTime;\n' + sh.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>\n vK = vec3(uv, instanceMatrix[3].x);${THRU ? ' { vec3 ip = instanceMatrix[3].xyz; float up = max(0., position.y - .8); transformed.x += (sin(uTime*1.3 + ip.x*.5 + ip.z*.4) + .5*sin(uTime*2.9 + ip.x + position.x*2.)) * .035 * up * up; }' : ''}${near ? NEAR : ''}`);
     sh.fragmentShader = `uniform vec3 uSun; varying vec3 vK; float h1(float n){ return fract(sin(n*91.7)*4375.5); }
       float fib(float x){ float i=floor(x), f=fract(x); return mix(h1(i),h1(i+1.),f*f*(3.-2.*f)); }\n` + sh.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>
       float fx = vK.x*6.2832, f = fib(vK.x*70.+sin(vK.y*5.)*.6)*.55 + fib(vK.x*190.)*.45, y = vK.y + (f-.5)*.16;

@@ -56,9 +56,9 @@ export function sign(kind, name) {
 }
 
 const FACE = new Set(['snail', 'squirrel']); // 가는 쪽을 보는 것
-export function buildMovers(scene) {
+export function buildMovers(scene, crops) {
   const put = (kind, s, side = 3.5) => { const n = Math.hypot(1, pathDx(s)), x = pathX(s) + side / n, z = -s + side * pathDx(s) / n, o = sign(kind); o.position.set(x, height(x, z), z); o.rotation.set(0, pathYaw(s) - 0.25 * Math.sign(side), 0.04); scene.add(o); };
-  const plots = buildPlots(scene);
+  const plots = buildPlots(scene, crops);
   const list = (STAGE.movers ?? []).filter(o => MOVER_R[o.kind]).map(o => { const v = buildMover(o.kind); scene.add(v.g); return { o, v }; });
   // 같은 장애물이 이어지면 첫 앞에만 세운다
   let last = {}; for (const { o } of list) { if (!(o.s - last[o.kind] < 16)) put(o.kind, o.s - 9); last[o.kind] = o.s; }
