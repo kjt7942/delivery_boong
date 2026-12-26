@@ -4,3 +4,4 @@ docs/*
 !docs/acorn_delivery_claude_script.md
 
 desktop.ini
+__pycache__/

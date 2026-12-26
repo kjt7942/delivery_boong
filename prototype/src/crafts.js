@@ -1,6 +1,6 @@
 // 사람 손을 탄 물건과 나비: 옹기 무늬, 나뭇결, 다듬은 디딤돌, 나비 여섯 종의 날개. 무늬는 모두 캔버스에 직접 그린다
 import * as THREE from 'three';
-import { mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
+import { mergeGeometries, mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
 
 const random = seed => () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; };
 const board = (w, h) => { const c = document.createElement('canvas'); c.width = w; c.height = h; return c.getContext('2d'); };
@@ -65,4 +65,47 @@ export function wingSkin(k) {
     for (let i = 0; i < 1100; i++) { g.fillStyle = `rgba(${r() < 0.5 ? '255,250,230' : '40,34,24'},${r() * 0.10})`; g.fillRect(r() * S, r() * S, 1.5, 4); } g.restore(); g.strokeStyle = k.edge; g.lineWidth = 3.5; g.stroke(shape); // 비늘 가루
   }
   return texture(g, true);
+}
+
+// ---- 널다리 ----
+// 널 한 장. 칸이 1인 상자라 놓는 쪽에서 길이, 두께, 폭으로 늘린다. 모서리는 닳고 끝은 갈라졌으며, 바퀴가 지나는 두 줄은 흙이 배어 어둡다
+export function bridgeBoard(seed, fine) {
+  const r = random(seed * 71 + 5), g = new THREE.BoxGeometry(1, 1, 1, fine ? 18 : 6, 1, fine ? 6 : 2), p = g.attributes.position, uv = g.attributes.uv, col = new Float32Array(p.count * 3), a = r() * 6, split = r() * 0.6 - 0.3;
+  for (let i = 0; i < p.count; i++) {
+    const x = p.getX(i), y = p.getY(i), z = p.getZ(i), end = Math.max(0, Math.abs(x) - 0.44) / 0.06, edge = Math.max(0, Math.abs(z) - 0.30) / 0.20, crack = end * Math.exp(-(((z - split) / 0.09) ** 2));
+    p.setXYZ(i, x + Math.sign(x) * end * (0.006 * Math.sin(z * 19 + a) - 0.014 * crack), y - (y > 0 ? 0.22 * edge * edge + 0.10 * end + 0.35 * crack : 0) + 0.07 * Math.sin(x * 5 + a) + (y > 0 ? 0.08 * Math.sin(x * 23 + a * 2) * Math.sin(z * 9 + a) : 0), z + 0.035 * Math.sin(x * 7 + a) * Math.sign(z) * edge);
+    const rut = Math.exp(-(((Math.abs(x) - 0.21) / 0.07) ** 2)), k = (1 - 0.30 * rut) * (y > 0 ? 1 - 0.35 * edge ** 4 : 0.45) * (1 - 0.5 * crack), moss = 0.35 * end + 0.25 * Math.max(0, Math.abs(x) - 0.36) / 0.14; col.set([k * (1 - moss * 0.35), k * (1 - rut * 0.05), k * (1 - moss * 0.45 - rut * 0.14)], i * 3); uv.setXY(i, z * 0.42 + y * 0.12, x * 1.1);
+  }
+  g.setAttribute('color', new THREE.BufferAttribute(col, 3)); g.computeVertexNormals(); const parts = [g];
+  if (fine) for (const s of [-1, 1]) for (const q of [-0.2, 0.22]) { const n = new THREE.SphereGeometry(1, 8, 5, 0, 7, 0, 1.6).scale(0.0075, 0.16, 0.075).translate(s * 0.425 + r() * 0.01, 0.46, q + r() * 0.05); n.setAttribute('color', new THREE.BufferAttribute(new Float32Array(n.attributes.position.count * 3).map((_, i) => [0.13, 0.10, 0.09][i % 3]), 3)); parts.push(n); } // 녹슨 못
+  return mergeGeometries(parts);
+}
+export function boardMat(tone = 0xa08a6c) { // 널마다 나뭇결의 다른 자리를 쓴다
+  const skin = planks(1, tone, null, 21); for (const t of [skin.map, skin.bumpMap]) t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  const m = new THREE.MeshStandardMaterial({ ...skin, bumpScale: 5, vertexColors: true, roughness: 0.86 });
+  m.onBeforeCompile = sh => { sh.vertexShader = sh.vertexShader.replace('#include <uv_vertex>', '#include <uv_vertex>\n vec2 own = fract(instanceMatrix[3].zx * vec2(.731, .413) + instanceMatrix[3].z * .17); vMapUv += own; vBumpMapUv += own;'); };
+  return m;
+}
+// 대나무 말뚝: 마디가 볼록하고 마디 밑에 흰 가루 띠가 있다. 위는 잘려 속이 비었다. 반지름과 높이가 1
+export function bamboo(fine) {
+  const nodes = [-0.31, -0.02, 0.26, 0.455], sides = fine ? 16 : 8, ys = [-0.5, ...nodes.flatMap(n => [n - 0.05, n - 0.014, n - 0.006, n, n + 0.008, n + 0.016]), 0.5], pos = [], col = [], idx = [], C = new THREE.Color(), D = new THREE.Color();
+  const near = y => Math.min(...nodes.map(n => Math.abs(y - n))), below = y => nodes.some(n => y < n - 0.005 && y > n - 0.055), ring = (y, R, c) => { for (let j = 0; j <= sides; j++) { const a = j / sides * Math.PI * 2; pos.push(Math.cos(a) * R, y, Math.sin(a) * R); const k = 0.88 + 0.12 * Math.sin(a * 3 + y * 9); col.push(c.r * k, c.g * k, c.b * k); } };
+  const rows = ys.map(y => { const n = near(y); C.setHSL(0.125 + 0.02 * Math.sin(y * 9), 0.38, 0.45).lerp(D.setHSL(0.07, 0.4, 0.16), n < 0.007 ? 0.75 : 0); if (n >= 0.013 && below(y)) C.lerp(D.set(0xe6dfc4), 0.4); ring(y, n < 0.001 ? 1.13 : n < 0.009 ? 1.08 : 1 - 0.05 * (y + 0.5), C); return y; }).length;
+  ring(0.5, 0.95, C.set(0xd9c48c)); ring(0.498, 0.70, C.set(0xc4a869)); ring(0.46, 0.66, C.set(0x3a2a18)); ring(0.46, 0.001, C.set(0x2a1d10)); const all = rows + 4, w = sides + 1;
+  for (let i = 0; i < all - 1; i++) if (i !== rows - 1) for (let j = 0; j < sides; j++) { const o = i * w + j; idx.push(o, o + w, o + 1, o + 1, o + w, o + w + 1); }
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); g.setIndex(idx); g.computeVertexNormals(); return g;
+}
+// 새끼줄: 세 가닥이 비스듬히 꼬인 무늬. uv.x는 줄을 따라간 거리(한 칸이 꼬임 하나), uv.y는 둘레
+export function ropeMat() {
+  const S = 128, g = board(S, S), b = board(S, S), r = random(33);
+  for (let y = 0; y < S; y++) for (let x = 0; x < S; x++) { const f = ((x + y) / S * 3) % 1, h = Math.sin(Math.PI * f) ** 0.7, k = 0.38 + 0.62 * h; g.fillStyle = `rgb(${196 * k},${160 * k},${104 * k})`; g.fillRect(x, y, 1, 1); b.fillStyle = `rgb(${255 * h},${255 * h},${255 * h})`; b.fillRect(x, y, 1, 1); }
+  for (let i = 0; i < 260; i++) { const x = r() * S, y = r() * S, L = 6 + r() * 16; for (const q of [g, b]) { q.strokeStyle = r() < 0.5 ? 'rgba(250,226,170,.35)' : 'rgba(60,38,16,.35)'; q.lineWidth = 0.8; q.beginPath(); q.moveTo(x, y); q.lineTo(x + L, y - L * 0.55); q.stroke(); } } // 지푸라기 결
+  const map = texture(g, true, true), bumpMap = texture(b, false, true); map.wrapT = bumpMap.wrapT = THREE.RepeatWrapping; return new THREE.MeshStandardMaterial({ map, bumpMap, bumpScale: 3, roughness: 0.95 });
+}
+export function rope(points, radius, fine) { // 늘어진 줄 한 토막. 한 꼬임의 길이는 굵기의 네 배
+  const curve = new THREE.CatmullRomCurve3(points), g = new THREE.TubeGeometry(curve, fine ? 18 : 7, radius, fine ? 9 : 5), uv = g.attributes.uv, L = curve.getLength() / (radius * 4); for (let i = 0; i < uv.count; i++) uv.setX(i, uv.getX(i) * L); return g;
+}
+export function ropeKnot(fine) { // 말뚝을 세 바퀴 감은 매듭과 늘어진 끝. 말뚝 반지름이 1
+  const parts = [-0.55, 0, 0.55].map((y, i) => { const g = new THREE.TorusGeometry(1.24, 0.34, fine ? 8 : 5, fine ? 26 : 12).rotateX(Math.PI / 2 + 0.10 * (i - 1)).translate(0, y, 0), uv = g.attributes.uv; for (let k = 0; k < uv.count; k++) uv.setX(k, uv.getX(k) * 6); return g; }), V = (x, y, z) => new THREE.Vector3(x, y, z);
+  for (const s of [-1, 1]) parts.push(rope([V(1.2, 0.2 * s, 0.4 * s), V(1.75, -0.1, 0.7 * s), V(1.9, -1.4, 0.9 * s), V(1.8, -2.7 - s * 0.4, 1.0 * s)], 0.26, fine)); return mergeGeometries(parts);
 }

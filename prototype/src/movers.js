@@ -35,7 +35,7 @@ function sign(kind) {
   else if (kind === 'bees') { P('M128 84Q196 84 196 142Q196 204 128 206Q60 204 60 142Q60 84 128 84Z', '#f6b21c', 10); P('M98 92V198M128 86V204M158 92V198', null, 15); P('M112 84Q60 20 44 62Q40 96 108 90M144 84Q196 20 212 62Q216 96 148 90', '#ffffff', 8); P('M196 142L226 142', null, 9); }
   else if (kind === 'water') { g.fillStyle = '#eaf7ff'; g.fillRect(0, 0, 256, 256); P('M128 30Q200 116 200 158Q196 224 128 226Q60 224 56 158Q56 116 128 30Z', '#3f9fd6', 10, '#1f5f8a'); P('M88 160Q92 192 122 198', null, 11, '#ffffff'); }
   else { P('M60 196Q110 172 92 138T120 78M150 200Q196 172 176 136T204 76', null, 15, '#3f8fc0'); P('M84 60h88l16 34H68z', '#e8502f', 9); }
-  const worn = STAGE.mood === 'clearDawn' && (skin ??= planks(3, 0x8a5f38, null, 12)); // 비바람에 바랜 널빤지
+  const worn = STAGE.mood?.startsWith('clear') && (skin ??= planks(3, 0x8a5f38, null, 12)); // 비바람에 바랜 널빤지
   if (worn) { g.globalCompositeOperation = 'multiply'; g.globalAlpha = 0.2; g.drawImage(worn.map.image, 0, 0, 256, 256); g.globalAlpha = 1; g.globalCompositeOperation = 'source-over'; for (const x of [16, 240]) for (const y of [16, 240]) P(`M${x} ${y}h.1`, null, 9, '#3a3634'); }
   const map = new THREE.CanvasTexture(c); map.colorSpace = THREE.SRGBColorSpace; map.anisotropy = 8;
   const o = new THREE.Group(), wood = std(worn ? 0xffffff : 0x9a6b3c, { roughness: 0.85, ...(worn ? { ...worn, bumpScale: 3 } : {}) }); add(o, new THREE.CylinderGeometry(0.07, 0.09, 2.5, 10), wood, 0, 0.95, -0.08);

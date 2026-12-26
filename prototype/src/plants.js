@@ -4,12 +4,12 @@
 // 고사리: 잎 전체가 세모꼴이고 세 번 갈라진다. 새순은 돌돌 말려 있다
 import * as THREE from 'three';
 
-const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), UP = V(0, 1, 0), TAU = Math.PI * 2, GOLD = 2.39996;
-const random = seed => () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; }; // 심는 자리의 난수와 섞이지 않게 따로 쓴다
-const between = (r, a, b) => a + (b - a) * r(), mix = (a, b, t) => a.map((v, i) => v + (b[i] - v) * t);
+export const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), UP = V(0, 1, 0), TAU = Math.PI * 2, GOLD = 2.39996;
+export const random = seed => () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; }; // 심는 자리의 난수와 섞이지 않게 따로 쓴다
+export const between = (r, a, b) => a + (b - a) * r(), mix = (a, b, t) => a.map((v, i) => v + (b[i] - v) * t);
 
 // part: [무늬 그림을 쓰는 정도, 꽃 색이 물드는 정도, 빛이 비치는 정도, 거칠기]
-class Builder {
+export class Builder {
   pos = []; uv = []; col = []; part = []; idx = []; nor = [];
   vert(p, n, u, v, c, part) { this.pos.push(p.x, p.y, p.z); this.nor.push(n.x, n.y, n.z); this.uv.push(u, v); this.col.push(...c); this.part.push(...part); return this.pos.length / 3 - 1; }
   grid(rows) { for (let i = 1; i < rows.length; i++) for (let j = 1; j < rows[i].length; j++) { const [a, b, c, d] = [rows[i - 1][j - 1], rows[i - 1][j], rows[i][j], rows[i][j - 1]]; if (a !== b) this.idx.push(a, b, c); if (c !== d) this.idx.push(a, c, d); } }
@@ -27,11 +27,11 @@ class Builder {
   }
 }
 // 줄기를 따라가는 좌표축. lead: 앞면이 향할 쪽
-function frames(points, lead = V(0.01, 1, 0.02), twist = 0) {
+export function frames(points, lead = V(0.01, 1, 0.02), twist = 0) {
   return points.map((p, i) => { const d = points[Math.min(i + 1, points.length - 1)].clone().sub(points[Math.max(i - 1, 0)]).normalize(), side = d.clone().cross(lead); if (side.lengthSq() < 1e-5) side.set(1, 0, 0); side.normalize(); const face = side.clone().cross(d).normalize(), a = twist * i / points.length; if (a) { side.applyAxisAngle(d, a); face.applyAxisAngle(d, a); } return { p, d, side, face }; });
 }
 // 밑에서 시작해 제 무게로 휘는 선. lean: 처음 기울기, sag: 끝까지 가며 더 눕는 정도
-function arc(from, yaw, lean, sag, length, n, power = 1.6) {
+export function arc(from, yaw, lean, sag, length, n, power = 1.6) {
   const out = [from.clone()], p = from.clone();
   for (let i = 1; i <= n; i++) { const a = lean + sag * ((i - 0.5) / n) ** power; p.x += Math.sin(a) * Math.cos(yaw) * length / n; p.z += Math.sin(a) * Math.sin(yaw) * length / n; p.y += Math.cos(a) * length / n; out.push(p.clone()); }
   return out;
@@ -81,9 +81,9 @@ export function grassTufts(fine) {
 }
 
 // ---- 들꽃 ----
-const px = v => v / 1024, LEAF = [0.9, 0.95, 0.75], STEM = [0.13, 0.19, 0.05];
+export const px = v => v / 1024, LEAF = [0.9, 0.95, 0.75], STEM = [0.13, 0.19, 0.05];
 // 무늬 그림의 네모 [x0, y0, x1, y1](위에서 잰 값)을 입힌 휘는 카드
-const card = (b, spine, half, across, [x0, y0, x1, y1], c, part, bow = 0, along = false) => b.sheet(spine, across, (t, u) => ({ x: u * half, z: -bow * u * u * half, slope: -2 * bow * u, u: px(along ? x0 + (x1 - x0) * t : x0 + (x1 - x0) * (u * 0.5 + 0.5)), v: 1 - px(along ? y0 + (y1 - y0) * (u * 0.5 + 0.5) : y1 + (y0 - y1) * t), c: typeof c === 'function' ? c(t, u) : c }), part);
+export const card = (b, spine, half, across, [x0, y0, x1, y1], c, part, bow = 0, along = false) => b.sheet(spine, across, (t, u) => ({ x: u * half, z: -bow * u * u * half, slope: -2 * bow * u, u: px(along ? x0 + (x1 - x0) * t : x0 + (x1 - x0) * (u * 0.5 + 0.5)), v: 1 - px(along ? y0 + (y1 - y0) * (u * 0.5 + 0.5) : y1 + (y0 - y1) * t), c: typeof c === 'function' ? c(t, u) : c }), part);
 function flowerHead(b, r, at, axis, size, open, fine) {
   const e1 = axis.clone().cross(V(0.3, 0.1, 1)).normalize(), e2 = axis.clone().cross(e1), dir = a => e1.clone().multiplyScalar(Math.cos(a)).addScaledVector(e2, Math.sin(a)), n = Math.round(between(r, 18, 22)), seg = fine ? 5 : 3;
   for (let i = 0; i < n; i++) {
@@ -138,7 +138,7 @@ export function ferns(fine) {
 }
 
 // ---- 배추잎, 낙엽 (무늬 그림은 tools/look/veg_tex.py) ----
-const step = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
+export const step = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
 const surface = (b, along, across, f, part) => { b.grid(Array.from({ length: along + 1 }, (_, i) => Array.from({ length: across + 1 }, (_, j) => { const q = f(i / along, j / across * 2 - 1); return b.vert(V(...q.p), UP, ...q.uv, q.c ?? [1, 1, 1], part); }))); const g = b.build(); g.computeVertexNormals(); return g; };
 // 배추 잎 두 가지: [벌어진 겉잎, 오므린 속잎]. 밑동이 원점, +y로 자라고 +z가 포기 바깥쪽이다. 굵은 줄기는 두껍고 가장자리는 물결친다
 export function cabbageLeaves(fine) {

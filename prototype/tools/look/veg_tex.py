@@ -66,11 +66,12 @@ def dead(kind):
         qx, qy, R = r.uniform(-.3, .3), r.uniform(.08, .92), r.uniform(.004, .016); d = np.hypot(x - qx, v - qy) + .012 * (fbm(h, w, 14 * S, 3) - .5); c = c * (1 - .72 * smooth(R, R * .5, d))[..., None]
     c = c + (np.array([.74, .55, .28]) - c) * np.clip(a * .6 + b * .28, 0, 1)[..., None]; H = 5 * (1 - np.exp(-dist / 6)) + 1.0 * (1 - np.exp(-net / 1.5)) + 5 * a + 1.3 * b
     return c, H, leafy | V2
-W = N * S; col, hgt, alp = np.zeros((W, W, 3)), np.zeros((W, W)), np.zeros((W, W))
-def put(x, y, q): c, h, a = q; H, w = h.shape; H = min(H, W - y); col[y:y + H, x:x + w] = c[:H]; hgt[y:y + H, x:x + w] = h[:H]; alp[y:y + H, x:x + w] = a[:H]
-put(0, 0, cabbage()); [put(704 * S, 341 * S * i, dead(i)) for i in range(3)]
-col = np.clip(col, 0, 1); hs = nd.gaussian_filter(hgt, 1.2); gy, gx = np.gradient(hs); k = .8; n = np.dstack([-gx * k, gy * k, np.ones_like(gx)]); n /= np.linalg.norm(n, axis=2, keepdims=True)
-idx = nd.distance_transform_edt(alp < .5, return_distances=False, return_indices=True); col, n = col[tuple(idx)], n[tuple(idx)]
-down = lambda a: a; alp = nd.gaussian_filter(alp, .8); rgba = np.dstack([down(col), down(alp)])
-Image.fromarray((rgba * 255 + .5).astype('u1'), 'RGBA').save(OUT / 'veg.webp', quality=90, exact=True, alpha_quality=95); Image.fromarray(((down(n) * .5 + .5) * 255 + .5).astype('u1')).save(OUT / 'veg_n.webp', quality=88)
-print([(f, (OUT / f).stat().st_size // 1024, 'KB') for f in ('veg.webp', 'veg_n.webp')])
+if __name__ == '__main__':  # gourd_tex.py가 위의 도구만 가져다 쓴다
+    W = N * S; col, hgt, alp = np.zeros((W, W, 3)), np.zeros((W, W)), np.zeros((W, W))
+    def put(x, y, q): c, h, a = q; H, w = h.shape; H = min(H, W - y); col[y:y + H, x:x + w] = c[:H]; hgt[y:y + H, x:x + w] = h[:H]; alp[y:y + H, x:x + w] = a[:H]
+    put(0, 0, cabbage()); [put(704 * S, 341 * S * i, dead(i)) for i in range(3)]
+    col = np.clip(col, 0, 1); hs = nd.gaussian_filter(hgt, 1.2); gy, gx = np.gradient(hs); k = .8; n = np.dstack([-gx * k, gy * k, np.ones_like(gx)]); n /= np.linalg.norm(n, axis=2, keepdims=True)
+    idx = nd.distance_transform_edt(alp < .5, return_distances=False, return_indices=True); col, n = col[tuple(idx)], n[tuple(idx)]
+    down = lambda a: a; alp = nd.gaussian_filter(alp, .8); rgba = np.dstack([down(col), down(alp)])
+    Image.fromarray((rgba * 255 + .5).astype('u1'), 'RGBA').save(OUT / 'veg.webp', quality=90, exact=True, alpha_quality=95); Image.fromarray(((down(n) * .5 + .5) * 255 + .5).astype('u1')).save(OUT / 'veg_n.webp', quality=88)
+    print([(f, (OUT / f).stat().st_size // 1024, 'KB') for f in ('veg.webp', 'veg_n.webp')])
