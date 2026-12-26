@@ -9,6 +9,8 @@ import { base, ground, deck, blendAt, pathX, pathDx, pathYaw, pathDist, iceAt, p
 import { createWater } from './water.js';
 import { grassTufts, wildflowers, ferns, plantMat, cabbageLeaves, deadLeaves, leeks, twigs } from './plants.js';
 import { PAD_TALL, corns, gourd, gourdFlowers, gourdLeaves, gourdStem, gourdVine } from './gourds.js';
+import { farmGate } from './farmyard.js';
+import { sign } from './movers.js';
 import { BUTTERFLIES, bamboo, boardMat, bridgeBoard, jarSkin, planks, rope, ropeKnot, ropeMat, slab, wingSkin } from './crafts.js';
 import { LANE_L, LANE_S0, LANE_W, leafLitter, trackMap } from './traces.js';
 import { pumpkinGeometry } from './pickup.js';
@@ -219,19 +221,7 @@ function farmHazards(scene) {
     const x = pathX(s) + side / n, z = -s + side * pathDx(s) / n;
     g.position.set(x, height(x, z), z); g.rotation.y = pathYaw(s); scene.add(g); return g;
   };
-  const sign = (s, name, mark) => {
-    const g = group(s, 3.6), c = document.createElement('canvas'); c.width = 320; c.height = 224;
-    const ctx = c.getContext('2d');
-    ctx.fillStyle = '#e4a342'; ctx.fillRect(0, 0, 320, 224);
-    ctx.strokeStyle = '#714825'; ctx.lineWidth = 9; ctx.strokeRect(13, 13, 294, 198);
-    ctx.fillStyle = '#4a2b17'; ctx.textAlign = 'center';
-    ctx.font = 'bold 84px sans-serif'; ctx.fillText(mark, 160, 115);
-    ctx.font = 'bold 45px sans-serif'; ctx.fillText(name, 160, 181);
-    const map = new THREE.CanvasTexture(c); map.colorSpace = THREE.SRGBColorSpace;
-    box(g, 0.14, 2.1, 0.14, oak, 0, 1.05, 0);
-    box(g, 1.9, 1.36, 0.1, oak, 0, 1.86, 0);
-    mesh(g, new THREE.PlaneGeometry(1.81, 1.27), new THREE.MeshStandardMaterial({ map }), 0, 1.86, 0.056); mergeParts(g);
-  };
+  const put = (s, kind, name) => { const o = sign(kind, name), g = group(s, 3.6); g.rotation.y -= 0.2; g.add(o); };
   const ducks = parent => {
     oval(parent, [0.56, 0.31, 0.32], cream, -0.08, 0.43, 0);
     oval(parent, [0.29, 0.31, 0.26], cream, 0.25, 0.73, 0);
@@ -243,9 +233,9 @@ function farmHazards(scene) {
     }
   };
   const ticks = STAGE.farmMovers.map(o => {
-    const label = { gate: ['농장 문', '▥'], duck: ['오리 가족', '◆'], log: ['통나무', '●'] };
-    sign(o.s - 10, ...label[o.kind]);
+    put(o.s - 10, o.kind, { gate: '농장 문', duck: '오리 가족', log: '통나무' }[o.kind]);
     if (o.kind === 'gate') {
+      if (THRU) { const g = group(o.s), tick = farmGate(g, d => { const p = group(o.s, d); scene.remove(p); return g.worldToLocal(p.position.clone()); }, FINE); return t => tick(gateOpen(o, t), t); }
       const g = group(o.s);
       const arm = new THREE.Group(); g.add(arm);
       for (const side of [-1, 1]) {
@@ -281,9 +271,9 @@ function farmHazards(scene) {
       log.rotation.set(0, pathYaw(o.s), -p.side / 0.59, 'YXZ');
     };
   });
-  for (const c of STAGE.canals) if (c.sway) sign(c.a - 9, '흔들다리', '≈');
-  for (const [a] of STAGE.fogZones) sign(a - 10, '안개', '≋');
-  for (const [, , a] of STAGE.hills) { sign(a - 26, '곧 내리막', '↘'); sign(a - 10, '급한 내리막', '↘'); }
+  for (const c of STAGE.canals) if (c.sway) put(c.a - 9, 'sway', '흔들다리');
+  for (const [a] of STAGE.fogZones) put(a - 10, 'fog', '안개');
+  for (const [, , a] of STAGE.hills) { put(a - 26, 'down', '곧 내리막'); put(a - 10, 'steep', '급한 내리막'); }
   const density = scene.fog?.density;
   return (t, z) => {
     for (const tick of ticks) tick(t);

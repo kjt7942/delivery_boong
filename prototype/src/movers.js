@@ -15,7 +15,7 @@ export const buildMover = kind => ({ snail, acorn, squirrel, chestnut, snowball 
 
 // 나무 표지판. 그림은 무엇이 나오는지 알려 준다
 let skin;
-function sign(kind) {
+export function sign(kind, name) {
   const c = document.createElement('canvas'); c.width = c.height = 256; const g = c.getContext('2d'), P = (d, fill, w = 0, stroke = '#4a2d14') => { const p = new Path2D(d); if (fill) { g.fillStyle = fill; g.fill(p); } if (w) { g.lineWidth = w; g.strokeStyle = stroke; g.lineCap = g.lineJoin = 'round'; g.stroke(p); } };
   g.fillStyle = '#ffd24a'; g.fillRect(0, 0, 256, 256);
   if (kind === 'snail') { P('M44 190Q90 176 190 186Q214 178 212 130Q236 126 236 148Q234 206 190 208H56Q38 206 44 190Z', '#fff1d0', 9); P('M212 130L202 92M224 128L234 92', null, 9); P('M118 74a56 56 0 1 0 .1 0', '#e2703a', 9); P('M118 156q-30-6-24-32q12-26 40-12q18 20-2 34', null, 9); }
@@ -33,13 +33,26 @@ function sign(kind) {
   else if (kind === 'levee' || kind === 'high') { P('M0 176H256V256H0Z', '#5fa9c8'); for (const x of [26, 62, 198, 232]) P(`M${x} 214V168M${x} 194L${x - 13} 172M${x} 194L${x + 13} 172`, null, 8, '#3f8a2c'); if (kind === 'high') { P('M34 234Q92 226 104 118H152Q164 226 222 234Z', '#a9743f', 9); P('M128 92V34M104 58L128 32L152 58', null, 14, '#d8432a'); } else P('M96 246Q176 190 118 136T138 40', null, 40, '#a9743f'); }
   else if (kind === 'leap') { P('M10 196H92L108 158L30 176ZM246 196H176V214H246Z', '#a9743f', 8); P('M70 128Q138 26 206 146', null, 14, '#d8432a'); P('M176 134L208 150L222 116', null, 14, '#d8432a'); P('M108 226Q124 212 140 226T172 226', null, 9, '#3f8fc0'); }
   else if (kind === 'bees') { P('M128 84Q196 84 196 142Q196 204 128 206Q60 204 60 142Q60 84 128 84Z', '#f6b21c', 10); P('M98 92V198M128 86V204M158 92V198', null, 15); P('M112 84Q60 20 44 62Q40 96 108 90M144 84Q196 20 212 62Q216 96 148 90', '#ffffff', 8); P('M196 142L226 142', null, 9); }
+  else if (kind === 'gate') { P('M40 228V44M216 228V44M24 52H232', null, 22, '#6d4526'); P('M52 176H204M52 206H204M90 168V214M166 168V214', null, 14, '#c23a26'); P('M128 150V88M100 114L128 84L156 114', null, 15, '#2f8a3c'); }
+  else if (kind === 'duck') { P('M34 118Q58 128 74 146Q92 116 124 122Q112 78 148 66Q186 62 188 100Q188 122 172 134Q190 172 160 194Q132 210 92 200Q44 186 34 118Z', '#fff7e5', 9); P('M184 86L222 96Q220 112 186 110Z', '#f18a26', 8); P('M160 92v.1', null, 13); P('M80 154Q104 178 138 160', null, 8); P('M104 206V226M136 206V226', null, 9, '#d66d1e'); P('M202 190a24 20 0 1 0 .1 0M222 172a14 14 0 1 0 .1 0', '#ffd047', 7); }
+  else if (kind === 'log') { P('M88 70L186 92Q214 132 190 186L92 206Z', '#8a5a34', 9); P('M90 68a40 69 0 1 0 .1 0', '#e6bd84', 9); P('M90 94a24 43 0 1 0 .1 0M90 120a9 17 0 1 0 .1 0', null, 7); P('M128 104L184 112M134 144H192M128 178L180 172', null, 6, '#5c3a1e'); P('M206 226H76M100 208L74 226L100 244', null, 11, '#d8432a'); }
+  else if (kind === 'sway') { P('M14 214Q36 200 58 214T102 214T146 214T190 214T242 214', null, 10, '#3f8fc0'); P('M20 60V150M236 60V150', null, 17); P('M20 68Q128 132 236 68', null, 8); P('M20 134Q128 196 236 134', null, 20, '#a9743f'); P('M64 92V152M100 106V164M156 106V164M192 92V152', null, 6); P('M98 58Q128 34 158 58M98 42V60H116M158 42V60H140', null, 9, '#d8432a'); }
+  else if (kind === 'fog') { g.fillStyle = '#8fa5b2'; g.fillRect(0, 0, 256, 256); P('M52 150Q26 150 28 124Q32 102 58 104Q64 66 104 66Q136 66 146 92Q186 80 198 112Q230 112 228 136Q224 152 204 150Z', '#ffffff', 9, '#5d7280'); P('M44 178H176M200 178H216M72 206H92M116 206H220', null, 14, '#ffffff'); }
+  else if (kind === 'down' || kind === 'steep') { const y = kind === 'steep' ? 44 : 96; P(`M20 ${y}H76L236 226H20Z`, '#a9743f', 9); P(`M112 ${y + 2}L208 ${kind === 'steep' ? 158 : 176}M${kind === 'steep' ? '206 116L212 162L166 156' : '204 136L212 180L166 180'}`, null, 16, '#d8432a'); if (kind === 'steep') { P('M62 100V160M62 192v.1', null, 19, '#fff3d6'); } }
   else if (kind === 'water') { g.fillStyle = '#eaf7ff'; g.fillRect(0, 0, 256, 256); P('M128 30Q200 116 200 158Q196 224 128 226Q60 224 56 158Q56 116 128 30Z', '#3f9fd6', 10, '#1f5f8a'); P('M88 160Q92 192 122 198', null, 11, '#ffffff'); }
   else { P('M60 196Q110 172 92 138T120 78M150 200Q196 172 176 136T204 76', null, 15, '#3f8fc0'); P('M84 60h88l16 34H68z', '#e8502f', 9); }
-  const worn = STAGE.mood?.startsWith('clear') && (skin ??= planks(3, 0x8a5f38, null, 12)); // 비바람에 바랜 널빤지
+  const worn = /^(clear|star|honey)/.test(STAGE.mood) && (skin ??= planks(3, 0x8a5f38, null, 12)); // 비바람에 바랜 널빤지
   if (worn) { g.globalCompositeOperation = 'multiply'; g.globalAlpha = 0.2; g.drawImage(worn.map.image, 0, 0, 256, 256); g.globalAlpha = 1; g.globalCompositeOperation = 'source-over'; for (const x of [16, 240]) for (const y of [16, 240]) P(`M${x} ${y}h.1`, null, 9, '#3a3634'); }
   const map = new THREE.CanvasTexture(c); map.colorSpace = THREE.SRGBColorSpace; map.anisotropy = 8;
-  const o = new THREE.Group(), wood = std(worn ? 0xffffff : 0x9a6b3c, { roughness: 0.85, ...(worn ? { ...worn, bumpScale: 3 } : {}) }); add(o, new THREE.CylinderGeometry(0.07, 0.09, 2.5, 10), wood, 0, 0.95, -0.08);
-  add(o, new THREE.BoxGeometry(1.42, 1.42, 0.1), wood, 0, 2.2, 0); add(o, new THREE.PlaneGeometry(1.26, 1.26), std(0xffffff, { map }), 0, 2.2, 0.056); mergeParts(o); return o;
+  const lit = m => std(0xffffff, { map: m, emissive: 0xffffff, emissiveMap: m, emissiveIntensity: !worn ? 0 : /night|storm|rain/i.test(STAGE.mood) ? 0.05 : 0.16 }), up = name ? 0.5 : 0; // 해를 등져도 그림이 보이게 한다
+  const o = new THREE.Group(), wood = std(worn ? 0xffffff : 0x9a6b3c, { roughness: 0.85, ...(worn ? { ...worn, bumpScale: 3 } : {}) }); add(o, new THREE.CylinderGeometry(0.07, 0.09, 2.5 + up, 10), wood, 0, 0.95 + up / 2, -0.08);
+  add(o, new THREE.BoxGeometry(1.42, 1.42, 0.1), wood, 0, 2.2 + up, 0); add(o, new THREE.PlaneGeometry(1.26, 1.26), lit(map), 0, 2.2 + up, 0.056);
+  if (name) { // 그림 밑의 이름표
+    const l = document.createElement('canvas'); l.width = 512; l.height = 128; const q = l.getContext('2d'); if (worn) { q.rotate(-Math.PI / 2); q.drawImage(worn.map.image, 0, 0, 170, 512, -128, 0, 128, 512); q.setTransform(1, 0, 0, 1, 0, 0); q.fillStyle = 'rgba(255,236,200,.62)'; } else q.fillStyle = '#ecd2a2'; q.fillRect(0, 0, 512, 128);
+    q.fillStyle = '#3a2210'; q.textAlign = 'center'; q.textBaseline = 'middle'; q.font = 'bold 78px sans-serif'; q.fillText(name, 256, 68, 480); const text = new THREE.CanvasTexture(l); text.colorSpace = THREE.SRGBColorSpace; text.anisotropy = 8;
+    add(o, new THREE.BoxGeometry(1.72, 0.46, 0.09), wood, 0, 1.24 + up, 0); add(o, new THREE.PlaneGeometry(1.64, 0.4), lit(text), 0, 1.24 + up, 0.05);
+  }
+  mergeParts(o); return o;
 }
 
 const FACE = new Set(['snail', 'squirrel']); // 가는 쪽을 보는 것
