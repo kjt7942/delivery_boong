@@ -75,7 +75,7 @@ function snowKit() {
   // 가지 하나에 빨간 열매 셋
   const twig = [rod(0.017, 0.5, 0x5b3a24).translate(0, 0.16, 0), rod(0.01, 0.22, 0x5b3a24).rotateZ(-0.8).translate(0.07, 0.26, 0)]; for (const [x, y, z] of [[0.17, 0.35, 0], [0.01, 0.43, 0.02], [0.11, 0.24, 0.04]]) twig.push(plain(dye(new THREE.SphereGeometry(0.045, 14, 10).translate(x, y, z), 0xd1261f)));
   stuck.push(...twig.map(g => put(g.rotateZ(0.5), dirs[4], 0.06, 0.4)));
-  const snow = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.72 });
+  const snow = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.72 }); snow.userData.bare = true;
   // 눈 결정: 보는 각도에 따라 점점이 반짝인다
   snow.onBeforeCompile = s => {
     s.vertexShader = 'varying vec3 vSnow;\n' + s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n vSnow = position;');

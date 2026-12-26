@@ -70,6 +70,7 @@ function sprites() {
 }
 const KINDS = { // 칸, 색, 짙기, 크기, 커지는 정도, 중력, 공기 저항, 수명, 속도 방향으로 늘어나는 정도
   dust: { f: 0, c: [0.60, 0.44, 0.30], a: 0.13, s: 0.28, grow: 0.95, g: -0.12, drag: 1.7, life: 1.5, long: 0 },
+  powder: { f: 0, c: [0.86, 0.90, 0.96], a: 0.20, s: 0.22, grow: 0.8, g: 0.7, drag: 1.5, life: 1.1, long: 0 },
   mist: { f: 0, c: [0.80, 0.80, 0.76], a: 0.08, s: 0.30, grow: 0.9, g: 0.5, drag: 1.8, life: 0.8, long: 0 },
   spray: { f: 1, c: [0.80, 0.81, 0.77], a: 0.55, s: 0.21, grow: 0.66, g: 7.5, drag: 0.5, life: 0.75, long: 0.06 },
   drop: { f: 2, c: [0.88, 0.90, 0.88], a: 0.75, s: 0.024, grow: 0, g: 9, drag: 0.1, life: 0.95, long: 0.10 },
@@ -143,6 +144,7 @@ export function createTraces(renderer, scene, map, litter, sunColor, small, prin
   let was = false, debt = 0; stamp.clear();
   const reset = () => { stamp.clear(); spray.clear(); litter?.reset(); for (const w of wheels) { w.last = null; w.wet = w.dirty = 0; } was = false; };
   const rainy = ['rain', 'storm'].includes(STAGE.theme) || STAGE.mood === 'clearMeadow'; // 비 오는 날에는 먼지 대신 물이 튄다
+  const snowy = STAGE.theme === 'snow'; // 눈길에서는 흙먼지 대신 눈가루가 날린다
   return { reset, fit,
     tick(dt, time, sim) {
       const sy = Math.sin(sim.yaw), cy = Math.cos(sim.yaw), v = Math.abs(sim.speed), dir = Math.sign(sim.speed) || 1, rate = dt * 60 * k0; let inWater = 0, frontWater = false; stamp.ahead(-sim.z);
@@ -151,10 +153,10 @@ export function createTraces(renderer, scene, map, litter, sunColor, small, prin
         const step = w.last ? Math.hypot(p[0] - w.last[0], p[1] - w.last[1]) : 0; w.on = on; if (on === 'water') { inWater++; frontWater ||= w.front; w.wet = 1; } else { w.wet *= Math.exp(-step / 5); }
         if (on === 'mud') w.dirty = 1; else w.dirty *= Math.exp(-step / 3.5);
         if (step > 2.5 || !w.last || !grounded || on === 'wood') w.last = p; // 되돌아가거나 건너뛴 자리에는 긋지 않는다
-        else if (step > 0.05) { const deep = { mud: 1, slush: 0.62, dry: rainy ? 0.5 : 0.34, gravel: 0.16, grass: 0.12, water: 0.5 }[on] ?? 0; w.roll += step * dir; stamp.add(w.last, p, w.half * (on === 'mud' ? 1.12 : 1), (w.roll - step * dir) * w.pitch, w.roll * w.pitch, Math.min(1.25, Math.max(deep, w.dirty * 0.6, w.wet * 0.5) * w.press), Math.max(w.wet * 0.9, on === 'mud' ? 0.45 : w.dirty * 0.5), w.style); w.last = p; }
+        else if (step > 0.05) { const deep = { mud: 1, slush: 0.62, dry: snowy ? 0.6 : rainy ? 0.5 : 0.34, gravel: 0.16, grass: 0.12, water: 0.5 }[on] ?? 0; w.roll += step * dir; stamp.add(w.last, p, w.half * (on === 'mud' ? 1.12 : 1), (w.roll - step * dir) * w.pitch, w.roll * w.pitch, Math.min(1.25, Math.max(deep, w.dirty * 0.6, w.wet * 0.5) * w.press), Math.max(w.wet * 0.9, on === 'mud' ? 0.45 : w.dirty * 0.5), w.style); w.last = p; }
         // 흙먼지: 마른 길에서 빠를수록, 뒷바퀴에서 더 난다
         if (rainy && on !== 'water' && on !== 'wood' && v > 2 && Math.random() < rate * clamp(v / 14, 0, 0.5)) spray.emit('drop', w.x + jit(0.15), w.y + 0.06, w.z + jit(0.15), -sim.vx * 0.10 + jit(0.8), 0.8 + v * 0.16 + Math.random(), -sim.vz * 0.10 + jit(0.8), 0.8);
-        if (!rainy && (on === 'dry' || on === 'gravel') && v > 1.2 && w.wet < 0.2 && Math.random() < rate * clamp((v - 1) / 13, 0, 0.6) * (w.front ? 0.35 : 1)) spray.emit('dust', w.x + jit(0.12), w.y + 0.07, w.z + jit(0.12), sim.vx * 0.16 + cy * w.side * 0.3 + jit(0.5), 0.35 + Math.random() * 0.45, sim.vz * 0.16 - sy * w.side * 0.3 + jit(0.5), 0.7 + v * 0.05);
+        if (!rainy && (on === 'dry' || on === 'gravel') && v > 1.2 && w.wet < 0.2 && Math.random() < rate * clamp((v - 1) / 13, 0, 0.6) * (w.front ? 0.35 : 1)) spray.emit(snowy ? 'powder' : 'dust', w.x + jit(0.12), w.y + 0.07, w.z + jit(0.12), sim.vx * 0.16 + cy * w.side * 0.3 + jit(0.5), 0.35 + Math.random() * 0.45, sim.vz * 0.16 - sy * w.side * 0.3 + jit(0.5), 0.7 + v * 0.05);
         if (on === 'mud' && v > 1 && Math.random() < rate * v / 16) spray.emit('clod', w.x, w.y + 0.12, w.z, -sim.vx * 0.12 + cy * w.side * 0.5 + jit(0.9), 1.2 + Math.random() * (0.8 + v * 0.22), -sim.vz * 0.12 - sy * w.side * 0.5 + jit(0.9));
         if (on === 'water' && v > 0.8) { const y = waterY(w.x, w.z), out = 0.7 + v * 0.26; // 바퀴 옆으로 갈라지는 물
           if (Math.random() < rate * clamp(v / 9, 0, 0.75)) spray.emit('spray', w.x + cy * w.side * 0.1, y + 0.05, w.z - sy * w.side * 0.1, sim.vx * 0.35 + cy * w.side * out + jit(0.6), 0.9 + v * 0.22 + Math.random() * 0.6, sim.vz * 0.35 - sy * w.side * out + jit(0.6), 0.55 + v * 0.06, clamp(v / 5, 0.3, 1));

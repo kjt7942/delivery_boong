@@ -71,7 +71,7 @@ const aimBeam = () => { if (!beam) return; const fx = -Math.sin(sim.yaw), fz = -
 
 const hdr = await new HDRLoader().loadAsync(BASE + 'tex/env.hdr');
 hdr.mapping = THREE.EquirectangularReflectionMapping; scene.environment = hdr; scene.environmentIntensity = theme.env;
-if ((theme.rain || theme.dew) && theme.thru) { // 젖은 땅과 차에 노을 사진 대신 이 코스의 흐린 하늘이 비치게 한다
+if ((theme.rain || theme.dew || theme.snow) && theme.thru) { // 젖은 땅과 차에 노을 사진 대신 이 코스의 흐린 하늘이 비치게 한다
   const dome = new THREE.Scene(), soil = new THREE.Mesh(new THREE.CircleGeometry(200, 24).rotateX(-Math.PI / 2).translate(0, -9, 0), new THREE.MeshBasicMaterial({ color: theme.hemi[1] })), pm = new THREE.PMREMGenerator(renderer);
   dome.add(sky, soil); scene.environment = pm.fromScene(dome, 0.02, 0.1, 400).texture; pm.dispose(); scene.add(sky);
 }
