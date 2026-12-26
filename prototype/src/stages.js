@@ -35,7 +35,7 @@ export const STAGES = [
     cargo: [['cabbage', 0, -0.17], ['cucumber', -0.3, 0.29], ['radish', 0.3, 0.29], ['pepper', 0, 0.3], ['eggplant', -0.3, -0.35]],
   },
   {
-    title: '폭풍우 호박밭', intro: '폭풍우를 뚫고 호박 집까지 달려요.<br>바람이 세고, 다리 다섯 개는 좁고 기울었어요.', theme: 'storm',
+    title: '폭풍우 호박밭', intro: '폭풍우를 뚫고 호박 집까지 달려요.<br>바람이 세고, 다리 다섯 개는 좁고 기울었어요.', theme: 'storm', mood: 'clearStorm',
     rough: [[14, 28], [50, 57], [174, 182], [207, 216]], ridge: 0.12, jolt: 1.05,
     goal: 262, climbSlip: 0.2, wind: 3.2, wave: [7.5, 0.05, 2.6, 0.11, 0.3], climb: [88, 112, 3.2], mud: [86, 91, 110, 116], gravel: [12, 18, 28, 34], pond: [58, 64, 74, 81], puddles: [119, 181, 246],
     canals: [{ a: 34, b: 48, half: 1.45, arch: 0.8, bank: 0.08 }, { a: 124, b: 140, half: 1.5, arch: 1, bank: -0.08 }, { a: 154, b: 170, half: 1.4, arch: 0.3, bank: 0.12 }, { a: 186, b: 204, half: 1.35, arch: 1.2, bank: -0.06 }, { a: 220, b: 235, half: 1.35, arch: 0.4, bank: 0.1 }],

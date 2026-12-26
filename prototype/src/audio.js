@@ -42,6 +42,11 @@ export function createAudio() {
     ding(i) { if (ctx) tone([523, 587, 659, 784, 880][i % 5], 0, 0.7, 0.18); },
     arrive() { if (ctx) [392, 523, 659, 784].forEach((f, i) => tone(f, i * 0.13, 1.1, 0.16)); },
     splash() { play('water0', 1, 0.6); play('water2', 0.8, 0.8); },
+    thunder(at, v) { // 천둥: 갈라지는 소리 뒤에 낮게 구르는 소리
+      if (!ctx) return; const len = 3.6, b = ctx.createBuffer(1, ctx.sampleRate * len, ctx.sampleRate), d = b.getChannelData(0); let low = 0;
+      for (let i = 0; i < d.length; i++) { const t = i / ctx.sampleRate; low += (Math.random() * 2 - 1 - low) * 0.02; d[i] = (low * 5 * (0.6 + 0.4 * Math.sin(t * 9 + Math.sin(t * 3.1) * 3)) + (Math.random() * 2 - 1) * 0.10 * Math.exp(-t * 9)) * Math.min(1, t * 40) * Math.exp(-t * 1.25); }
+      const s = ctx.createBufferSource(); s.buffer = b; s.connect(gain(0.55 * v)); s.start(ctx.currentTime + at);
+    },
     bump() { play('wood0', 1, 0.55); if (ctx) tone(95, 0, 0.3, 0.4); },
     drop() { if (ctx) tone(150, 0, 0.25, 0.3); },
   };

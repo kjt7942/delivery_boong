@@ -20,6 +20,7 @@ import { CARS, load, nextStage, store, specOf, lookOf, reward, record, starsOf }
 import { stageHint, downhillHint, rushHint, waterSpotHint, lowWaterHint } from './hints.js';
 import { createMenu, $, el, won, stars } from './menu.js';
 import { createMinimap } from './minimap.js';
+import { BOLT, createStorm } from './storm.js';
 import { REACH, stickInput } from './stick.js';
 
 const params = new URLSearchParams(location.search), BASE = import.meta.env.BASE_URL;
@@ -40,22 +41,22 @@ const sunDir = new THREE.Vector3(...theme.dir).normalize();
 const sun = new THREE.DirectionalLight(theme.sun, theme.sunI); sun.castShadow = true;
 const SH = low ? 1024 : phone ? 2048 : 4096, SW = low || phone ? 25 : 30; sun.shadow.mapSize.set(SH, SH); sun.shadow.bias = -0.0006; sun.shadow.normalBias = 0.05; sun.shadow.radius = 3;
 Object.assign(sun.shadow.camera, { left: -SW, right: SW, top: SW, bottom: -SW, near: 1, far: 140 });
-scene.add(sun, sun.target, new THREE.HemisphereLight(...theme.hemi));
+const hemi = new THREE.HemisphereLight(...theme.hemi); scene.add(sun, sun.target, hemi);
 // 하늘: 해나 달, 흐르는 구름, 별, 안개 너머 먼 언덕 세 겹
 const sky = new THREE.Mesh(new THREE.SphereGeometry(220, 32, 20), new THREE.ShaderMaterial({
-  side: THREE.BackSide, depthWrite: false, uniforms: { uTime, sun: { value: sunDir }, fog: { value: new THREE.Color(FOG) }, top: { value: new THREE.Color(...theme.skyTop) }, sunC: { value: new THREE.Color(theme.sun) }, hill: { value: new THREE.Color(theme.hill) }, cloud: { value: theme.cloud }, star: { value: theme.star ? 1 : 0 }, glow: { value: theme.glow ?? 1 } },
+  side: THREE.BackSide, depthWrite: false, uniforms: { uTime, sun: { value: sunDir }, fog: { value: new THREE.Color(FOG) }, top: { value: new THREE.Color(...theme.skyTop) }, sunC: { value: new THREE.Color(theme.sun) }, hill: { value: new THREE.Color(theme.hill) }, cloud: { value: theme.cloud }, star: { value: theme.star ? 1 : 0 }, glow: { value: theme.glow ?? 1 }, ...(theme.bolt && { bolt: { value: new THREE.Vector3() } }) },
   vertexShader: 'varying vec3 v; void main(){ v=normalize(position); gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.); }',
   fragmentShader: `uniform vec3 sun,fog,top,sunC,hill; uniform float uTime,cloud,star,glow; varying vec3 v;
     float h(vec2 p){ return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453); }
     float n(vec2 p){ vec2 i=floor(p),f=fract(p); f=f*f*(3.-2.*f); return mix(mix(h(i),h(i+vec2(1,0)),f.x),mix(h(i+vec2(0,1)),h(i+vec2(1,1)),f.x),f.y); }
-    float fbm(vec2 p){ float a=.5,s=0.; for(int i=0;i<5;i++){ s+=a*n(p); p=p*2.03+17.; a*=.5; } return s; }
+    float fbm(vec2 p){ float a=.5,s=0.; for(int i=0;i<5;i++){ s+=a*n(p); p=p*2.03+17.; a*=.5; } return s; }${theme.bolt ? '\n' + BOLT : ''}
     void main(){ vec3 d=normalize(v); float s=max(dot(d,sun),0.), y=max(d.y,0.);
       vec3 c=mix(fog, top, smoothstep(.06,.62,y)); float disc=star>.5 ? smoothstep(.9985,.9989,s)*(glow<1. ? 1.1+2.2*smoothstep(.75,.35,fbm(d.xy*62.+3.)) : 2.6) : pow(s,900.)*7.;
       c+=sunC*((pow(s,5.)*.3+pow(s,60.)*.55)*glow+disc);
       if(star>.5){ vec2 g=vec2(atan(d.x,d.z)*60.,d.y*70.), q=fract(g)-.5; float r=h(floor(g)); c+=vec3(.8,.9,1.)*step(.93,r)*(glow<1. ? .42*smoothstep(.30,.0,length(q)) : smoothstep(.12,.0,length(q)))*(.5+.5*sin(uTime*2.+r*400.))*smoothstep(.1,.4,y); }
       vec2 p=d.xz/(y+.16)*1.1+vec2(uTime*.006,0.); float k=fbm(p), m=smoothstep(.62-cloud*.3,.95-cloud*.2,k)*smoothstep(.03,.22,y);
       vec3 lit=mix(fog*1.12+sunC*.12*pow(s,2.), top*.55+fog*.35, smoothstep(.45,.9,fbm(p+sun.xz*.25))); c=mix(c,lit,m*.85);
-      float a=atan(d.x,-d.z);
+      float a=atan(d.x,-d.z);${theme.bolt ? ' c+=lightning(d,a,m);' : ''}
       for(int i=0;i<3;i++){ float f=float(i), r=.115-f*.036+(fbm(vec2(a*(3.+f*2.)+f*9.,f))-.5)*(.13-f*.025); r+=(n(vec2(a*(70.+f*50.),f))-.5)*.006*f;
         c=mix(c, mix(hill,fog,.74-f*.17)+sunC*.05*pow(s,3.), smoothstep(r+.0025,r-.0025,d.y)); }
       gl_FragColor=vec4(mix(c,fog,smoothstep(.02,-.06,d.y)*.7),1.);
@@ -70,6 +71,10 @@ const aimBeam = () => { if (!beam) return; const fx = -Math.sin(sim.yaw), fz = -
 
 const hdr = await new HDRLoader().loadAsync(BASE + 'tex/env.hdr');
 hdr.mapping = THREE.EquirectangularReflectionMapping; scene.environment = hdr; scene.environmentIntensity = theme.env;
+if (theme.rain && theme.thru) { // 젖은 땅과 차에 노을 사진 대신 이 코스의 흐린 하늘이 비치게 한다
+  const dome = new THREE.Scene(), soil = new THREE.Mesh(new THREE.CircleGeometry(200, 24).rotateX(-Math.PI / 2).translate(0, -9, 0), new THREE.MeshBasicMaterial({ color: theme.hemi[1] })), pm = new THREE.PMREMGenerator(renderer);
+  dome.add(sky, soil); scene.environment = pm.fromScene(dome, 0.02, 0.1, 400).texture; pm.dispose(); scene.add(sky);
+}
 const world = await buildWorld(scene, camera, sunDir, theme, low, phone), sim = createSim(specOf(save)), audio = createAudio();
 const ready = new Set(scene.children), tickMovers = buildMovers(scene), tickPaddies = buildPaddies(scene, phone);
 if (theme.snow) for (const o of scene.children) if (!ready.has(o)) snowCover(o); // 나중에 놓은 표지판, 채소, 논둑에도 눈이 쌓인다
@@ -84,6 +89,7 @@ function fitTruck() {
 }
 const post = low ? null : createPost(renderer, scene, camera, sunDir, theme.sun, { touch: phone, sat: theme.sat, ray: theme.ray, soft: theme.soft });
 
+const storm = theme.bolt && createStorm(scene, sky, hemi, audio);
 const traces = world.tracks && createTraces(renderer, scene, world.tracks, world.leaves, new THREE.Color(theme.sun), low || phone, truck.prints); // 1코스: 바퀴 자국, 먼지, 물보라, 낙엽
 
 // 입자: 증기, 흙먼지, 진흙, 물방울을 한 풀에서
@@ -313,7 +319,7 @@ function tick(dt) {
   if (sim.falls > seenFalls) snap(); seenFalls = sim.falls;
   const lost = sim.cargo.length - sim.kept(); if (lost > lostSeen) { audio.drop(); sim.cargo.forEach((c, i) => $('cargo').children[i]?.classList.toggle('lost', c.state === 'lost')); } lostSeen = lost;
   if (sim.phase === 'fail' && $('card').hidden) showFail();
-  tickArrive(dt); tickCamera(time, dt); world.water.tick(-sim.z); world.farmTick(started ? sim.time : 0, sim.z); const seen = world.cull(camera.position.z); tickMovers(started ? sim.time : time, sim.z, sim.crushed); tickPaddies(time, sim); world.air.tick(time, sim.gust, sim.z); audio.update(sim, input.throttle, time, dt); tickHud(dt);
+  tickArrive(dt); tickCamera(time, dt); world.water.tick(-sim.z); world.farmTick(started ? sim.time : 0, sim.z); const seen = world.cull(camera.position.z); tickMovers(started ? sim.time : time, sim.z, sim.crushed); tickPaddies(time, sim); world.air.tick(time, sim.gust, sim.z); storm?.(time); audio.update(sim, input.throttle, time, dt); tickHud(dt);
   sky.position.copy(camera.position);
   // 그림자 텍셀에 맞춰 이동해 떨림을 막는다
   const g = SW * 2 / SH * 8; if (still) still.aim(sim.x, sim.y, sim.z - (SW - 13), seen); else sun.target.position.set(Math.round(sim.x / g) * g, sim.y, Math.round((sim.z - (SW - 13)) / g) * g); sun.position.copy(sun.target.position).addScaledVector(sunDir, 65);

@@ -201,9 +201,9 @@ export function twigs(fine) { // 마디마다 굵어지고 조금씩 꺾인다. 
 }
 
 // 재질 하나로 잎맥 무늬, 꽃 색, 비침, 거칠기를 부위마다 다르게 낸다. light: 잎을 뚫고 나오는 빛을 더하는 셰이더 문장
-export function plantMat({ map, normalMap, sway, light, uTime, uFar, fade, soft, wet }) { // soft: 솜털처럼 가장자리를 번지게 그린다
+export function plantMat({ map, normalMap, sway, light, uTime, uFar, fade, soft, wet, gale }) { // soft: 솜털처럼 가장자리를 번지게 그린다
   const grass = !map, m = new THREE.MeshStandardMaterial({ vertexColors: true, side: THREE.DoubleSide, map: map ?? null, normalMap: normalMap ?? null, alphaTest: grass ? 0 : soft ? 0.03 : 0.42, alphaToCoverage: !grass });
-  m.customProgramCacheKey = () => `plant${sway}${grass}${fade}${soft}${wet}`;
+  m.customProgramCacheKey = () => `plant${sway}${grass}${fade}${soft}${wet}${gale}`;
   m.onBeforeCompile = sh => {
     sh.uniforms.uTime = uTime; sh.uniforms.uFar = uFar;
     sh.vertexShader = 'attribute vec4 part; varying vec4 vPart; varying vec2 vBlade; uniform float uTime, uFar;\n' + sh.vertexShader
@@ -213,7 +213,7 @@ export function plantMat({ map, normalMap, sway, light, uTime, uFar, fade, soft,
         #endif`)
       .replace('#include <begin_vertex>', `#include <begin_vertex>
         #ifdef USE_INSTANCING
-          vec3 ip = instanceMatrix[3].xyz; float gust = sin(uTime*1.6 + ip.x*.5 + ip.z*.4) + .5*sin(uTime*3.7 + ip.x*1.7), bend = ${sway.toFixed(3)} * position.y * position.y;
+          vec3 ip = instanceMatrix[3].xyz; float gust = ${gale ? `${gale.toFixed(2)} * (1. + .55*sin(uTime*2.3 - ip.x*.35 + ip.z*.2) + .35*sin(uTime*5.9 + ip.x*1.7 + ip.z))` : 'sin(uTime*1.6 + ip.x*.5 + ip.z*.4) + .5*sin(uTime*3.7 + ip.x*1.7)'}, bend = ${sway.toFixed(3)} * position.y * position.y;
           transformed.x += gust * bend; transformed.z += .5 * sin(uTime*2.3 + ip.z*1.3 + position.x*5.) * bend; // 잎마다 조금씩 어긋나게 흔들린다
           ${fade ? 'float away = distance(cameraPosition.xz, ip.xz); transformed *= smoothstep(uFar, uFar*.7, away) * smoothstep(.7, 1.9, away); // 렌즈 코앞의 풀은 화면을 가리지 않게 낮춘다' : ''}
         #endif`);

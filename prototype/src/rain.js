@@ -2,14 +2,14 @@
 import * as THREE from 'three';
 
 // 빗줄기: 카메라 둘레 상자를 되풀이한다. 가는 띠라서 가까운 것은 굵고 흐리게, 먼 것은 실처럼 보인다
-export function streaks(scene, uTime, n, rnd) {
+export function streaks(scene, uTime, n, rnd, slant = 0.05) { // slant: 늘 부는 바람에 기운 정도
   const g = new THREE.InstancedBufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(new Float32Array([-1, 0, 0, 1, 0, 0, -1, 1, 0, 1, 1, 0]), 3)); g.setIndex([0, 1, 2, 2, 1, 3]);
   const a = new Float32Array(n * 4); for (let i = 0; i < a.length; i++) a[i] = rnd(); g.setAttribute('seed', new THREE.InstancedBufferAttribute(a, 4)); g.instanceCount = n;
   const gust = { value: 0 }, m = new THREE.Mesh(g, new THREE.ShaderMaterial({
     transparent: true, depthWrite: false, side: THREE.DoubleSide, uniforms: { uTime, gust, tall: { value: 900 } },
     vertexShader: `uniform float uTime, gust, tall; attribute vec4 seed; varying vec2 vQ; varying float vA;
       void main(){ vec3 b=vec3(30.,16.,34.), o=cameraPosition-vec3(15.,7.,31.); float v=21.+seed.w*7.;
-        vec3 fall=normalize(vec3(gust*.16+.05,-1.,.03)), q=seed.xyz*b+fall*uTime*v, w=o+mod(q-o,b); float len=.55+.55*seed.w;
+        vec3 fall=normalize(vec3(gust*.16+${slant.toFixed(3)},-1.,.03)), q=seed.xyz*b+fall*uTime*v, w=o+mod(q-o,b); float len=.55+.55*seed.w;
         vec4 p=viewMatrix*vec4(w,1.), e=viewMatrix*vec4(w-fall*len,1.); float d=-p.z; vec2 s=normalize(vec2(e.y-p.y,p.x-e.x)+1e-5);
         float px=d*2./(projectionMatrix[1][1]*tall), r=max(.0085,px*.55); // 화소보다 가늘면 굵기 대신 옅게 한다
         vec4 c=mix(p,e,position.y); c.xy+=s*position.x*r; vQ=position.xy; vA=min(1.,.0085/(px*.55))*smoothstep(1.4,4.,d)*(1.-smoothstep(20.,31.,d)); gl_Position=projectionMatrix*c; }`,
