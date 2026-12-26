@@ -1,4 +1,4 @@
-"""밭작물과 감나무 무늬 그림: public/tex/crop.webp(색, 투명), crop_n.webp(굴곡). 사용: python tools/look/crop_tex.py
+"""밭작물과 감나무 무늬 그림: public/tex/crop.webp(색, 투명), crop_n.webp(굴곡), kaki.webp, kaki_n.webp(거북등처럼 네모지게 갈라진 감나무 껍질, 사방으로 이어진다). 사용: python tools/look/crop_tex.py
 그림은 2048이고 배치는 1024 기준: 무청 x 0~380 전체 높이(아래가 밑동) / 무 껍질 x 384~640, y 512~1024 / 홍시 껍질 x 384~640, y 0~512 / 감잎 x 644~1024, 위는 푸른 잎, 아래는 단풍 든 잎"""
 import numpy as np
 from PIL import Image
@@ -41,7 +41,7 @@ def radish_skin(): # 위는 푸른 어깨, 아래는 흰 살. 가로로 옅은 �
     put(384, 512, c, np.ones((h, w)), 2.5 * np.sin(v * 70 + 3 * n) * .5 - 3 * k + 2.5 * dirt * fbm(h, w, 5 * S, 9) + 2 * n)
 
 def kaki_skin(): # 홍시: 얇은 껍질 밑이 비치고, 잔점과 뽀얀 분, 꼭지 둘레의 검은 그을음 무늬
-    h, w = 512 * S, 256 * S; yy, xx = np.mgrid[0:h, 0:w]; v = 1 - yy / h; n, m = fbm(h, w, 110 * S, 41), fbm(h, w, 30 * S, 42); t = np.clip(.95 - v + .5 * (n - .5), 0, 1)[..., None]; c = np.array([.95, .44, .075]) * (1 - t) + np.array([.80, .16, .035]) * t
+    h, w = 512 * S, 256 * S; yy, xx = np.mgrid[0:h, 0:w]; v = 1 - yy / h; n, m = fbm(h, w, 110 * S, 41), fbm(h, w, 30 * S, 42); t = np.clip(.95 - v + .5 * (n - .5), 0, 1)[..., None]; c = np.array([.96, .47, .07]) * (1 - t) + np.array([.87, .26, .03]) * t
     r = np.random.default_rng(7); dots = np.zeros((h, w)); dots[r.integers(0, h, 2600), r.integers(0, w, 2600)] = 1; dots = np.clip(nd.gaussian_filter(dots, .9 * S) * 9 * S, 0, 1); c = c + (np.array([.98, .62, .22]) - c) * (.45 * dots)[..., None]
     soot = smooth(.60, .74, fbm(h, w, 46 * S, 44) + .14 * smooth(.6, 1, v)) * smooth(.40, .62, fbm(h, w, 9 * S, 45)); c = c + (np.array([.16, .075, .04]) - c) * (.65 * soot)[..., None]; c = c + (np.array([.93, .74, .60]) - c) * (.17 * smooth(.45, .75, m))[..., None]
     put(384, 0, c, np.ones((h, w)), 2 * n + 1.2 * dots + .8 * soot)
@@ -60,8 +60,19 @@ def kaki_leaf(y0, red): # 넓은 달걀꼴. 곁맥이 가장자리를 따라 활
     spot = smooth(.70, .76, fbm(h, w, 34 * S, 61 + red)); c = c + (np.array([.13, .07, .035]) - c) * (.7 * spot)[..., None]; rim = smooth(.012, 0, inside) * smooth(.45, .6, fbm(h, w, 50 * S, 71 + red)); c = c + (np.array([.30, .16, .07]) - c) * (.8 * rim)[..., None]
     put(644, y0, c, smooth(-.0012, .0012, inside), 6 * puff + 1.2 * net + 2 * v2 + .8 * v3 + 5 * mid + 3 * (n - .5))
 
+def kaki_bark(): # 잘게 갈라진 두꺼운 조각. 세로로 조금 길고, 골은 검고, 마루에는 이끼와 지의류가 앉는다
+    from scipy.spatial import cKDTree
+    w = 1024; r = np.random.default_rng(23); yy, xx = np.mgrid[0:w, 0:w] / w; wave = lambda s, k: sum(np.sin(2 * np.pi * (a * xx + b * yy) + p) for a, b, p in zip(r.integers(-k, k + 1, 9), r.integers(-k, k + 1, 9), r.uniform(0, 6.3, 9))) / 9 * s
+    px, py = xx + wave(.022, 7) + wave(.010, 22), yy + wave(.030, 6) + wave(.012, 20); nx, ny = 11, 7; g = np.stack(np.meshgrid(np.arange(nx), np.arange(ny), indexing='ij'), -1).reshape(-1, 2) + np.array([.5, .5]) + r.uniform(-.36, .36, (nx * ny, 2)); g[:, 1] += (g[:, 0].astype(int) % 2) * .5; g /= [nx, ny]
+    tiles = np.concatenate([g + [i, j] for i in (-1, 0, 1) for j in (-1, 0, 1)]); d, k = cKDTree(tiles * [nx, ny]).query(np.stack([px * nx, py * ny], -1).reshape(-1, 2), k=2, workers=-1); gap = ((d[:, 1] - d[:, 0]) / 2).reshape(w, w); own = (k[:, 0] % len(g)).reshape(w, w)
+    tilef = lambda s, seed: (lambda q: (q - q.min()) / (q.max() - q.min()))(nd.gaussian_filter(np.random.default_rng(seed).random((w, w)), s, mode='wrap')); lift = r.random(len(g))[own]; plate = smooth(.02, .20, gap); n1, n2, n3 = tilef(26, 1), tilef(5, 2), tilef(1.2, 3); fib = nd.gaussian_filter(np.random.default_rng(4).random((w, w)), (16, 1.4), mode='wrap'); fib = (fib - fib.mean()) / fib.std()
+    h = 26 * plate * (.75 + .45 * lift) + 7 * n2 + 1.6 * fib + 3 * n3; c = np.array([.33, .285, .235]) * (.72 + .30 * lift + .26 * (n2 - .5) + .07 * fib)[..., None]; c = c + (np.array([.075, .055, .042]) - c) * (1 - smooth(.0, .15, gap))[..., None] * .92
+    lichen = smooth(.60, .74, n1 * .75 + n2 * .35) * plate; c = c + (np.array([.44, .46, .34]) - c) * (.6 * lichen)[..., None]; gy, gx = np.gradient(nd.gaussian_filter(h, 1, mode='wrap')); m = np.dstack([-gx * .55, gy * .55, np.ones_like(gx)]); m /= np.linalg.norm(m, axis=2, keepdims=True)
+    Image.fromarray((np.clip(c, 0, 1) * 255 + .5).astype('u1')).save(OUT / 'kaki.webp', quality=86); Image.fromarray(((m * .5 + .5) * 255 + .5).astype('u1')).save(OUT / 'kaki_n.webp', quality=86)
+
 if __name__ == '__main__':
+    kaki_bark()
     radish_leaf(); radish_skin(); kaki_skin(); kaki_leaf(0, 0); kaki_leaf(512, 1); gy, gx = np.gradient(nd.gaussian_filter(H, .6 * S)); k = .8 / S * 1.6; n = np.dstack([-gx * k, gy * k, np.ones_like(gx)]); n /= np.linalg.norm(n, axis=2, keepdims=True)
     idx = nd.distance_transform_edt(alp < .5, return_distances=False, return_indices=True); c, n = np.clip(col, 0, 1)[tuple(idx)], n[tuple(idx)]; rgba = np.dstack([c, np.clip(nd.gaussian_filter(alp, .8), 0, 1)])
     Image.fromarray((rgba * 255 + .5).astype('u1'), 'RGBA').save(OUT / 'crop.webp', quality=88, exact=True, alpha_quality=95); Image.fromarray(((n * .5 + .5) * 255 + .5).astype('u1')).save(OUT / 'crop_n.webp', quality=86)
-    print([(f, (OUT / f).stat().st_size // 1024, 'KB') for f in ('crop.webp', 'crop_n.webp')])
+    print([(f, (OUT / f).stat().st_size // 1024, 'KB') for f in ('crop.webp', 'crop_n.webp', 'kaki.webp', 'kaki_n.webp')])

@@ -4,6 +4,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { dye, surface } from './snail.js';
 import { cropGeo, cropTexture } from './crops.js';
 import { fineCrop, hill } from './cropsfine.js';
+import { kakiLeaf, kakiSkin, kakiCalyx, kakiFruit, kakiSplat } from './kaki.js';
 import { STAGE, OBSTACLES, DROP_H, dropAt, partsAt, ground, pathX, pathDx, noise } from './track.js';
 
 const { PI, sin, cos, abs, max } = Math;
@@ -89,7 +90,7 @@ const canopy = surface(6, 4, (u, v) => {
     blend(C(0x557b30), C(0xabb65f), 0.49 * (1 - abs(d)) ** 5 + 0.18 * (1 + cos(28 * u - abs(d) * 3))), v, u];
 });
 
-function tree(scene, cluster, side) {
+function tree(scene, cluster, side, crops) {
   const s = cluster[Math.floor(cluster.length / 2)].s, dx = pathDx(s), n = Math.hypot(1, dx);
   const x = pathX(s) + side * 5.8 / n, z = -s + side * 5.8 * dx / n, y = ground(x, z);
   const g = new THREE.Group(); g.position.set(x, y, z);
@@ -99,6 +100,7 @@ function tree(scene, cluster, side) {
     const start = new THREE.Vector3(...from), end = new THREE.Vector3(...to);
     const mid = start.clone().lerp(end, 0.5); mid.y += r0 * 1.5; mid.x += r0;
     const curve = new THREE.QuadraticBezierCurve3(start, mid, end);
+    const around = max(1, Math.round(r0 * 5)), along = max(1, Math.round(start.distanceTo(end) / 1.6)); // 껍질 무늬를 두르는 횟수
     const axis = new THREE.Vector3(0, 0, 1), normal = new THREE.Vector3(), up = new THREE.Vector3();
     wood.push(surface(steps, sides, (u, v) => {
       const point = curve.getPoint(u), tangent = curve.getTangent(u), a = v * 2 * PI;
@@ -106,6 +108,7 @@ function tree(scene, cluster, side) {
       const grain = 0.5 + 0.5 * sin(a * (sides < 10 ? 4 : 9) + 0.48 * sin(13 * u + 2 * a));
       const r = mix(r0, r1, u) * (1 + 0.21 * grain + 0.07 * cos(3 * a + 4 * u));
       point.addScaledVector(normal, r * cos(a)).addScaledVector(up, r * sin(a));
+      if (crops) return [point.x, point.y, point.z, new THREE.Color().setScalar(1.15 + 0.6 * grain), v * around, u * along];
       return [point.x, point.y, point.z, blend(bark, ridge, 0.16 + 0.55 * grain + 0.17 * noise(u * 11, v * 19)), v, u];
     }));
     return curve;
@@ -137,22 +140,31 @@ function tree(scene, cluster, side) {
       for (let j = 0; j < 8; j++) {
         const r = twig.getPoint(0.26 + 0.102 * j), len = 0.48 + 0.40 * noise(k * 4 + j, i);
         leaves.push(pose(r.x, r.y, r.z, -0.35 + 1.18 * noise(i + j, k), b + (j % 2 ? -0.9 : 0.9), 0.47 * sin(i + j), len).clone());
-        if (j === 3 && (i + k) % 2 === 0) {
+        if (crops ? (j * 3 + i + k) % 7 === 0 : j === 3 && (i + k) % 2 === 0) { // 잎이 진 가지마다 감이 주렁주렁
           limb(r.toArray(), [r.x, r.y - 0.13, r.z], 0.023, 0.014, 2, 5);
           fruits.push(pose(r.x, r.y - 0.33, r.z, 0.13 * sin(i), k, -0.18, 0.23 + 0.11 * noise(i, k)).clone());
         }
       }
     }
   }
-  const trunk = new THREE.Mesh(mergeGeometries(wood), std({ roughness: 0.94, side: THREE.DoubleSide }));
+  if (crops) { // 나무 밑에 떨어진 감잎과 감
+    const lay = (X, Z, lift, ...q) => { const h = ground(X, Z); if (abs(h - y) < 2.4) return pose(X - x, h - y + lift, Z - z, ...q).clone(); };
+    for (let i = 0; i < 60; i++) { const a = i * 2.4 + s, d = 0.8 + 6.2 * Math.sqrt(noise(i * 1.3, s)), m = lay(x + d * cos(a), z + d * sin(a), 0.03, 0.5 * (noise(i, 3) - 0.5), a * 3, 0.5 * (noise(3, i) - 0.5), 0.55 + 0.35 * noise(i, 9)); if (m) leaves.push(m); }
+    for (let i = 0; i < 5; i++) { const a = i * 1.7 + s, d = 1 + 1.3 * noise(i, s + 2), m = lay(x + d * cos(a), z + d * sin(a), 0.2, 0.5 + noise(i, 4), a, 0.7, 0.3); if (m) fruits.push(m); }
+  }
+  const trunk = new THREE.Mesh(mergeGeometries(wood), crops ? crops.bark : std({ roughness: 0.94, side: THREE.DoubleSide }));
   trunk.castShadow = trunk.receiveShadow = true; g.add(trunk);
-  for (const [geo, mat, list, tint] of [
+  const white = i => new THREE.Color().setScalar(0.82 + 0.3 * noise(i, s)), gild = i => new THREE.Color().setRGB(1, 0.8 + 0.35 * noise(i, 4), 0.8 + 0.3 * noise(i, s));
+  for (const [geo, mat, list, tint] of crops ? [
+    ...[0, 1].map(red => [crops.leaf[red], crops.leafMat, leaves.filter((_, i) => (noise(i * 0.7, s) > 0.42) == red), white]),
+    [crops.fruit, crops.fruitMat, fruits, gild],
+  ] : [
     [canopy, std({ side: THREE.DoubleSide }), leaves, i => new THREE.Color().setHSL(0.11 + 0.12 * noise(i, s), 0.46, 0.45 + 0.18 * noise(i, 7))],
     [fruitLow, std({ roughness: 0.38, side: THREE.DoubleSide }), fruits, i => new THREE.Color().setRGB(0.87 + 0.13 * noise(i, s), 0.65 + 0.35 * noise(i, 4), 0.82)],
   ]) {
     const mesh = batch(g, geo, mat, list.length);
     list.forEach((matrix, i) => { mesh.setMatrixAt(i, matrix); mesh.setColorAt(i, tint(i)); });
-    mesh.castShadow = geo === canopy; mesh.computeBoundingSphere();
+    mesh.castShadow = geo === canopy || !!crops; mesh.computeBoundingSphere();
   }
   scene.add(g); return { g, s };
 }
@@ -190,13 +202,14 @@ function shadowAlpha() {
   tex.magFilter = tex.minFilter = THREE.LinearFilter; tex.needsUpdate = true; return tex;
 }
 
-function persimmons(scene) {
+function persimmons(scene, crops) {
   const list = OBSTACLES.filter(o => o.kind === 'persimmon'); if (!list.length) return () => {};
+  if (crops) Object.assign(crops, { leaf: [0, 1].map(red => kakiLeaf(red, crops.fine)), fruit: kakiFruit(crops.fine) });
   const trees = [];
-  for (let i = 0; i < list.length; i += 3) trees.push(tree(scene, list.slice(i, i + 3), i % 2 ? 1 : -1));
-  const skin = wax({ clearcoat: 0.8, sheen: 0.4, sheenColor: C(0xff723a), sheenRoughness: 0.55 });
-  const skinHi = skinGeo(true), sepals = std({ side: THREE.DoubleSide, roughness: 0.91 });
-  const stain = splatGeo(), disc = new THREE.PlaneGeometry(2, 2).rotateX(-PI / 2), alphaMap = shadowAlpha();
+  for (let i = 0; i < list.length; i += 3) trees.push(tree(scene, list.slice(i, i + 3), i % 2 ? 1 : -1, crops));
+  const skin = crops ? crops.fruitMat : wax({ clearcoat: 0.8, sheen: 0.4, sheenColor: C(0xff723a), sheenRoughness: 0.55 });
+  const skinHi = crops ? kakiSkin(28, 40) : skinGeo(true), stalk = crops ? kakiCalyx(9, 6) : calyx, sepals = crops ? crops.fruitMat : std({ side: THREE.DoubleSide, roughness: 0.91 });
+  const stain = crops ? kakiSplat() : splatGeo(), disc = new THREE.PlaneGeometry(2, 2).rotateX(-PI / 2), alphaMap = shadowAlpha();
   const droplet = dye(new THREE.SphereGeometry(1, 10, 5), 0xf86a24), dp = droplet.attributes.position;
   for (let i = 0; i < dp.count; i++) {
     const x = dp.getX(i), taper = 0.88 + 0.49 * x;
@@ -207,11 +220,11 @@ function persimmons(scene) {
   drops.instanceMatrix.setUsage(THREE.DynamicDrawUsage); drops.count = 0;
   const items = list.map(o => {
     const p = dropAt(o, 0), y = ground(p.x, p.z), ripeness = noise(o.s, o.side);
-    const fruit = new THREE.Group(), body = new THREE.Mesh(skinHi, skin.clone()), cap = new THREE.Mesh(calyx, sepals);
-    body.material.color.setRGB(0.88 + 0.12 * ripeness, 0.62 + 0.38 * ripeness, 0.77 + 0.20 * ripeness);
+    const fruit = new THREE.Group(), body = new THREE.Mesh(skinHi, skin.clone()), cap = new THREE.Mesh(stalk, sepals);
+    if (crops) body.material.color.setRGB(1, 0.85 + 0.3 * ripeness, 0.9); else body.material.color.setRGB(0.88 + 0.12 * ripeness, 0.62 + 0.38 * ripeness, 0.77 + 0.20 * ripeness);
     body.castShadow = cap.castShadow = true; fruit.add(body, cap);
     const mark = new THREE.Mesh(disc, new THREE.MeshBasicMaterial({ color: 0x341707, alphaMap, transparent: true, depthWrite: false }));
-    const jam = new THREE.Mesh(stain, wax({ side: THREE.DoubleSide, roughness: 0.21, clearcoat: 0.9, transparent: true, depthWrite: false, forceSinglePass: true }));
+    const jam = new THREE.Mesh(stain, crops ? Object.assign(crops.fruitMat.clone(), { transparent: true, roughness: 0.42, clearcoat: 0.2, envMapIntensity: 0.3, specularIntensity: 0.4 }) : wax({ side: THREE.DoubleSide, roughness: 0.21, clearcoat: 0.9, transparent: true, depthWrite: false, forceSinglePass: true }));
     const d = 0.45, slope = new THREE.Vector3(ground(p.x - d, p.z) - ground(p.x + d, p.z), 2 * d, ground(p.x, p.z - d) - ground(p.x, p.z + d)).normalize();
     mark.position.set(p.x, y + 0.09, p.z); jam.position.set(p.x, y + 0.04, p.z);
     mark.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), slope);
@@ -261,6 +274,6 @@ function persimmons(scene) {
 }
 
 export function buildPlots(scene, crops) {
-  const fields = (STAGE.fields ?? []).map(f => field(scene, f, crops)), drop = persimmons(scene);
+  const fields = (STAGE.fields ?? []).map(f => field(scene, f, crops)), drop = persimmons(scene, crops);
   return (time, z, crushed) => { for (const tick of fields) tick(crushed, z); drop(time, z); };
 }
