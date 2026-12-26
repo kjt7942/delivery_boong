@@ -4,6 +4,7 @@ import { base, STAGE } from './track.js';
 
 // [흐른 시간, 안개 바닥 높이, -, 켜짐]. 모든 재질이 이 배열 하나를 함께 본다
 export const BANK = new Float32Array(4), on = () => BANK[3] > 0;
+export let bankGlsl = ''; // 자기 셰이더로 그리는 웅덩이가 가져다 쓴다
 const f = x => Number(x).toFixed(4), v3 = a => `vec3(${a.map(f).join(',')})`;
 export function fogBank(sky, theme, sunDir) {
   const zones = STAGE.frozen || !theme.thru ? [] : STAGE.fogZones ?? []; if (!zones.length) return;
@@ -19,6 +20,7 @@ export function fogBank(sky, theme, sunDir) {
         if(dens>.002){ float m=clamp((mix(clamp(s0,A,B+10.),clamp(s1,A,B+10.),.4)-s0)/edge,0.,1.); vec3 p=cameraPosition+v*m, w=p*vec3(.20,.42,.20)+vec3(uBank.x*.16,-uBank.x*.05,uBank.x*.09); float puff=bkN(w)*.65+bkN(w*2.3+7.)*.35;
           vec2 hi=max(vec2(p.y,cameraPosition.y+v.y)-uBank.y-1.6-3.2*puff,0.); float low=.6*exp(-hi.x*.34)+.4*exp(-hi.y*.34), tau=.112*L*dens*low*(.62+.76*puff); clear*=exp(-tau*tau); } }`).join('\n')}
       float s=max(dot(rd,${v3(sunDir.toArray())}),0.); return vec4(${v3(warm.toArray())}*(.09*s+.20*pow(s,8.)), 1.-clear); }`;
+  bankGlsl = glsl;
   const C = THREE.ShaderChunk, put = (k, a, b) => { C[k] = C[k].replace(a, b); };
   put('fog_pars_vertex', 'varying float vFogDepth;', 'varying float vFogDepth; varying vec3 vFogV;');
   put('fog_vertex', 'vFogDepth = - mvPosition.z;', 'vFogDepth = - mvPosition.z; vFogV = mvPosition.xyz * mat3(viewMatrix);');
