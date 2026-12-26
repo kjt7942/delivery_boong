@@ -48,7 +48,7 @@ function instanced(scene, geo, mat, mats, { cast = true, receive = true, tint, l
 // 바람 흔들림 + 역광에서 잎이 비치는 효과
 // veins: 잎맥 무늬와 요철을 uv로 그린다
 // 잎 뒤에서 비쳐 나오는 햇빛. 테마에 thru가 있으면 그림자까지 반영한 실제 햇빛 색으로 계산해 그늘진 잎은 빛나지 않는다. 잎 반대쪽 하늘빛도 조금 비친다
-let THRU = 0;
+let THRU = 0, NIGHT = false;
 const thruLight = (old, k) => !THRU ? old : `
       reflectedLight.directDiffuse += diffuseColor.rgb * vec3(1.25,1.1,.5) * (directLight.color * saturate(dot(-geometryNormal, directLight.direction)) + .8 * getHemisphereLightIrradiance(hemisphereLights[0], -geometryNormal)) * RECIPROCAL_PI * ${(THRU * k).toFixed(3)}`;
 // 세밀하게 깎은 식물(plants.js)을 심는다. 모양이 여러 개면 번갈아 쓴다
@@ -111,7 +111,7 @@ function scatter(n, min, max, s0 = -14, s1 = GOAL_S + 26, clear = 9.5) {
 }
 
 export async function buildWorld(scene, camera, sun, theme, low, touch) {
-  THRU = theme.thru ?? 0; FINE = !low && !touch;
+  THRU = theme.thru ?? 0; NIGHT = THRU > 0 && !!theme.star; FINE = !low && !touch;
   if (low || touch) GRASS.value = low ? 26 : 34;
   terrain(scene);
   const water = createWater(scene, camera, uTime, sun, theme, low, touch), [p0, , , p1] = STAGE.pond, mid = (p0 + p1) / 2;
@@ -353,14 +353,19 @@ function air(scene, theme) {
       vec3 w=o+mod(q-o,b); vec4 m=viewMatrix*vec4(w,1.); float d=-m.z; a=smoothstep(1.,4.,d)*smoothstep(11.,6.,d)*(.45+.55*sin(uTime*1.3+position.z*60.)); gl_PointSize=clamp(22./max(d,.1)*(.5+position.x),1.,7.); gl_Position=projectionMatrix*m; }`,
     fragmentShader: 'uniform vec3 c; varying float a; void main(){ float r=length(gl_PointCoord-.5)*2.; gl_FragColor=vec4(c*1.3, a*.55*smoothstep(1.,0.,r)); }',
   });
-  const pts = new THREE.Points(g, mat); pts.frustumCulled = false; scene.add(pts);
+  if (THRU && theme.star) { // 반딧불이: 풀 위를 느리게 떠다니며 저마다 다른 박자로 깜빡인다
+    g.setDrawRange(0, 110); mat.vertexShader = `uniform float uTime; varying float a; void main(){ vec3 b=vec3(30.,6.,30.), o=vec3(cameraPosition.x-15.,cameraPosition.y-5.2,cameraPosition.z-27.), q=position*b+vec3(sin(uTime*.5+position.y*40.)*1.1+sin(uTime*.23+position.x*9.),sin(uTime*.7+position.z*50.)*.4,cos(uTime*.41+position.x*30.)*1.2);
+      vec3 w=o+mod(q-o,b); vec4 m=viewMatrix*vec4(w,1.); float d=-m.z, k=max(0.,sin(uTime*(.8+position.x*.7)+position.z*60.)); a=k*k*k*smoothstep(1.,3.,d)*smoothstep(27.,16.,d); gl_PointSize=projectionMatrix[1][1]*uTall*.16/max(d,.1); gl_Position=projectionMatrix*m; }`.replace('uniform float uTime;', 'uniform float uTime, uTall;');
+    mat.uniforms.uTall = { value: 900 }; mat.fragmentShader = 'uniform vec3 c; varying float a; void main(){ float r=length(gl_PointCoord-.5)*2.; gl_FragColor=vec4(mix(c, vec3(1.,1.,.8), smoothstep(.22,.05,r))*3., a*(smoothstep(.2,.08,r)+.20*pow(max(0.,1.-r),2.5))); }';
+  }
+  const pts = new THREE.Points(g, mat); pts.frustumCulled = false; scene.add(pts); if (mat.uniforms.uTall) pts.onBeforeRender = r => { mat.uniforms.uTall.value = r.domElement.height; };
   const wing = new THREE.CircleGeometry(0.3, 18).scale(1.05, 0.58, 1).rotateZ(0.55).translate(0.27, 0.13, 0), hind = new THREE.CircleGeometry(0.19, 14).scale(1, 0.75, 1).rotateZ(-0.7).translate(0.17, -0.13, 0), geo = mergeGeometries([wing, hind]).rotateX(-Math.PI / 2);
   { const q = geo.attributes.position, a = new Float32Array(q.count * 3); for (let i = 0; i < q.count; i++) a.fill(i === 0 || i === 20 ? 1 : 0.55, i * 3, i * 3 + 3); geo.setAttribute('color', new THREE.BufferAttribute(a, 3)); }
   const wm = new THREE.MeshStandardMaterial({ vertexColors: true, color: isPumpkin() ? 0xf0b040 : 0xf6f3e4, side: THREE.DoubleSide, roughness: 0.8 }), flies = [];
-  const fine = THRU && { wing: new THREE.PlaneGeometry(0.66, 0.66, 6, 6).translate(0.335, 0.02, 0).rotateX(-Math.PI / 2), kinds: BUTTERFLIES.map(k => ({ ...k, mat: new THREE.MeshStandardMaterial({ map: wingSkin(k), color: 0xc2bdae, alphaTest: 0.5, side: THREE.DoubleSide, roughness: 0.75 }), fur: new THREE.MeshStandardMaterial({ color: k.body, roughness: 0.95 }) })) };
+  const fine = THRU && { wing: new THREE.PlaneGeometry(0.66, 0.66, 6, 6).translate(0.335, 0.02, 0).rotateX(-Math.PI / 2), kinds: BUTTERFLIES.map(k => ({ ...k, mat: new THREE.MeshStandardMaterial({ map: wingSkin(k), color: 0xc2bdae, ...(NIGHT && { emissive: 0x46525e, emissiveMap: wingSkin(k) }), alphaTest: 0.5, side: THREE.DoubleSide, roughness: 0.75 }), fur: new THREE.MeshStandardMaterial({ color: k.body, roughness: 0.95 }) })) };
   if (fine) { const p = fine.wing.attributes.position; for (let i = 0; i < p.count; i++) p.setY(i, 0.05 * Math.sin(p.getX(i) * 4)); fine.wing.computeVertexNormals(); }
   for (let i = 0; i < (theme.snow ? 0 : THRU ? 12 : 7); i++) { // 눈 오는 날에는 나비가 없다
-    const kind = fine && fine.kinds[[0, 2, 1, 4, 3, 5, 0, 1, 3, 2, 4, 1][i]];
+    const kind = fine && fine.kinds[(theme.star ? [6, 7, 7, 6, 7, 7, 6, 7, 7, 6, 7, 7] : [0, 2, 1, 4, 3, 5, 0, 1, 3, 2, 4, 1])[i]]; // 밤에는 나방이 난다
     const b = new THREE.Group(), l = new THREE.Mesh(geo, wm), q = new THREE.Mesh(geo, wm); q.scale.x = -1; b.add(l, q, new THREE.Mesh(new THREE.CapsuleGeometry(0.03, 0.3, 3, 6).rotateX(Math.PI / 2), new THREE.MeshStandardMaterial({ color: 0x3a3028 }))); scene.add(b);
     if (fine) { // 털 난 가슴, 마디진 배, 머리, 더듬이
       l.geometry = q.geometry = fine.wing; l.material = q.material = kind.mat; b.scale.setScalar(kind.size); l.castShadow = q.castShadow = true; b.children[2].removeFromParent(); const bit = (g, x, y, z) => { const m = new THREE.Mesh(g, kind.fur); m.position.set(x, y, z); b.add(m); return m; };
@@ -478,7 +483,7 @@ function terrain(scene) {
         diffuseColor.rgb = g * mix(1., .55, vB.w);
         ${icy}`)
       .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
-        roughnessFactor = mix(roughnessFactor, .22, vB.w * smoothstep(.55,.1, br*.8));${THRU ? ' roughnessFactor = mix(roughnessFactor, .95, smoothstep(.985,1., vB.w)); // 물에 잠긴 바닥은 번쩍이지 않는다. 번쩍이면 물 위로 하얗게 비친다\n' : ''} roughnessFactor = mix(roughnessFactor, .07, icy);`)
+        roughnessFactor = mix(roughnessFactor, ${NIGHT ? '.40' : '.22'}, vB.w * smoothstep(.55,.1, br*.8));${THRU ? ' roughnessFactor = mix(roughnessFactor, .95, smoothstep(.985,1., vB.w)); // 물에 잠긴 바닥은 번쩍이지 않는다. 번쩍이면 물 위로 하얗게 비친다\n' : ''} roughnessFactor = mix(roughnessFactor, .07, icy);`)
       .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\n normal = normalize(mix(normal, normalize(vNormal), icy*.93));');
     if (THRU) trodden(sh);
   };
@@ -606,7 +611,8 @@ function smallPlants(scene, sun, dense) {
       diffuseColor.rgb *= 1.9; float up = inverseTransformDirection(normalize(vNormal), viewMatrix).y, gr = dot(diffuseColor.rgb, vec3(.5));
       diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.2,.27,.07)*(.6+gr*1.6), smoothstep(.6,1.05, up + gr*.3)*.6);`);
   };
-  if (big.length) instanced(scene, stoneGeometry(9), rock, big.map(b => mat4(b.x, ground(b.x, b.z) + b.r * 0.32, b.z, range(-0.15, 0.15), rnd() * 6.3, range(-0.15, 0.15), b.r * 1.08)), { tint: (k, i) => k.setHSL(0.1, 0.1, 0.85 + 0.15 * noise(i * 0.9, 2)) });
+  if (big.length && THRU) for (let v = 0; v < 3; v++) instanced(scene, stoneGeometry(FINE ? 13 : 7, v + 4), rock, big.filter((_, i) => i % 3 === v).map((b, i) => mat4(b.x, ground(b.x, b.z) + b.r * 0.32, b.z, range(-0.12, 0.12), rnd() * 6.3, range(-0.12, 0.12), b.r * 1.06)), { tint: (k, i) => k.setHSL(0.09, 0.06 + 0.12 * noise(i * 1.7, v), 0.8 + 0.2 * noise(i * 0.9, 2 + v)) });
+  else if (big.length) instanced(scene, stoneGeometry(9), rock, big.map(b => mat4(b.x, ground(b.x, b.z) + b.r * 0.32, b.z, range(-0.15, 0.15), rnd() * 6.3, range(-0.15, 0.15), b.r * 1.08)), { tint: (k, i) => k.setHSL(0.1, 0.1, 0.85 + 0.15 * noise(i * 0.9, 2)) });
   const pebble = (k, i) => k.setHSL(0.09, 0.12, 0.6 + 0.3 * noise(i * 0.9, 2));
   if (THRU) for (let v = 0; v < 3; v++) instanced(scene, stoneGeometry(FINE ? 5 : 3, v + 1), rock, stones.filter((_, i) => i % 3 === v), { small: true, tint: (k, i) => k.setHSL(0.09, 0.05 + 0.16 * noise(i * 0.7, v), 0.62 + 0.36 * noise(i * 0.9, 2 + v)) });
   else instanced(scene, stone, rock, stones, { small: true, tint: pebble });

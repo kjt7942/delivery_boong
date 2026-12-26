@@ -50,9 +50,9 @@ const sky = new THREE.Mesh(new THREE.SphereGeometry(220, 32, 20), new THREE.Shad
     float n(vec2 p){ vec2 i=floor(p),f=fract(p); f=f*f*(3.-2.*f); return mix(mix(h(i),h(i+vec2(1,0)),f.x),mix(h(i+vec2(0,1)),h(i+vec2(1,1)),f.x),f.y); }
     float fbm(vec2 p){ float a=.5,s=0.; for(int i=0;i<5;i++){ s+=a*n(p); p=p*2.03+17.; a*=.5; } return s; }
     void main(){ vec3 d=normalize(v); float s=max(dot(d,sun),0.), y=max(d.y,0.);
-      vec3 c=mix(fog, top, smoothstep(.06,.62,y)); float disc=star>.5 ? smoothstep(.9985,.9989,s)*2.6 : pow(s,900.)*7.;
+      vec3 c=mix(fog, top, smoothstep(.06,.62,y)); float disc=star>.5 ? smoothstep(.9985,.9989,s)*(glow<1. ? 1.1+2.2*smoothstep(.75,.35,fbm(d.xy*62.+3.)) : 2.6) : pow(s,900.)*7.;
       c+=sunC*((pow(s,5.)*.3+pow(s,60.)*.55)*glow+disc);
-      if(star>.5){ vec2 g=vec2(atan(d.x,d.z)*60.,d.y*70.), q=fract(g)-.5; float r=h(floor(g)); c+=vec3(.8,.9,1.)*step(.93,r)*smoothstep(.12,.0,length(q))*(.5+.5*sin(uTime*2.+r*400.))*smoothstep(.1,.4,y); }
+      if(star>.5){ vec2 g=vec2(atan(d.x,d.z)*60.,d.y*70.), q=fract(g)-.5; float r=h(floor(g)); c+=vec3(.8,.9,1.)*step(.93,r)*(glow<1. ? .42*smoothstep(.30,.0,length(q)) : smoothstep(.12,.0,length(q)))*(.5+.5*sin(uTime*2.+r*400.))*smoothstep(.1,.4,y); }
       vec2 p=d.xz/(y+.16)*1.1+vec2(uTime*.006,0.); float k=fbm(p), m=smoothstep(.62-cloud*.3,.95-cloud*.2,k)*smoothstep(.03,.22,y);
       vec3 lit=mix(fog*1.12+sunC*.12*pow(s,2.), top*.55+fog*.35, smoothstep(.45,.9,fbm(p+sun.xz*.25))); c=mix(c,lit,m*.85);
       float a=atan(d.x,-d.z);
@@ -64,6 +64,9 @@ const sky = new THREE.Mesh(new THREE.SphereGeometry(220, 32, 20), new THREE.Shad
     }`,
 }));
 scene.add(sky);
+// 밤 코스의 전조등. 그림자는 없다
+const beam = theme.beam && !low ? new THREE.SpotLight(0xffd6a0, theme.beam, 26, 0.52, 0.85, 1.25) : null; if (beam) scene.add(beam, beam.target);
+const aimBeam = () => { if (!beam) return; const fx = -Math.sin(sim.yaw), fz = -Math.cos(sim.yaw); beam.position.set(sim.x + fx * 1.15 * SIZE, sim.y + 0.62 * SIZE, sim.z + fz * 1.15 * SIZE); beam.target.position.set(sim.x + fx * 9, sim.y - 0.6, sim.z + fz * 9); };
 
 const hdr = await new HDRLoader().loadAsync(BASE + 'tex/env.hdr');
 hdr.mapping = THREE.EquirectangularReflectionMapping; scene.environment = hdr; scene.environmentIntensity = theme.env;
@@ -301,7 +304,7 @@ function tick(dt) {
     const k = { water: 'water', mud: 'mud', bog: 'mud', slush: 'mud', dry: theme.snow ? 'snow' : 'dust', gravel: theme.snow ? 'snow' : 'dust', ice: 'snow', frozen: 'snow', drift: 'snow' }[sim.surface];
     if (!traces && k && v > 1.5 && Math.random() < v / (k === 'dust' || k === 'snow' ? 16 : 7)) emit(k, truck.wheelAt(Math.random() < 0.5 ? 0 : 1), -sim.vx * 0.1, k === 'dust' ? 0.3 : 2, -sim.vz * 0.1, k === 'dust' ? 0.5 : 1.8);
   }
-  tickParts(dt); traces?.tick(dt, time, sim);
+  tickParts(dt); traces?.tick(dt, time, sim); aimBeam();
   if (STAGE.frozen) for (const p of pools()) if (Math.abs(p.s + sim.z) < 40 && Math.random() < 0.25) emit('steam', { x: pathX(p.s) + jit(3.5), y: puddleY(p.s) + 0.1, z: -p.s + jit(3.5) }, 0, 0.7, 0, 0.3); // 온천에서 김이 난다
   ringT += dt; if (sim.surface === 'water' && v > 0.4 && ringT > 0.22) { ringT = 0; const r = rings.reduce((a, b) => (a.userData.t > b.userData.t ? a : b)); r.userData.t = 0; r.position.x = sim.x; r.position.z = sim.z; }
   for (const r of rings) { r.userData.t += dt; const u = r.userData.t / 1.6; r.visible = u < 1; r.scale.setScalar((0.8 + u * 2.4) * SIZE); r.material.opacity = (traces ? 0.09 : 0.07) * (1 - u); }

@@ -16,7 +16,7 @@ export const STAGES = [
     cargo: [['squash', 0, -0.17], ['zucchini', -0.3, 0.29], ['tomato', 0.3, 0.29], ['pepper', 0, 0.3]],
   },
   {
-    title: '달빛 배추밭', intro: '달이 뜬 배추밭을 지나, 불 꺼진 항아리 집까지<br>돌멩이가 길을 번갈아 막아요. 지그재그로 피해 가세요.', theme: 'night',
+    title: '달빛 배추밭', intro: '달이 뜬 배추밭을 지나, 불 꺼진 항아리 집까지<br>돌멩이가 길을 번갈아 막아요. 지그재그로 피해 가세요.', theme: 'night', mood: 'clearNight',
     goal: 202, wave: [7, 0.046, 2.4, 0.1, 0.5], climb: [94, 116, 3], mud: [90, 95, 113, 119], gravel: [14, 20, 30, 36], pond: [60, 66, 76, 83], puddles: [123, 163],
     canals: [{ a: 40, b: 52, half: 1.6, arch: 0.4, bank: 0 }, { a: 128, b: 144, half: 1.55, arch: 1.1, bank: 0.05 }, { a: 168, b: 181, half: 1.5, arch: 0.3, bank: -0.09 }],
     // rock: 길 한쪽을 막은 돌 줄. open은 비어 있는 쪽(1 오른쪽, -1 왼쪽)

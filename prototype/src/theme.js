@@ -9,6 +9,8 @@ export const THEMES = {
   // 2코스 해 질 녘: 주황 막을 걷고 낮은 햇빛과 보랏빛 그늘을 나눈다
   clearDusk: { fog: 0xcaa48c, fogD: 0.0056, sun: 0xffa562, sunI: 8.8, dir: [0.5, 0.3, -1], skyTop: [0.26, 0.29, 0.5], hemi: [0xa8a6cc, 0x6a4634, 1.0], env: 0.34, exposure: 1.12, cloud: 0.6, hill: 0x7d5f56, glow: 0.5, ray: 0.34, thru: 1, sat: 1.04, soft: 0.005 },
   night: { fog: 0x2b3a5c, fogD: 0.0088, sun: 0xa9c4ff, sunI: 3.2, dir: [-0.35, 0.5, -1], skyTop: [0.015, 0.025, 0.08], hemi: [0x6c86c8, 0x24201c, 1.25], env: 0.22, exposure: 1.1, air: 0xd8ff6a, cloud: 0.3, hill: 0x16233c, star: true },
+  // 3코스 달밤: 짙은 남빛 그늘에 찬 달빛, 전조등과 반딧불만 따뜻하다. beam: 전조등 세기
+  clearNight: { fog: 0x1c2a40, fogD: 0.0072, sun: 0xa8c2f4, sunI: 3.5, dir: [-0.35, 0.5, -1], skyTop: [0.010, 0.021, 0.052], hemi: [0x6480b4, 0x1f1d20, 1.0], env: 0.15, exposure: 1.2, air: 0xc8ff5a, cloud: 0.4, hill: 0x121d33, star: true, glow: 0.35, ray: 0.14, thru: 0.7, sat: 0.9, soft: 0.005, beam: 24 },
   rain: { fog: 0x7f909b, fogD: 0.0115, sun: 0xc9d8e6, sunI: 2.4, dir: [-0.3, 0.6, -1], skyTop: [0.14, 0.18, 0.23], hemi: [0xa9bccd, 0x3a342c, 1.15], env: 0.4, exposure: 1.1, hill: 0x4c6158, cloud: 1, rain: true },
   storm: { fog: 0x3f3d55, fogD: 0.011, sun: 0xb9a8d8, sunI: 2.6, dir: [0.4, 0.45, -1], skyTop: [0.03, 0.03, 0.07], hemi: [0x7f78a8, 0x2c221c, 1.4], env: 0.26, exposure: 1.16, hill: 0x25263a, cloud: 1, rain: true },
   meadow: { fog: 0xcfe3e6, fogD: 0.006, sun: 0xfff0c8, sunI: 6, dir: [-0.5, 0.85, -0.7], skyTop: [0.1, 0.36, 0.85], hemi: [0xbfe0ff, 0x6f6a34, 1.25], env: 0.55, exposure: 1.02, cloud: 0.62, hill: 0x5f9a52 },
