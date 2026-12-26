@@ -4,14 +4,16 @@ import { arc, between, Builder, GOLD, mix, random, TAU, V } from './plants.js';
 import { noise } from './track.js';
 
 const NOISE = `float sHash(vec3 p){ p = fract(p*.1031); p += dot(p, p.zyx+31.32); return fract((p.x+p.y)*p.z); }
-  float sNoise(vec3 p){ vec3 i = floor(p), f = fract(p); f = f*f*(3.-2.*f); return mix(mix(mix(sHash(i),sHash(i+vec3(1,0,0)),f.x),mix(sHash(i+vec3(0,1,0)),sHash(i+vec3(1,1,0)),f.x),f.y),mix(mix(sHash(i+vec3(0,0,1)),sHash(i+vec3(1,0,1)),f.x),mix(sHash(i+vec3(0,1,1)),sHash(i+vec3(1,1,1)),f.x),f.y),f.z); }\n
+  uniform highp sampler3D tSpeck; float sNoise(vec3 p){ vec3 i = floor(p), f = fract(p); f = f*f*(3.-2.*f); return textureLod(tSpeck, (i+f+.5)/64., 0.).r; }\n
   float sCrack(vec2 p){ vec2 i = floor(p), f = fract(p); float a = 9., b = 9.; for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) { vec2 g = vec2(x, y); float d = length(g + vec2(sHash(vec3(i+g, 1.)), sHash(vec3(i+g, 8.))) - f); if (d < a) { b = a; a = d; } else b = min(b, d); } return b - a; }
 `;
+// 얼룩과 알갱이의 난수. 화소마다 셈하지 않고 미리 채운 입체 그림에서 읽는다
+const speck = { value: (() => { const r = random(6151), t = new THREE.Data3DTexture(Uint8Array.from({ length: 64 ** 3 }, () => r() * 256), 64, 64, 64); t.format = THREE.RedFormat; t.minFilter = t.magFilter = THREE.LinearFilter; t.wrapS = t.wrapT = t.wrapR = THREE.RepeatWrapping; t.unpackAlignment = 1; t.needsUpdate = true; return t; })() };
 // amount: 덮이는 정도의 식(sUp은 위를 보는 정도, sN은 얼룩). cap: 돌처럼 단단한 것 위에 도톰하게 부풀리는 두께
 export const DEPTH = { k: 0 }; // 두텁게 쌓인 눈의 두께(theme.deep). 0이면 얇게 덮인 눈
 export function snowLayer(sh, amount, cap) {
   const deep = DEPTH.k > 0, dug = deep && sh.fragmentShader.includes('vec3 dig'); // 두터운 눈은 매끈하고, 바퀴 자국은 눈에 파인 골로 보인다
-  sh.vertexShader = 'varying vec3 vCover;\n' + sh.vertexShader.replace('#include <project_vertex>', `{ vec3 sUpL = vec3(0., 1., 0.); float sSize = 1.; vec4 sw = vec4(transformed, 1.);
+  sh.uniforms.tSpeck = speck; sh.vertexShader = 'varying vec3 vCover;\n' + sh.vertexShader.replace('#include <project_vertex>', `{ vec3 sUpL = vec3(0., 1., 0.); float sSize = 1.; vec4 sw = vec4(transformed, 1.);
     #ifdef USE_INSTANCING
       sSize = length(instanceMatrix[1].xyz); sUpL = normalize(sUpL * mat3(instanceMatrix));
     #endif
@@ -59,7 +61,7 @@ export const pileMat = pile;
 // 잎이 진 가느다란 나뭇가지. 밑동에서 여러 대가 올라와 두 번 갈라진다. 높이 약 1
 const BARK = [[0.15, 0.075, 0.05], [0.13, 0.095, 0.07], [0.20, 0.10, 0.06]], WOODY = [0, 0, 0, 0.86];
 export function bareTwigs(b, r, n, level, { tall = 1, thick = 0.014, spread = 0.3, laid = 0, at = 0.06 } = {}) {
-  const seg = [4, 8, 13][level], sides = [3, 4, 6][level], branch = (from, yaw, lean, sag, L, R, deep, tone) => {
+  const seg = [2, 8, 13][level], sides = [3, 4, 6][level], branch = (from, yaw, lean, sag, L, R, deep, tone) => {
     const line = laid ? arc(from, yaw, lean, sag * 0.3, L, seg) : arc(from, yaw, lean, sag, L, seg), k1 = between(r, 0.8, 1.25);
     for (let i = 1; i < line.length; i++) { const w = R * 1.1 * (i % 2 ? 1 : -1); line[i].x += w * Math.sin(yaw); line[i].z -= w * Math.cos(yaw); if (laid) line[i].y = Math.max(0.03, line[i].y * 0.35 + 0.03); } // 마디마다 살짝 꺾인다
     b.tube(line, t => R * (1 - 0.78 * t) * (1 + 0.12 * Math.max(0, Math.cos(t * TAU * 5)) ** 8), sides, t => mix(tone, [0.30, 0.17, 0.11], t * 0.6).map(v => v * k1), WOODY);

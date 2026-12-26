@@ -4,7 +4,7 @@ import { HDRLoader } from 'three/addons/loaders/HDRLoader.js';
 import { createSim, autopilot, SIZE } from './sim.js';
 import { createTraces } from './traces.js';
 import './install.js';
-import { fogAt, pools, puddleY, pathX, bypassDist, height, GOAL_S, HOUSE, STAGE, CM_PER_UNIT, WATER_Y, clamp, setStage, roughAt } from './track.js';
+import { fogAt, pathX, bypassDist, height, GOAL_S, HOUSE, STAGE, CM_PER_UNIT, WATER_Y, clamp, setStage, roughAt } from './track.js';
 import { STAGES } from './stages.js';
 import { THEMES } from './theme.js';
 import { buildWorld, snowCover, uTime } from './world.js';
@@ -304,11 +304,14 @@ function tickArrive(dt) {
 }
 
 const goalPos = new THREE.Vector3(HOUSE.x, height(HOUSE.x, HOUSE.z) + 7.6, HOUSE.z), pr = new THREE.Vector3();
+let mapKey = '', mapBox;
 function tickHud(dt) {
   const drive = started && sim.phase === 'drive', W = innerWidth, H = innerHeight;
   pr.copy(goalPos).project(camera); if (pr.z > 1) { pr.x *= -1; pr.y = 0.8; }
-  $('pin').hidden = !drive; 
-  $('pin').style.transform = `translate(${clamp((pr.x * 0.5 + 0.5) * W, 44, W - 130)}px, ${clamp((0.5 - pr.y * 0.5) * H, 156, H * 0.4)}px)`; $('hud').hidden = sim.phase === 'arrive';
+  $('pin').hidden = !drive;
+  const key = `${W},${H},${$('minimap').hidden},${document.body.className}`; if (key !== mapKey) { mapKey = key; mapBox = $('minimap').getBoundingClientRect(); } // 미니맵 자리는 화면이 바뀔 때만 다시 잰다
+  const py = clamp((0.5 - pr.y * 0.5) * H, 156, H * 0.4), beside = mapBox.width && py - 19 < mapBox.bottom && py + 19 > mapBox.top, west = mapBox.left < W / 2; // 집까지 거리 표시는 미니맵을 가리지 않는다
+  $('pin').style.transform = `translate(${clamp((pr.x * 0.5 + 0.5) * W, beside && west ? mapBox.right + 25 : 44, beside && !west ? mapBox.left - 136 : W - 130)}px, ${py}px)`; $('hud').hidden = sim.phase === 'arrive';
   $('dist').textContent = `${Math.max(0, Math.round((GOAL_S + sim.z) * CM_PER_UNIT))} cm`;
   $('steam').querySelector('i').style.transform = `scaleX(${sim.steam / 100})`; $('steam').classList.toggle('low', sim.steam < 25);
   const go = clamp(-sim.z / GOAL_S, 0, 1) * 100; $('track').querySelector('.done').style.width = $('track').querySelector('b').style.left = `${go}%`;
@@ -357,7 +360,6 @@ function tick(dt) {
   }
   if (STAGE.frozen && theme.thru && sim.bee !== null) { boulder ??= scene.getObjectByName('avalanche'); for (let i = 0; i < 2; i++) if (Math.random() < 0.8) emit('snow', { x: boulder.position.x + jit(1.6), y: boulder.position.y + 0.2 + Math.random() * 0.5, z: boulder.position.z + 0.9 }, 0, 1.5, 1.2, 1.8); } // 큰 눈덩이가 구르며 눈을 피워 올린다
   tickParts(dt); traces?.tick(dt, time, sim); aimBeam();
-  if (STAGE.frozen) for (const p of pools()) if (Math.abs(p.s + sim.z) < 40 && Math.random() < 0.25) emit('steam', { x: pathX(p.s) + jit(3.5), y: puddleY(p.s) + 0.1, z: -p.s + jit(3.5) }, 0, 0.7, 0, 0.3); // 온천에서 김이 난다
   ringT += dt; if (sim.surface === 'water' && v > 0.4 && ringT > 0.22) { ringT = 0; const r = rings.reduce((a, b) => (a.userData.t > b.userData.t ? a : b)); r.userData.t = 0; r.position.x = sim.x; r.position.z = sim.z; }
   for (const r of rings) { r.userData.t += dt; const u = r.userData.t / 1.6; r.visible = u < 1; r.scale.setScalar((0.8 + u * 2.4) * SIZE); r.material.opacity = (traces ? 0.09 : 0.07) * (1 - u); }
   if (sim.fall > 0 && !wasFall) { STAGE.frozen ? audio.bump() : audio.splash(); for (let i = 0; i < 26; i++) emit(STAGE.frozen ? 'snow' : 'water', { x: sim.x, y: sim.y + 0.3, z: sim.z }, 0, 3.4, 0, 3.4); } wasFall = sim.fall > 0;
@@ -391,5 +393,5 @@ function frame(now) {
 }
 const game = window.__game = { scene, camera, sim, renderer, post, tick, draw, snap, start, menu, fps: 0 };
 if (still) sortCasters(scene);
-snap(); renderer.setRenderTarget(post ? post.light.target : null); await renderer.compileAsync(scene, camera); renderer.setRenderTarget(null); // 셰이더 수십 개를 한꺼번에 준비한다. 하나씩 하면 첫 화면이 10초 넘게 멈춘다
+snap(); if (renderer.extensions.has('KHR_parallel_shader_compile')) { renderer.setRenderTarget(post ? post.light.target : null); await renderer.compileAsync(scene, camera); renderer.setRenderTarget(null); } // 셰이더 수십 개를 한꺼번에 준비한다. 하나씩 하면 첫 화면이 10초 넘게 멈춘다
 document.body.classList.add('ready'); vegs('cargo'); if (auto || params.has('go')) start(); else if (params.has('courses')) openMenu('map'); requestAnimationFrame(frame);

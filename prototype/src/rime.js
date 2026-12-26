@@ -26,7 +26,7 @@ export function frostMat() {
   return m;
 }
 function grow(seed, level, shrub) {
-  const r = random(seed), b = new Builder(), pos = [], nor = [], uv = [], idx = [], seg = [3, 5, 7][level], sides = [3, 5, 8][level], heart = V(0, shrub ? 0.3 : 0.55, 0), thin = level ? 1 : 0.5;
+  const r = random(seed), b = new Builder(), pos = [], nor = [], uv = [], idx = [], seg = [2, 5, 7][level], sides = [3, 5, 8][level], heart = V(0, shrub ? 0.3 : 0.55, 0), thin = level ? 1 : 0.5;
   const card = (p, d, size) => {
     const side = d.clone().cross(V(between(r, -1, 1), between(r, -1, 1), between(r, -1, 1))).normalize().multiplyScalar(size * 0.5), tip = p.clone().addScaledVector(d, size), k = Math.floor(r() * 4), u0 = (k % 2) * 0.5 + 0.004, v0 = k >> 1 ? 0.004 : 0.504, n = p.clone().sub(heart).normalize().addScaledVector(UP, 0.7).normalize(), o = pos.length / 3;
     for (const [q, s, u, v] of [[p, -1, 0, 0], [p, 1, 1, 0], [tip, 1, 1, 1], [tip, -1, 0, 1]]) { pos.push(q.x + side.x * s, q.y + side.y * s, q.z + side.z * s); nor.push(n.x, n.y, n.z); uv.push(u0 + u * 0.492, v0 + v * 0.492); } idx.push(o, o + 1, o + 2, o, o + 2, o + 3);

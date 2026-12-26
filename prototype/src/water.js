@@ -4,6 +4,7 @@ import { DEPTH } from './winter.js';
 import { Reflector } from 'three/addons/objects/Reflector.js';
 import { base, ground, pathX, STAGE } from './track.js';
 import { RINGS } from './rain.js';
+import { SPRING } from './spa.js';
 import { BANK, bankGlsl } from './fogbank.js';
 
 export function createWater(scene, camera, uTime, sunDir, theme, low, touch, tread) { // tread: 언 물 위에 바퀴 자국을 찍는 것
@@ -28,9 +29,15 @@ export function createWater(scene, camera, uTime, sunDir, theme, low, touch, tre
       if (cold) m.material.userData.snow = 'max(smoothstep(' + (DEPTH.k ? '.25,.33' : '.50,.58') + ',sNoise(vCover*.62)*.72+sNoise(vCover*1.9)*.28)*.95, .85*smoothstep(.035,.008,sCrack(vCover.xz*.42 + .10*sNoise(vCover*2.)))*smoothstep(.36,.5,sNoise(vCover*.9+5.)))' + (tread ? '*(1.-1.85*smoothstep(.03,.18,-dent)) + .85*smoothstep(.03,.18,-dent)' : ''); // 바람에 쓸린 눈이 군데군데 남고 흰 금이 갔다
       if (cold && theme.thru) m.material.onBeforeCompile = sh => { sh.fragmentShader = sh.fragmentShader.replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\n reflectedLight.directSpecular *= .3; // 낮은 해와 달이 얼음을 하얗게 태우지 않게'); };
       if (cold && tread) tread.treadable(m.material);
+      const spa = theme.thru && STAGE.frozen && !cold; if (spa) { m.material.userData.bare = true; m.material.color.set(0xffffff); m.material.opacity = 1; m.material.envMapIntensity = 0.7; m.material.roughness = 0.35; }
       const shore = theme.thru && !cold; // 얕아지며 스러지는 물가
       if (wet || shore) m.material.onBeforeCompile = sh => { sh.uniforms.uTime = uTime;
       if (shore) { sh.vertexShader = 'attribute float depth; varying float vD;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n vD = depth;'); sh.fragmentShader = 'varying float vD;\n' + sh.fragmentShader.replace('#include <color_fragment>', '#include <color_fragment>\n diffuseColor.rgb *= mix(1.7, 1., smoothstep(.0,.25,vD)); diffuseColor.a *= smoothstep(.0,.075,vD) * mix(.75,1.2,smoothstep(.05,.45,vD));').replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\n reflectedLight.directSpecular *= .3;'); } // 낮은 해가 웅덩이를 하얗게 태우지 않게
+      if (spa) { sh.vertexShader = 'varying vec3 vS;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n vS = (modelMatrix * vec4(position, 1.)).xyz;'); // 옥빛 온천: 뽀얗고, 군데군데 거품이 올라온다
+        sh.fragmentShader = 'uniform float uTime; varying vec3 vS;' + SPRING + '\n' + sh.fragmentShader.replace('diffuseColor.rgb *= mix(1.7, 1., smoothstep(.0,.25,vD)); diffuseColor.a *= smoothstep(.0,.075,vD) * mix(.75,1.2,smoothstep(.05,.45,vD));', `float sfar = distance(cameraPosition, vS); vec3 bub = sfar < 24. ? spaBubbles(vS.xz, uTime)*smoothstep(24.,14.,sfar)*smoothstep(.04,.14,vD) : vec3(0.);
+ diffuseColor.rgb = mix(vec3(.50,.62,.55), vec3(.19,.46,.44), smoothstep(.02,.34,vD)) + bub.z*vec3(.42,.42,.38); diffuseColor.a = smoothstep(.0,.05,vD)*mix(.80,.97,smoothstep(.04,.2,vD));`)
+          .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n totalEmissiveRadiance += diffuseColor.rgb*vec3(.06,.20,.18); // 노을 아래서도 옥빛이 남는다')
+          .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\n normal = normalize(normal + (viewMatrix*vec4(bub.x, 0., bub.y, 0.)).xyz*.45);'); }
       if (calm) sh.fragmentShader = sh.fragmentShader.replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\n reflectedLight.directSpecular *= .10; // 넓은 논물은 하늘만 비추고 해에 하얗게 타지 않는다');
       if (!wet) return; sh.vertexShader = 'varying vec3 vW;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n vW = (modelMatrix * vec4(position, 1.)).xyz;');
       sh.fragmentShader = 'uniform float uTime; varying vec3 vW;' + RINGS + '\n' + sh.fragmentShader.replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\n { float far = distance(cameraPosition, vW); if (far < 26.) { vec2 q = rainRings(vW.xz, uTime) * .30 * (1. - smoothstep(12., 26., far)); normal = normalize(normal + (viewMatrix * vec4(q.x, 0., q.y, 0.)).xyz); } }'); };
@@ -38,7 +45,7 @@ export function createWater(scene, camera, uTime, sunDir, theme, low, touch, tre
       m = new Reflector(geo, { textureWidth: touch ? 512 : 1024, textureHeight: touch ? 288 : 576, clipBias: 0.003, multisample: 0, shader: {
         name: 'Pond', uniforms: { color: { value: null }, tDiffuse: { value: null }, textureMatrix: { value: null }, tN: { value: null }, uTime: { value: 0 }, sun: { value: null }, sunC: { value: null }, fogC: { value: null }, fogD: { value: 0 }, uBank: { value: BANK }, ...(cold && tread && { tTrack: { value: null }, tWay: { value: null } }) },
         vertexShader: (cold && tread ? '#define TREAD\nuniform sampler2D tWay; varying vec2 vLane;\n' : '') + 'attribute float depth; uniform mat4 textureMatrix; varying vec4 vR; varying vec3 vW; varying float vD; void main(){ vD=depth; vR=textureMatrix*vec4(position,1.); vec4 w=modelMatrix*vec4(position,1.); vW=w.xyz; gl_Position=projectionMatrix*viewMatrix*w;' + (cold && tread ? ` float ts=clamp(-w.z,0.,${tread.last.toFixed(1)}), ti=floor(ts); vLane=vec2(w.x-mix(texelFetch(tWay,ivec2(int(ti),0),0).r,texelFetch(tWay,ivec2(int(ti)+1,0),0).r,ts-ti),-w.z);` : '') + ' }',
-        fragmentShader: `${cold && tread ? '#define TREAD\nuniform sampler2D tTrack; varying vec2 vLane;\n' : ''}${wet ? '#define RAIN\n' + RINGS : ''}${cold ? '#define FROZEN\n' + (theme.thru ? '#define CLEARICE\n' : '') : STAGE.frozen ? '#define SPA\n' : ''}${calm ? '\n#define CALM\n' : ''}\nconst vec3 DAY = vec3(${(theme.ice ?? [1, 1, 1]).map(v => v.toFixed(2))});\nuniform sampler2D tDiffuse,tN; uniform float uTime,fogD; uniform vec3 sun,sunC,fogC; varying vec4 vR; varying vec3 vW; varying float vD;${bankGlsl}
+        fragmentShader: `${cold && tread ? '#define TREAD\nuniform sampler2D tTrack; varying vec2 vLane;\n' : ''}${wet ? '#define RAIN\n' + RINGS : ''}${cold ? '#define FROZEN\n' + (theme.thru ? '#define CLEARICE\n' : '') : STAGE.frozen ? '#define SPA\n' + SPRING : ''}${calm ? '\n#define CALM\n' : ''}\nconst vec3 DAY = vec3(${(theme.ice ?? [1, 1, 1]).map(v => v.toFixed(2))});\nuniform sampler2D tDiffuse,tN; uniform float uTime,fogD; uniform vec3 sun,sunC,fogC; varying vec4 vR; varying vec3 vW; varying float vD;${bankGlsl}
           vec2 h22(vec2 p){ return fract(sin(vec2(dot(p,vec2(127.1,311.7)),dot(p,vec2(269.5,183.3))))*43758.5453); }
           float crack(vec2 p){ vec2 i=floor(p), f=fract(p); float a=9., b=9.; for(int y=-1;y<=1;y++) for(int x=-1;x<=1;x++){ vec2 g=vec2(x,y); float d=length(g+h22(i+g)-f); if(d<a){ b=a; a=d; } else b=min(b,d); } return b-a; }
           void main(){
@@ -79,11 +86,14 @@ export function createWater(scene, camera, uTime, sunDir, theme, low, touch, tre
             vec3 refl=min(texture2D(tDiffuse, vR.xy/vR.w + w*.055).rgb, vec3(3.));
             float F=.2+.8*(.05+.95*pow(1.-max(dot(n,v),0.),3.));
             vec3 bed=mix(vec3(.16,.105,.055), vec3(.035,.045,.035), smoothstep(.1,.9,vD));
+            #ifdef SPA
+            vec3 bub=dc<30. ? spaBubbles(vW.xz,uTime)*smoothstep(30.,18.,dc)*smoothstep(.04,.14,vD) : vec3(0.); n=normalize(n+vec3(bub.x,0.,bub.y)*.35);
+            #endif
             #ifdef CALM
             bed=mix(vec3(.20,.135,.075), vec3(.085,.060,.034), smoothstep(.1,.6,vD)+w.y*2.);
             #endif
             #ifdef SPA
-            bed=mix(vec3(.30,.42,.38), vec3(.05,.34,.38), smoothstep(.05,.5,vD)); // 온천은 맑은 옥빛
+            bed=mix(vec3(.48,.60,.54), vec3(.18,.45,.43), smoothstep(.02,.34,vD)) + bub.z*vec3(.42,.42,.38); F=min(F*.62,.6); // 온천은 뽀얀 옥빛
             #endif
             float g=pow(max(dot(reflect(-v,normalize(vec3(w.x*.55,1.,w.y*.55))),sun),0.),260.);
             vec3 c=mix(bed,refl,clamp(F*1.15,0.,.92))+sunC*g*.9;

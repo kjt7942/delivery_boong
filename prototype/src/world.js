@@ -27,6 +27,8 @@ import { boughs, fallenLeaves, leafFall, mushrooms, sheaves, silverGrass, trunks
 import { fallenNuts } from './rollers.js';
 import { snowmen } from './snowman.js';
 import { frostMat, rimeShrubs, rimeTrees } from './rime.js';
+import { packer } from './pack.js';
+import { steam } from './spa.js';
 import { greenMat, snowBush, snowFir } from './snowwood.js';
 import { berries, cushion, DEPTH, pileMat, snowLayer } from './winter.js';
 
@@ -154,12 +156,12 @@ export async function buildWorld(scene, camera, sun, theme, low, touch) {
   smallPlants(scene, sun, low || touch ? 1 : 1.7); litter(scene, theme.autumn ? 3.2 : DEPTH.k ? 0.3 : 1); if (AUTUMN) (theme.oak ? oakGrove : chestnutGrove)(scene); else if (theme.oak) oaks(scene); if (!theme.snow) flowers(scene, sun); else if (SNOW) winterPlants(scene, theme.snowman); if (DEPTH.k) snowWoods(scene);
   await scans(scene, sun);
   if (WET) scene.traverse(o => { const m = o.material; if (o.isMesh && m?.isMeshStandardMaterial && !m.userData.dry && m.roughness > 0.45 && !m.transparent) { m.userData.dry = true; m.roughness = Math.max(0.62, m.roughness * 0.7); m.color.multiplyScalar(RAIN ? 0.84 : 0.92); } }); // 비에 젖으면 짙어지고 번들거린다
-  if (THRU && theme.vineyard) vineyard(scene);
+  if (THRU && theme.vineyard) vineyard(scene); if (SNOW && STAGE.frozen) hotSprings(scene, theme);
   const lamps = THRU && theme.lantern && lanterns(scene, theme);
   const home = house(scene, theme.blizzard ? 0.55 : 0); if (theme.snow) snowCover(scene);
   leanShadows(scene, culls.map(c => c.lod).filter(Boolean));
   const sky = air(scene, theme), rain = theme.rain ? (RAIN ? downpour(scene) : rainfall(scene)) : theme.snow ? snowfall(scene, theme.blizzard) : null, drift = WET && !RAIN ? afloat(scene) : AUTUMN && falling(scene); if (lamps) { const tick = sky.tick; sky.tick = t => { tick(t); lamps(t, camera.position.z); }; }
-  const cull = z => { let seen = 0; for (const c of culls) { c.m.visible = c.a - z < 20 && z - c.b < c.far; const soft = z - c.b > FAR_LOD; if (c.lod) c.m.geometry = z - c.b > c.crisp ? c.lod : c.geo; if (c.cast) c.m.castShadow = !soft; seen = (seen * 31 + (c.m.visible ? 1 : 0) + (soft ? 2 : 0) + (z - c.b > c.crisp ? 4 : 0)) | 0; } return seen; }; // 지나온 곳과 너무 먼 곳은 그리지 않는다
+  const pack = packer(camera), cull = z => { let seen = 0; for (const c of culls) { c.m.visible = c.a - z < 20 && z - c.b < c.far; const soft = z - c.b > FAR_LOD; if (c.lod) c.m.geometry = z - c.b > c.crisp ? c.lod : c.geo; if (c.cast) c.m.castShadow = !soft; seen = (seen * 31 + (c.m.visible ? 1 : 0) + (soft ? 2 : 0) + (z - c.b > c.crisp ? 4 : 0)) | 0; } pack(culls); return seen; }; // 지나온 곳과 너무 먼 곳은 그리지 않는다
   return { crops: crops.on && crops, water, cull, house: home, tracks, leaves: litterBox, farmTick(t, z) { bridgeTick(t); hazardTick(t, z); }, air: rain ? { tick: (t, gust, z) => { sky.tick(t); rain.value = gust; rain.tick?.(t, z); } } : drift ? { tick: (t, _, z) => { sky.tick(t); drift(t, z); } } : sky };
 }
 
@@ -572,14 +574,17 @@ function deepAt(x, z, g = null) {
   const berm = 0.42 * Math.exp(-(((e - edge - 1.15) / 0.75) ** 2)) * (0.4 + 1.2 * noise(x * 0.9 + 7, z * 0.9)), lump = 0.72 + 0.5 * noise(x * 0.35 + 11, z * 0.35 + 5) + 0.16 * noise(x * 1.3, z * 1.3 + 8);
   return DEPTH.k * k * (lump * (1 - 0.55 * fieldK(s)) + berm);
 }
+// 온천의 더운 물에 눈이 녹은 정도(0~1)
+const meltAt = (x, z, g) => pools().reduce((k, p) => Math.abs(-z - p.s) < 7 ? Math.max(k, (1 - ss(0.02, 0.25, g - puddleY(p.s))) * (1 - ss(4.6, 6.4, Math.abs(-z - p.s)))) : k, 0);
 function terrain(scene) {
+  const hot = SNOW && STAGE.frozen && pools().length;
   const geo = new THREE.PlaneGeometry(76, GOAL_S + 62, 150, Math.round((GOAL_S + 62) * 2.1)).rotateX(-Math.PI / 2);
   const p = geo.attributes.position, uv = geo.attributes.uv, blend = new Float32Array(p.count * 4), ice = new Float32Array(p.count), lane = THRU && new Float32Array(p.count * 2);
   for (let i = 0; i < p.count; i++) {
     const z = p.getZ(i) - (GOAL_S + 6) / 2, w = p.getX(i), x = (DEPTH.k ? Math.sign(w) * (Math.abs(w) / 38) ** 1.35 * 38 : w) + pathX(-z) * 0.9; // 눈이 두터우면 길섶을 촘촘히 나눈다
     const g = ground(x, z), deep = deepAt(x, z, g); p.setXYZ(i, x, g + deep, z); uv.setXY(i, x * 0.13, z * 0.13);
     if (THRU && STAGE.forks) { const k = forkK(-z), d = pathDist(x, -z); if (k > 0) uv.setX(i, (x + Math.sign(d) * 2 * k * k * ss(0.7 * k, 1.8 * k + 0.01, Math.abs(d))) * 0.13); } // 둔덕 옆면은 비탈 길이만큼 결을 펴서 늘어지지 않게 한다
-    blend.set(blendAt(x, z), i * 4); if (lane) lane.set([laneX(x, -z), -z], i * 2); if (STAGE.ice) ice[i] = iceAt(x, -z) * (1 - Math.min(1, deep * 9)); else if (WET && Math.abs(x - pathX(-z)) < 12) ice[i] = (ground(x + 0.9, z) + ground(x - 0.9, z) + ground(x, z + 0.9) + ground(x, z - 0.9)) / 4 - ground(x, z); // 둘레보다 낮은 만큼 빗물이 고인다
+    const melt = hot ? meltAt(x, z, g) : 0; blend.set(blendAt(x, z), i * 4); if (lane) lane.set([laneX(x, -z), -z], i * 2); if (STAGE.ice) ice[i] = iceAt(x, -z) * (1 - Math.min(1, deep * 9)); else if (WET && Math.abs(x - pathX(-z)) < 12) ice[i] = (ground(x + 0.9, z) + ground(x - 0.9, z) + ground(x, z + 0.9) + ground(x, z - 0.9)) / 4 - ground(x, z); if (melt) ice[i] = -melt; // 둘레보다 낮은 만큼 빗물이 고인다
   }
   geo.setAttribute('blend', new THREE.BufferAttribute(blend, 4)); geo.setAttribute('ice', new THREE.BufferAttribute(ice, 1));
   if (lane) { geo.setAttribute('lane', new THREE.BufferAttribute(lane, 2)); tracks = trackMap(!FINE); }
@@ -606,7 +611,7 @@ function terrain(scene) {
         g *= .86 + .28*smoothstep(.2,.8, texture2D(tMud, vMapUv*.11).r*1.8);
         diffuseColor.rgb = g * mix(1., ${WET ? '.76' : '.55'}, vB.w);${WET ? ` diffuseColor.rgb *= .82; float film = smoothstep(${SOAK ? '-.004,.022' : '.012,.050'}, vIce + (.42-br)*.05) * smoothstep(.95,.99, vUp) * (1.-kMoss); // 움푹한 데 얇게 고인 빗물
         float rillX = rillAt(vLane), rill = smoothstep(1., .6, abs(rillX)/rillWide(vLane.y) + (br-.42)*.5) * smoothstep(.80,.93, vUp); film = max(film, rill*.85); diffuseColor.rgb *= 1.-.25*rill; // 길섶을 따라 흐르는 물길` : ''}
-        ${icy}`)
+        ${icy}${SNOW ? ' diffuseColor.rgb *= 1.-.45*smoothstep(.2,.6,-vIce); // 눈 녹은 물에 젖은 흙' : ''}`)
       .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
         roughnessFactor = mix(roughnessFactor, ${NIGHT ? '.40' : '.22'}, vB.w * smoothstep(.55,.1, br*.8));${WET ? ` roughnessFactor = mix(.92, .66, vB.w*(1.-kMoss)); film *= 1.-smoothstep(.985,1., vB.w); roughnessFactor = mix(roughnessFactor, .09, film);` : ''}${THRU ? ' roughnessFactor = mix(roughnessFactor, .95, smoothstep(.985,1., vB.w)); // 물에 잠긴 바닥은 번쩍이지 않는다. 번쩍이면 물 위로 하얗게 비친다\n' : ''} roughnessFactor = mix(roughnessFactor, .07, icy);`)
       .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\n normal = normalize(mix(normal, normalize(vNormal), icy*.93));' + (WET ? ` { vec2 rr = ${RAIN ? 'cam < 20. && film > .02' : 'false'} ? rainRings(vP.xz, uTime)*.30*smoothstep(20.,10.,cam) : vec2(0.); normal = normalize(mix(normal, normalize((viewMatrix*vec4(rr.x,1.,rr.y,0.)).xyz), film*.95));
@@ -616,8 +621,8 @@ function terrain(scene) {
     else if (THRU && STAGE.bogs) sh.fragmentShader = sh.fragmentShader.replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\n reflectedLight.directSpecular *= 1. - .72*vB.w; // 젖은 진흙이 한낮 해에 하얗게 번쩍이지 않게');
     if (THRU) trodden(sh);
   };
-  mat.userData.snow = DEPTH.k ? '(1.-icy)*(1.-.30*smoothstep(.15,.6,vB.w)*(1.-smoothstep(1.6,2.4,abs(vLane.x)+(sN-.5)*1.2)))*smoothstep(.0,.3,sUp)'
-    : SNOW ? '(1.-icy)*(1.-smoothstep(.15,.6,vB.w)*(1.-smoothstep(1.7,2.7,abs(vLane.x)+(sN-.5)*1.6)))*mix(.64 - .20*exp(-pow((abs(vLane.x)-.45)/.22, 2.)), 1., smoothstep(.1,.5,vB.z))*(1. - .52*smoothstep(.02,.16,-dent))*smoothstep(.25,.6,sUp)' // 오래 다닌 바퀴 골과 방금 난 자국에는 흙이 비친다
+  mat.userData.snow = DEPTH.k ? MELT + '(1.-icy)*(1.-.30*smoothstep(.15,.6,vB.w)*(1.-smoothstep(1.6,2.4,abs(vLane.x)+(sN-.5)*1.2)))*smoothstep(.0,.3,sUp)'
+    : SNOW ? MELT + '(1.-icy)*(1.-smoothstep(.15,.6,vB.w)*(1.-smoothstep(1.7,2.7,abs(vLane.x)+(sN-.5)*1.6)))*mix(.64 - .20*exp(-pow((abs(vLane.x)-.45)/.22, 2.)), 1., smoothstep(.1,.5,vB.z))*(1. - .52*smoothstep(.02,.16,-dent))*smoothstep(.25,.6,sUp)' // 오래 다닌 바퀴 골과 방금 난 자국에는 흙이 비친다
     : '(1.-icy)*(1.-vB.w)*mix(.38+.3*smoothstep(.4,.7,br), .95, smoothstep(.1,.6,vB.z))*smoothstep(.3,.7,sUp)'; // 길은 바퀴에 밟혀 흙이 비친다
   // 코스 방향으로 잘라 화면 밖 구간은 그리지 않는다. 정점은 함께 쓰므로 이음매가 없다
   const cols = 151, rows = p.count / cols, step = Math.round(CHUNK * 2.1), v = new THREE.Vector3(), box = new THREE.Box3();
@@ -854,6 +859,21 @@ function vineyard(scene) {
   atlas.grape = grapeSkin(); const all = bays.flat(), of = i => (i < bays[0].length ? 0 : i < bays[0].length + bays[1].length ? 1 : 2);
   plant(scene, Object.assign(shapes, { file: 'grape', lod: FINE && [0, 1, 2].map(v => trellis(false, v)) }), all, 0, { tint: k => k.set(0xffffff) }, of);
   const skin = grapeMat(thruLight('', 0.36)); hang.forEach((list, v) => instanced(scene, cluster(FINE, v), skin, list, { lod: FINE && cluster(false, v) }));
+}
+// 온천 둘레: 눈이 녹아 젖은 돌이 드러나고, 물 위로 김이 피어오른다. 길이 드나드는 앞뒤는 비워 둔다
+const MELT = '(1.-smoothstep(.22,.55,-vIce+(sN-.5)*.45))*'; // 녹은 정도는 ice 속성에 음수로 담는다
+function hotSprings(scene, theme) {
+  const rocks = [[], [], []], at = []; let i = 0;
+  for (const p of pools()) {
+    const cx = pathX(p.s) + p.off * Math.hypot(1, pathDx(p.s)), y = puddleY(p.s); let wide = 0;
+    for (let a = 0; a < 6.28; a += 0.13, i++) { const dx = Math.cos(a), dz = Math.sin(a); let r = 0.6; while (r < 6 && ground(cx + dx * r, -p.s + dz * r) < y + 0.03) r += 0.08; if (r >= 6 || r < 1) continue; wide = Math.max(wide, Math.abs(dx * r));
+      const x = cx + dx * (r + 0.12), z = -p.s + dz * (r + 0.12); if (Math.abs(pathDist(x, -z)) < 1.9) continue; // 차가 지나는 자리
+      for (let k = 0; k < 2; k++) { const R = k ? range2(i + 40, 0.10, 0.22) : range2(i, 0.20, 0.46), o = k ? range2(i + 9, 0.35, 0.8) : 0, u = x + dx * o + (noise(i, 3) - 0.5) * 0.2, v = z + dz * o; rocks[(i + k) % 3].push(mat4(u, ground(u, v) + R * 0.18, v, noise(i, 5) - 0.5, i * 2.4 + k, noise(i, 9) - 0.5, R, R * 0.8, R)); } }
+    at.push({ x: cx, y, z: -p.s, w: Math.min(3.4, Math.max(1.6, wide * 0.8)), d: 2.4 });
+  }
+  const wet = new THREE.MeshStandardMaterial({ map: tex('mossy_rock_Diffuse.webp', true), normalMap: tex('mossy_rock_nor_gl.webp'), color: 0x8d8a86, roughness: 0.34 }); wet.userData.bare = true; // 더운 김에 젖어 눈이 쌓이지 않는다
+  rocks.forEach((list, v) => instanced(scene, stoneGeometry(FINE ? 6 : 3, v + 1), wet, list, { small: true, tint: (k, j) => k.setScalar(0.7 + 0.5 * noise(j * 0.9, v)) }));
+  scene.add(steam(at, uTime, new THREE.Color(theme.fog).lerp(new THREE.Color(1, 1, 1), 0.75), FINE));
 }
 // 청사초롱: 길 양쪽에 번갈아 세운다. 차 앞의 두 등만 진짜 빛을 내고, 나머지는 빛무리로 보인다
 function lanterns(scene, theme) {
