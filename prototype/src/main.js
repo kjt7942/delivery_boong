@@ -57,6 +57,12 @@ const GALAXY = `
         float dust=band*(.35+.9*fbm(vec2(along*11.,q*16.)+5.))*(1.-.72*rift); c+=(vec3(.080,.112,.205)*dust+vec3(.135,.095,.085)*pow(dust,3.))*smoothstep(.03,.30,y);
         for(int i=0;i<2;i++){ float z=i<1 ? 62. : 105.; vec2 g=vec2(atan(d.x,-d.z)*z,d.y*z*1.1), f=fract(g)-.5; float r=h(floor(g)+float(i)*7.); vec2 o=(vec2(h(floor(g)+3.),h(floor(g)+9.))-.5)*.5; c+=mix(vec3(.62,.76,1.),vec3(1.,.86,.70),h(floor(g)+21.))*step(.91-.13*band,r)*smoothstep(.30,.0,length(f-o))*(.12+.85*pow(h(floor(g)+13.),3.))*(.75+.25*sin(uTime*3.+r*700.))*smoothstep(.05,.25,y); }
         float t=uTime/7., id=floor(t), u=fract(t)*7.; if(u<.9){ vec2 p0=vec2(-.45+.9*h(vec2(id,1.)),.34+.16*h(vec2(id,2.))), dir=normalize(vec2(h(vec2(id,3.))<.5?1.:-1.,-.42)), a2=vec2(atan(d.x,-d.z),d.y)-p0-dir*u*.42; float l=-dot(a2,dir), w=abs(dot(a2,vec2(-dir.y,dir.x))); c+=vec3(.9,.95,1.)*2.2*smoothstep(.0035,.0,w)*smoothstep(.17,.0,l)*step(0.,l)*sin(3.14*u/.9); } }`;
+// 무지개: 해를 등진 쪽 42도 둘레에 뜬다. 안쪽은 환하고, 바깥에 색 차례가 뒤집힌 흐린 쌍무지개가 있다
+const BOW = `
+      { float g=degrees(acos(clamp(-dot(d,sun),-1.,1.))), veil=.45+.75*smoothstep(.25,.7,fbm(vec2(a*2.2+4.,y*5.))), foot=smoothstep(-.02,.05,d.y)*smoothstep(.52,.10,y);
+        #define HUE(t) (exp(-pow(((t)-vec3(.84,.52,.20))/vec3(.21,.20,.19),vec2(2.).xxx))+vec3(.32,.0,.12)*exp(-pow(((t)-.02)/.12,2.)))
+        float t=(g-39.8)/2.9, u=(54.2-g)/4.2; c*=1.-.10*smoothstep(42.4,44.,g)*smoothstep(51.5,49.5,g)*foot; c+=sunC*.055*smoothstep(41.,34.,g)*foot;
+        c+=(HUE(t)*step(-.5,t)*step(t,1.6)*.34+HUE(u)*step(-.5,u)*step(u,1.6)*.075)*veil*foot*sunC; }`;
 const sky = new THREE.Mesh(new THREE.SphereGeometry(220, 32, 20), new THREE.ShaderMaterial({
   side: THREE.BackSide, depthWrite: false, uniforms: { uTime, sun: { value: sunDir }, fog: { value: new THREE.Color(FOG) }, top: { value: new THREE.Color(...theme.skyTop) }, sunC: { value: new THREE.Color(theme.sun) }, hill: { value: new THREE.Color(theme.hill) }, cloud: { value: theme.cloud }, star: { value: theme.star ? 1 : 0 }, glow: { value: theme.glow ?? 1 }, ...(theme.bolt && { bolt: { value: new THREE.Vector3() } }) },
   vertexShader: 'varying vec3 v; void main(){ v=normalize(position); gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.); }',
@@ -72,7 +78,7 @@ const sky = new THREE.Mesh(new THREE.SphereGeometry(220, 32, 20), new THREE.Shad
       vec3 lit=mix(fog*1.12+sunC*.12*pow(s,2.), top*.55+fog*.35, smoothstep(.45,.9,fbm(p+sun.xz*.25))); c=mix(c,lit,m*.85);
       float a=atan(d.x,-d.z);${theme.heap ? HEAP : ''}${theme.bolt ? ' c+=lightning(d,a,m);' : ''}
       for(int i=0;i<3;i++){ float f=float(i), r=.115-f*.036+(fbm(vec2(a*(3.+f*2.)+f*9.,f))-.5)*(.13-f*.025); r+=(n(vec2(a*(70.+f*50.),f))-.5)*.006*f;
-        c=mix(c, mix(hill,fog,.74-f*.17)+sunC*.05*pow(s,3.), smoothstep(r+.0025,r-.0025,d.y)); }
+        c=mix(c, mix(hill,fog,.74-f*.17)+sunC*.05*pow(s,3.), smoothstep(r+.0025,r-.0025,d.y)); }${theme.bow ? BOW : ''}
       gl_FragColor=vec4(mix(c,fog,smoothstep(.02,-.06,d.y)*.7),1.);
       #include <tonemapping_fragment>
       #include <colorspace_fragment>

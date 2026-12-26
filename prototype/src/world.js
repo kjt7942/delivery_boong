@@ -58,7 +58,7 @@ function instanced(scene, geo, mat, mats, { cast = true, receive = true, tint, l
 // 바람 흔들림 + 역광에서 잎이 비치는 효과
 // veins: 잎맥 무늬와 요철을 uv로 그린다
 // 잎 뒤에서 비쳐 나오는 햇빛. 테마에 thru가 있으면 그림자까지 반영한 실제 햇빛 색으로 계산해 그늘진 잎은 빛나지 않는다. 잎 반대쪽 하늘빛도 조금 비친다
-let THRU = 0, NIGHT = false, WET = false, RAIN = false, GALE = 0, AUTUMN = 0, MAPLE = false, KAKI = false, REAP = false, SNOW = false; // AUTUMN: 풀과 땅이 바랜 정도
+let THRU = 0, NIGHT = false, WET = false, RAIN = false, GALE = 0, AUTUMN = 0, MAPLE = false, KAKI = false, REAP = false, SOAK = false, SNOW = false; // AUTUMN: 풀과 땅이 바랜 정도
 const thruLight = (old, k) => !THRU ? old : `
       reflectedLight.directDiffuse += diffuseColor.rgb * vec3(1.25,1.1,.5) * (directLight.color * saturate(dot(-geometryNormal, directLight.direction)) + .8 * getHemisphereLightIrradiance(hemisphereLights[0], -geometryNormal)) * RECIPROCAL_PI * ${(THRU * k).toFixed(3)}`;
 // 세밀하게 깎은 식물(plants.js)을 심는다. 모양이 여러 개면 번갈아 쓴다
@@ -121,7 +121,7 @@ function scatter(n, min, max, s0 = -14, s1 = GOAL_S + 26, clear = 9.5) {
 }
 
 export async function buildWorld(scene, camera, sun, theme, low, touch) {
-  THRU = theme.thru ?? 0; NIGHT = THRU > 0 && !!theme.star; RAIN = THRU > 0 && !!theme.rain; WET = RAIN || THRU > 0 && !!theme.dew; GALE = theme.gale ?? 0; AUTUMN = THRU > 0 && theme.autumn ? theme.dry ?? 1 : 0; SNOW = THRU > 0 && !!theme.snow; MAPLE = !!theme.maple; KAKI = !!theme.kaki; REAP = !!theme.reap; FINE = !low && !touch;
+  THRU = theme.thru ?? 0; NIGHT = THRU > 0 && !!theme.star; RAIN = THRU > 0 && !!theme.rain; WET = RAIN || THRU > 0 && !!theme.dew; GALE = theme.gale ?? 0; AUTUMN = THRU > 0 && theme.autumn ? theme.dry ?? 1 : 0; SNOW = THRU > 0 && !!theme.snow; MAPLE = !!theme.maple; KAKI = !!theme.kaki; REAP = !!theme.reap; SOAK = !!theme.bow; FINE = !low && !touch;
   if (low || touch) GRASS.value = low ? 26 : 34;
   terrain(scene);
   const water = createWater(scene, camera, uTime, sun, theme, low, touch), [p0, , , p1] = STAGE.pond, mid = (p0 + p1) / 2;
@@ -562,7 +562,7 @@ function terrain(scene) {
           g = mix(g, moss * mix(${AUTUMN ? `mix(vec3(.62,.86,.26), vec3(.80,.80,.28), ${AUTUMN.toFixed(2)}), mix(vec3(.95,.92,.36), vec3(1.35,.96,.46), ${AUTUMN.toFixed(2)})` : 'vec3(.62,.86,.26), vec3(.95,.92,.36)'}, smoothstep(.35,.75, texture2D(tRock, uTone).g*1.6)), kMoss); }
         if(kGrain > 0.) g *= mix(1., clamp(dot(texture2D(map, uGrain).rgb, vec3(1.1))*1.25, .45, 1.7), kGrain); // 가까운 흙에는 잔알갱이를 더한다
         g *= .86 + .28*smoothstep(.2,.8, texture2D(tMud, vMapUv*.11).r*1.8);
-        diffuseColor.rgb = g * mix(1., ${WET ? '.76' : '.55'}, vB.w);${WET ? ` diffuseColor.rgb *= .82; float film = smoothstep(.012,.050, vIce + (.42-br)*.05) * smoothstep(.95,.99, vUp) * (1.-kMoss); // 움푹한 데 얇게 고인 빗물
+        diffuseColor.rgb = g * mix(1., ${WET ? '.76' : '.55'}, vB.w);${WET ? ` diffuseColor.rgb *= .82; float film = smoothstep(${SOAK ? '-.004,.022' : '.012,.050'}, vIce + (.42-br)*.05) * smoothstep(.95,.99, vUp) * (1.-kMoss); // 움푹한 데 얇게 고인 빗물
         float rillX = rillAt(vLane), rill = smoothstep(1., .6, abs(rillX)/rillWide(vLane.y) + (br-.42)*.5) * smoothstep(.80,.93, vUp); film = max(film, rill*.85); diffuseColor.rgb *= 1.-.25*rill; // 길섶을 따라 흐르는 물길` : ''}
         ${icy}`)
       .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
@@ -725,7 +725,8 @@ function smallPlants(scene, sun, dense) {
     sh.fragmentShader = 'varying vec3 vP, vN;\n' + sh.fragmentShader.replace('#include <map_fragment>', `vec3 tw = pow(abs(vN), vec3(4.)); tw /= tw.x+tw.y+tw.z;
       diffuseColor.rgb *= texture2D(map, vP.zy).rgb*tw.x + texture2D(map, vP.xz).rgb*tw.y + texture2D(map, vP.xy).rgb*tw.z;`).replace('#include <color_fragment>', `#include <color_fragment>
       diffuseColor.rgb *= 1.9; float up = inverseTransformDirection(normalize(vNormal), viewMatrix).y, gr = dot(diffuseColor.rgb, vec3(.5));
-      diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.2,.27,.07)*(.6+gr*1.6), smoothstep(.6,1.05, up + gr*.3)*MOSS);`);
+      diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.2,.27,.07)*(.6+gr*1.6), smoothstep(.6,1.05, up + gr*.3)*MOSS);${SOAK ? ' float soak = smoothstep(.05,.75, up*.5 + .62 - gr*.55 + .35*(texture2D(map, vec2((vP.x+vP.z)*.9, vP.y*.10)).g - .3)); diffuseColor.rgb = pow(diffuseColor.rgb, vec3(1.12))*mix(.74, .40, soak);' : ''}`);
+    if (SOAK) sh.fragmentShader = sh.fragmentShader.replace('#include <roughnessmap_fragment>', 'float roughnessFactor = mix(.66, .24, soak);').replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\n normal = normalize(mix(normal, normalize(vNormal), soak*.25));'); // 비에 젖어 짙어지고, 물이 흘러내린 줄기마다 하늘이 비친다
   }; return rock; }, rock = rockMat('.6');
   if (big.length && THRU) for (let v = 0; v < 3; v++) instanced(scene, stoneGeometry(FINE ? 13 : 7, v + 4), rock, big.filter((_, i) => i % 3 === v).map((b, i) => mat4(b.x, ground(b.x, b.z) + b.r * 0.32, b.z, range(-0.12, 0.12), rnd() * 6.3, range(-0.12, 0.12), b.r * 1.06)), { tint: (k, i) => k.setHSL(0.09, 0.06 + 0.12 * noise(i * 1.7, v), 0.8 + 0.2 * noise(i * 0.9, 2 + v)) });
   else if (big.length) instanced(scene, stoneGeometry(9), rock, big.map(b => mat4(b.x, ground(b.x, b.z) + b.r * 0.32, b.z, range(-0.15, 0.15), rnd() * 6.3, range(-0.15, 0.15), b.r * 1.08)), { tint: (k, i) => k.setHSL(0.1, 0.1, 0.85 + 0.15 * noise(i * 0.9, 2)) });
