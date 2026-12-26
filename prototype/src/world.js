@@ -9,6 +9,7 @@ import { base, ground, deck, blendAt, pathX, pathDx, pathYaw, pathDist, iceAt, p
 import { createWater } from './water.js';
 import { grassTufts, wildflowers, ferns, plantMat, cabbageLeaves, deadLeaves, leeks, twigs } from './plants.js';
 import { PAD_TALL, corns, gourd, gourdFlowers, gourdLeaves, gourdStem, gourdVine } from './gourds.js';
+import { duck } from './ducks.js';
 import { farmGate } from './farmyard.js';
 import { sign } from './movers.js';
 import { BUTTERFLIES, bamboo, boardMat, bridgeBoard, jarSkin, planks, rope, ropeKnot, ropeMat, slab, wingSkin } from './crafts.js';
@@ -251,6 +252,13 @@ function farmHazards(scene) {
       return t => { arm.position.y = 2.7 * gateOpen(o, t); };
     }
     if (o.kind === 'duck') {
+      if (THRU) {
+        const family = [0, 1, 2, 3].map(i => { const d = duck(i > 0, FINE); scene.add(d.g); d.g.scale.setScalar(i ? 0.6 : 1); return d; }), yaw = pathYaw(o.s), sy = Math.sin(yaw), cy = Math.cos(yaw);
+        return t => partsAt(o, t).forEach((p, i) => { // 새끼는 보폭이 짧아 발을 더 자주 놀린다
+          const { g, walk } = family[i], gap = i ? 0.2 : 0.34, y = ground(p.x, p.z); g.visible = p.k > 0.02; if (!g.visible) return;
+          g.position.set(p.x, y - 0.012, p.z); g.rotation.set(0, yaw, Math.atan2(ground(p.x + cy * gap, p.z - sy * gap) - ground(p.x - cy * gap, p.z + sy * gap), gap * 2)); walk(t * (i ? 15 : 10) + i * 1.7);
+        });
+      }
       const family = Array.from({ length: 4 }, () => { const bird = new THREE.Group(); scene.add(bird); ducks(bird); mergeParts(bird); return bird; });
       return t => partsAt(o, t).forEach((p, i) => {
         const bird = family[i]; bird.visible = p.k > 0.02;
