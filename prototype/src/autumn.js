@@ -45,6 +45,19 @@ export function boughs(fine, oak, maple, kaki) {
     return Object.assign(b.build(), { tips });
   });
 }
+// 볏단: 밑동을 벌려 서로 기대 세운 볏짚 다발. 허리를 짚으로 묶고, 익은 이삭이 바깥으로 숙는다. 단 하나의 높이가 1
+function sheaf(b, r, at, lean, yaw, fine) {
+  const n = fine ? 84 : 34, m = fine ? 7 : 4, axis = V(Math.sin(lean) * Math.cos(yaw), Math.cos(lean), Math.sin(lean) * Math.sin(yaw)), side = V(-Math.sin(yaw), 0, Math.cos(yaw)), out = side.clone().cross(axis), on = (a, d, y) => at.clone().addScaledVector(axis, y).addScaledVector(side, Math.cos(a) * d).addScaledVector(out, Math.sin(a) * d);
+  const waist = y => 0.085 + 0.13 * ((0.5 - y) / 0.5) ** 2 * (y < 0.5 ? 1 : 0) + (y >= 0.5 ? 0.20 * (y - 0.5) ** 1.25 : 0);
+  for (let i = 0; i < n; i++) { const a = i * GOLD + between(r, -0.2, 0.2), k = 0.45 + 0.58 * Math.sqrt((i + 0.5) / n), top = between(r, 0.84, 1.02), sag = between(r, 0.1, 0.34) * k, tone = between(r, 0.8, 1.15), straw = mix([0.62, 0.45, 0.17], [0.50, 0.42, 0.14], r()).map(v => v * tone), pts = [];
+    for (let j = 0; j <= m; j++) { const t = j / m, y = top * t, over = Math.max(0, t - 0.72) / 0.28; pts.push(on(a + 0.35 * t, waist(y) * k + sag * over * over * 0.8, y - sag * over * over * 0.5)); }
+    const w = fine ? 0.0085 : 0.015; b.sheet(frames(pts, V(Math.cos(a), 0.2, Math.sin(a)), between(r, -1, 1)), 1, (t, u) => ({ x: u * w * (1 - 0.35 * t), z: 0, u: u * 0.5 + 0.5, v: t, c: straw.map(v => v * (0.55 + 0.45 * Math.min(1, k * 1.05)) * (0.72 + 0.28 * t)) }), [0, 0, 0.35, 0.62]);
+    if (i % (fine ? 2 : 3) === 0) { const end = pts.at(-1), d = end.clone().sub(pts.at(-2)).normalize(), ear = [end], q = end.clone(); for (let j = 0; j < 5; j++) { d.y -= 0.22; d.normalize(); q.addScaledVector(d, 0.042); ear.push(q.clone()); } b.tube(ear, t => (0.006 + 0.017 * Math.sin(Math.PI * Math.min(1, 0.12 + t * 0.9))) * (1 + 0.35 * Math.sin(t * 38 + i)), fine ? 5 : 3, t => mix([0.66, 0.44, 0.12], [0.78, 0.58, 0.22], t).map(v => v * tone), [0, 0, 0.3, 0.55]); } }
+  for (let c = 0; c < 3; c++) { const ring = Array.from({ length: (fine ? 18 : 9) + 1 }, (_, j) => { const a = j / (fine ? 18 : 9) * TAU; return on(a, 0.098, 0.47 + c * 0.021 + 0.006 * Math.sin(a * 3 + c)); }); b.tube(ring, () => 0.013, fine ? 5 : 3, t => [0.42, 0.29, 0.10].map(v => v * (0.8 + 0.3 * Math.sin(t * 90))), [0, 0, 0, 0.7]); } // 짚으로 꼰 허리끈
+}
+export function sheaves(fine) {
+  return [4, 5, 1].map((n, v) => { const b = new Builder(), r = random(811 + v * 17); for (let i = 0; i < n; i++) { const a = i / n * TAU + v; if (n > 1) sheaf(b, r, V(Math.cos(a) * 0.36, 0, Math.sin(a) * 0.36), 0.36 + between(r, -0.04, 0.04), a + Math.PI, fine); else sheaf(b, r, V(-0.45, 0.11, 0), 1.5, 0, fine); } return b.build(); });
+}
 // 억새: 칼 같은 잎이 활처럼 휘고, 은빛 이삭이 한쪽으로 나부낀다. 높이 1
 export function silverGrass(fine) {
   return Array.from({ length: 3 }, (_, v) => {

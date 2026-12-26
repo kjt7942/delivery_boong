@@ -19,7 +19,7 @@ import { LANE_L, LANE_S0, LANE_W, leafLitter, trackMap } from './traces.js';
 import { pumpkinGeometry } from './pickup.js';
 import { crowns, driftLeaves, RILL, RINGS, streaks } from './rain.js';
 import { frog } from './frog.js';
-import { boughs, fallenLeaves, leafFall, mushrooms, silverGrass, trunks, wither } from './autumn.js';
+import { boughs, fallenLeaves, leafFall, mushrooms, sheaves, silverGrass, trunks, wither } from './autumn.js';
 import { fallenNuts } from './rollers.js';
 import { berries, snowLayer } from './winter.js';
 
@@ -58,7 +58,7 @@ function instanced(scene, geo, mat, mats, { cast = true, receive = true, tint, l
 // 바람 흔들림 + 역광에서 잎이 비치는 효과
 // veins: 잎맥 무늬와 요철을 uv로 그린다
 // 잎 뒤에서 비쳐 나오는 햇빛. 테마에 thru가 있으면 그림자까지 반영한 실제 햇빛 색으로 계산해 그늘진 잎은 빛나지 않는다. 잎 반대쪽 하늘빛도 조금 비친다
-let THRU = 0, NIGHT = false, WET = false, RAIN = false, GALE = 0, AUTUMN = 0, MAPLE = false, KAKI = false, SNOW = false; // AUTUMN: 풀과 땅이 바랜 정도
+let THRU = 0, NIGHT = false, WET = false, RAIN = false, GALE = 0, AUTUMN = 0, MAPLE = false, KAKI = false, REAP = false, SNOW = false; // AUTUMN: 풀과 땅이 바랜 정도
 const thruLight = (old, k) => !THRU ? old : `
       reflectedLight.directDiffuse += diffuseColor.rgb * vec3(1.25,1.1,.5) * (directLight.color * saturate(dot(-geometryNormal, directLight.direction)) + .8 * getHemisphereLightIrradiance(hemisphereLights[0], -geometryNormal)) * RECIPROCAL_PI * ${(THRU * k).toFixed(3)}`;
 // 세밀하게 깎은 식물(plants.js)을 심는다. 모양이 여러 개면 번갈아 쓴다
@@ -121,7 +121,7 @@ function scatter(n, min, max, s0 = -14, s1 = GOAL_S + 26, clear = 9.5) {
 }
 
 export async function buildWorld(scene, camera, sun, theme, low, touch) {
-  THRU = theme.thru ?? 0; NIGHT = THRU > 0 && !!theme.star; RAIN = THRU > 0 && !!theme.rain; WET = RAIN || THRU > 0 && !!theme.dew; GALE = theme.gale ?? 0; AUTUMN = THRU > 0 && theme.autumn ? theme.dry ?? 1 : 0; SNOW = THRU > 0 && !!theme.snow; MAPLE = !!theme.maple; KAKI = !!theme.kaki; FINE = !low && !touch;
+  THRU = theme.thru ?? 0; NIGHT = THRU > 0 && !!theme.star; RAIN = THRU > 0 && !!theme.rain; WET = RAIN || THRU > 0 && !!theme.dew; GALE = theme.gale ?? 0; AUTUMN = THRU > 0 && theme.autumn ? theme.dry ?? 1 : 0; SNOW = THRU > 0 && !!theme.snow; MAPLE = !!theme.maple; KAKI = !!theme.kaki; REAP = !!theme.reap; FINE = !low && !touch;
   if (low || touch) GRASS.value = low ? 26 : 34;
   terrain(scene);
   const water = createWater(scene, camera, uTime, sun, theme, low, touch), [p0, , , p1] = STAGE.pond, mid = (p0 + p1) / 2;
@@ -793,7 +793,7 @@ function woods(scene, oak) {
 }
 // 밤나무길: 둘레에 떨어진 밤송이와 알밤, 볕 드는 자리의 억새
 function chestnutGrove(scene) {
-  const { hung } = woods(scene, false);
+  const { hung } = REAP ? { hung: [] } : woods(scene, false);
   if (KAKI) instanced(scene, kakiFruit(false), kakiMat(), hung.map(p => mat4(p.x, p.y - 0.5, p.z, range(-0.2, 0.2), rnd() * 6.3, range(-0.2, 0.2), range(0.44, 0.58))), { tint: (k, i) => k.setRGB(1, 0.8 + 0.35 * noise(i * 0.9, 4), 0.9) });
   else if (!MAPLE) {
   const parts = fallenNuts(FINE), low = FINE && fallenNuts(false), high = low || parts, burrs = [], nuts = [], put = (list, geo, mat, lod, opts) => instanced(scene, geo, mat, list, { small: true, lod, ...opts });
@@ -801,6 +801,10 @@ function chestnutGrove(scene) {
     for (let i = 0, n = 1 + Math.floor(rnd() * 3.4); i < n; i++) { const a = rnd() * 6.3, d = range(0.55, 1.3), x = q.x + Math.cos(a) * d, z = q.z + Math.sin(a) * d, k = range(0.17, 0.25); if (Math.abs(pathDist(x, -z)) > 2.3 && surfaceAt(x, z) !== 'water') nuts.push(mat4(x, ground(x, z) + k * 0.5, z, Math.PI / 2 + range(-0.4, 0.4), rnd() * 6.3, rnd() * 6.3, k)); } }
   put(burrs, parts.burr, parts.dry, low && low.burr); put(burrs, parts.inside, parts.shell, low && low.inside, { cast: false }); put(nuts, parts.nut, parts.shell, low && low.nut);
   const hang = hung.map(p => mat4(p.x, p.y - 0.42, p.z, Math.PI + range(-0.3, 0.3), rnd() * 6.3, range(-0.3, 0.3), range(0.42, 0.56))); instanced(scene, high.burr, parts.dry, hang, { tint: (k, i) => k.set(i % 3 ? 0xd8f070 : 0xffe0a0) }); instanced(scene, high.inside, parts.shell, hang, { cast: false }); // 높이 달린 것은 성긴 모형으로 충분하다
+  }
+  if (REAP) { // 가을걷이한 들: 묶어 세운 볏단과 쓰러진 단
+    const spots = [[], [], []]; for (const q of scatter(64, 5.2, 15, -6, GOAL_S + 16, 11)) { const v = rnd() < 0.42 ? 0 : rnd() < 0.72 ? 1 : 2, h = range(1.9, 2.7); if (Math.abs(pathDist(q.x, q.z * -1)) > 4.8) spots[v].push(mat4(q.x, q.y - 0.06, q.z, 0, rnd() * 6.3, 0, h)); }
+    plant(scene, Object.assign(sheaves(FINE), { grass: true, lod: FINE && sheaves(false) }), spots.flat(), 0.008, { tint: k => k.set(0xffffff) }, i => i < spots[0].length ? 0 : i < spots[0].length + spots[1].length ? 1 : 2);
   }
   const plume = Object.assign(silverGrass(FINE), { grass: true, lod: FINE && silverGrass(false) }), reeds = []; for (const q of scatter(34, 5.4, 13, -10, GOAL_S + 18, 10)) for (let i = 0; i < 3; i++) { const x = q.x + range(-0.9, 0.9), z = q.z + range(-0.9, 0.9), h = range(3.2, 5); if (Math.abs(pathDist(x, -z)) > 4.6) reeds.push(mat4(x, ground(x, z) - 0.05, z, range(-0.06, 0.06), range(-0.5, 0.5), 0, h)); }
   plant(scene, plume, reeds, 0.05, { small: true, tint: k => k.set(0xffffff) });
