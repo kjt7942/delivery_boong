@@ -46,3 +46,21 @@ export const RINGS = `
   vec2 ringsAt(vec2 p, float t){ vec2 g=floor(p), f=fract(p), s=vec2(0.); for(int y=-1;y<=1;y++) for(int x=-1;x<=1;x++){ vec2 o=vec2(x,y); vec3 r=dropSeed(g+o); float k=t*(.65+.35*r.z)+r.z*9., n=floor(k), u=k-n; vec3 q=dropSeed(g+o+n*7.3);
       vec2 d=f-o-.15-.7*q.xy; float l=length(d), w=(l-u*.92)*13.; s+=d/max(l,.001)*sin(w)*exp(-w*w*.10)*(1.-u)*(1.-u)*(.35+.65*q.z); } return s; }
   vec2 rainRings(vec2 p, float t){ return ringsAt(p*.95,t*1.5)+ringsAt(p*1.9+4.3,t*1.9)*.7; }`;
+
+// 길섶 물길: 빗물이 길 양옆 둑 밑을 따라 출발점 쪽(언덕에서는 아래쪽)으로 흐른다. 땅 셰이더와 떠내려가는 잎이 같은 식을 쓴다
+export const RILL = { v: 0.42, glsl: `
+  float rillAt(vec2 lane){ float e=sign(lane.x), s=lane.y; return abs(lane.x)-(2.55+.24*sin(s*.31+e*2.)+.12*sin(s*.83+e)); }
+  float rillWide(float s){ return .23+.07*sin(s*.61+1.)+.04*sin(s*1.9); }`,
+  at: (side, s) => side * (2.55 + 0.24 * Math.sin(s * 0.31 + side * 2) + 0.12 * Math.sin(s * 0.83 + side)) };
+
+// 물에 떠내려가는 젖은 잎. runs: 잎마다 { pts: 지나는 자리들, time: 다 지나는 데 걸리는 초, size }. 끝에서는 가라앉듯 작아지고 처음 자리에서 다시 떠오른다
+export function driftLeaves(scene, geos, mat, runs, tint) {
+  const M = new THREE.Matrix4(), Q = new THREE.Quaternion(), T = new THREE.Quaternion(), P = new THREE.Vector3(), S = new THREE.Vector3(), UP = new THREE.Vector3(0, 1, 0), hash = n => { n = Math.sin(n * 91.7) * 43758.5453; return n - Math.floor(n); };
+  const sets = geos.map((g, j) => { const own = runs.filter((_, i) => i % geos.length === j), m = new THREE.InstancedMesh(g, mat, own.length); own.forEach((_, i) => m.setColorAt(i, tint(i * 7 + j))); m.frustumCulled = false; m.receiveShadow = true; m.layers.set(1); scene.add(m); return { m, own, j }; });
+  return (t, z0) => { for (const { m, own, j } of sets) { own.forEach((l, i) => {
+    const r = i * 7 + j + 1, a = t / l.time + hash(r), u = a - Math.floor(a), f = Math.min(0.9999, u + 0.02 * Math.sin(u * 25 + r)) * (l.pts.length - 1), k = Math.max(0, Math.floor(f)), p = l.pts[k], q = l.pts[k + 1], far = z0 - p.p.z;
+    if (far < -6 || far > 44) { M.makeScale(0, 0, 0); m.setMatrixAt(i, M); return; }
+    P.lerpVectors(p.p, q.p, f - k); P.y += 0.006 * Math.sin(t * 2.3 + r); Q.slerpQuaternions(p.q, q.q, f - k).multiply(T.setFromAxisAngle(UP, r * 2.4 + u * 2.2 + 0.25 * Math.sin(t * 0.7 + r)));
+    m.setMatrixAt(i, M.compose(P, Q, S.setScalar(l.size * Math.min(1, u * 12, (1 - u) * 12))));
+  }); m.instanceMatrix.needsUpdate = true; } };
+}

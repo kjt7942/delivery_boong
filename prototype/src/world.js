@@ -12,9 +12,8 @@ import { PAD_TALL, corns, gourd, gourdFlowers, gourdLeaves, gourdStem, gourdVine
 import { BUTTERFLIES, bamboo, boardMat, bridgeBoard, jarSkin, planks, rope, ropeKnot, ropeMat, slab, wingSkin } from './crafts.js';
 import { LANE_L, LANE_S0, LANE_W, leafLitter, trackMap } from './traces.js';
 import { pumpkinGeometry } from './pickup.js';
-import { crowns, RINGS, streaks } from './rain.js';
+import { crowns, driftLeaves, RILL, RINGS, streaks } from './rain.js';
 import { frog } from './frog.js';
-import { blownLeaves } from './storm.js';
 
 export const uTime = { value: 0 };
 let seed = 7;
@@ -289,6 +288,21 @@ function farmHazards(scene) {
   };
 }
 
+const leafTint = i => new THREE.Color().setHSL(0.06 + 0.06 * noise(i * 1.7, 4), 0.25, 0.62 + 0.36 * noise(i * 0.8, 9));
+// 빗물에 떠내려가는 잎이 지나는 자리: 길섶 물길, 다리 밑 도랑, 연못과 웅덩이
+function leafRuns() {
+  const runs = [], flat = new THREE.Quaternion(); let s0 = 77; const r = () => (s0 = (s0 * 16807) % 2147483647) / 2147483647;
+  const lean = (x, z) => new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), new THREE.Vector3(height(x - 0.2, z) - height(x + 0.2, z), 0.4, height(x, z - 0.2) - height(x, z + 0.2)).normalize());
+  for (let s = 6, i = 0; s < GOAL_S - 4; s += 1.1, i++) { // 물길. 물가나 다리에 걸리면 그 앞에서 끝난다
+    const side = i % 2 ? 1 : -1, off = (r() - 0.5) * 0.12, pts = []; for (let q = s, end = s - 3 - 4 * r(); q > end && q > 1; q -= 0.5) { const x = pathX(q) + RILL.at(side, q) + off, z = -q; if (['water', 'wood'].includes(surfaceAt(x, z)) || height(x, z) > base(q) + 0.6) break; pts.push({ p: new THREE.Vector3(x, height(x, z) + 0.025, z), q: lean(x, z) }); }
+    if (pts.length > 3) runs.push({ pts, time: (pts.length - 1) * 0.5 / (RILL.v * (0.75 + 0.35 * r())), size: 0.17 + 0.13 * r() });
+  }
+  const float = (at, n, y, time) => { const pts = []; for (let k = 0; k <= n; k++) { const [x, z] = at(k / n); if (ground(x, z) > y - 0.04) { if (pts.length > 3) break; pts.length = 0; continue; } pts.push({ p: new THREE.Vector3(x, y + 0.012, z), q: flat }); } if (pts.length > 3) runs.push({ pts, time: time * (pts.length - 1) / n, size: 0.2 + 0.16 * r() }); };
+  for (const c of STAGE.canals) for (let i = 0; i < 18; i++) { const s = c.a + 2.5 + (c.b - c.a - 5) * r(), x0 = pathX(s) - 14 + 15 * r(), p = r() * 6; float(u => [x0 + u * 13, -s + 0.35 * Math.sin(u * 5 + p)], 26, canalWater(c), 34); }
+  const [a, , , b] = STAGE.pond; for (let i = 0; i < 26; i++) { const s = a + 3 + (b - a - 6) * r(), d = (r() - 0.5) * 9, p = r() * 6; float(u => [pathX(s) + d + u * 1.8, -s + 0.4 * Math.sin(u * 4 + p)], 10, WATER_Y, 30); }
+  for (const q of pools()) for (let i = 0; i < 4; i++) { const d = (r() - 0.5) * 4, p = r() * 6; float(u => [pathX(q.s) + q.off + d + u * 0.7, -q.s + (r() - 0.5) * 2.4 + 0.2 * Math.sin(u * 4 + p)], 8, puddleY(q.s), 22); }
+  return runs;
+}
 // 낙엽과 잔가지: 미니어처 크기감을 만든다
 function litter(scene, k0 = 1) {
   const leaf = new THREE.PlaneGeometry(1, 1.7, 5, 7), p = leaf.attributes.position;
@@ -302,7 +316,7 @@ function litter(scene, k0 = 1) {
     let s = 91; const r = () => (s = (s * 16807) % 2147483647) / 2147483647, fallen = leaves.map(lay);
     for (let i = 0; i < 110; i++) { const at = 1 + r() * (GOAL_S - 4), d = (r() + r() - 1) * 2.3, x = pathX(at) + d, z = -at, k = 0.2 + r() * 0.26, e = [r() * 0.3 - 0.15, r() * 6.3, r() * 0.3 - 0.15]; if (surfaceAt(x, z) !== 'water' && height(x, z) > WATER_Y + 0.05) fallen.push(lay(mat4(x, height(x, z) + 0.03, z, ...e, k))); }
     atlas.veg ??= { map: tex('veg.webp', true), normalMap: tex('veg_n.webp') };
-    litterBox = leafLitter(scene, deadLeaves(FINE), plantMat({ ...atlas.veg, sway: 0, light: thruLight('', 1), uTime, uFar: GRASS, fade: true, wet: WET }), fallen.map((matrix, i) => ({ matrix, color: new THREE.Color().setHSL(0.06 + 0.06 * noise(i * 1.7, 4), 0.25, 0.62 + 0.36 * noise(i * 0.8, 9)) })));
+    litterBox = leafLitter(scene, deadLeaves(FINE), plantMat({ ...atlas.veg, sway: 0, light: thruLight('', 1), uTime, uFar: GRASS, fade: true, wet: WET }), fallen.map((matrix, i) => ({ matrix, color: leafTint(i) })), WET);
   }
   else instanced(scene, leaf, leafy(mat, 0, new THREE.Vector3(0, 1, 0)), leaves, { small: true, tint: (k, i) => k.setHSL(0.05 + 0.07 * noise(i * 1.7, 4), 0.6, 0.24 + 0.2 * noise(i * 0.8, 9)) });
   const twig = mergeGeometries([new THREE.CylinderGeometry(0.03, 0.05, 1.6, 6).rotateZ(1.5), new THREE.CylinderGeometry(0.015, 0.03, 0.7, 5).rotateZ(0.8).translate(0.35, 0.16, 0.05), new THREE.CylinderGeometry(0.012, 0.025, 0.5, 5).rotateX(1.1).translate(-0.3, 0.05, 0.2)]);
@@ -361,9 +375,9 @@ function downpour(scene) {
     const side = i % 2 ? 1 : -1, f = frog(FINE), d = 3.5 + 0.4 * (i % 3), x = pathX(s) + side * d * Math.hypot(1, pathDx(s)), z = -s; f.scale.setScalar(0.95 + 0.12 * (i % 3)); f.position.set(x, ground(x, z) - 0.01, z); f.rotation.y = -side * (0.9 + 0.5 * (i % 2)); scene.add(f);
     return { f, s, side, x, y: f.position.y, turn: f.rotation.y, p: i * 0.37, hop: -1, far: 1.7 };
   });
-  const leaves = GALE && atlas.veg && blownLeaves(scene, deadLeaves(false), plantMat({ ...atlas.veg, sway: 0, light: thruLight('', 1), uTime, uFar: GRASS, wet: WET }), FINE ? 54 : 30, height);
+  const leaves = atlas.veg && driftLeaves(scene, deadLeaves(false), plantMat({ ...atlas.veg, sway: 0, light: thruLight('', 1), uTime, uFar: GRASS, fade: true, wet: WET }), leafRuns(), leafTint); // 젖은 잎은 날지 않고 물에 떠내려간다
   rain.tick = (t, z) => {
-    const s = -z; if (leaves) leaves(t, pathX(s), z); for (const q of parts) q.m.visible = q.s > s - 16 && q.s < s + (FINE ? 30 : 22);
+    const s = -z; if (leaves) leaves(t, z); for (const q of parts) q.m.visible = q.s > s - 16 && q.s < s + (FINE ? 30 : 22);
     for (const q of frogs) {
       const a = q.s - s; q.f.visible = a > -12 && a < 60; if (!q.f.visible) { if (a > 20) { q.hop = -1; q.f.position.set(q.x, q.y, -q.s); q.f.rotation.set(0, q.turn, 0); } continue; }
       if (q.hop < 0 && a < 4.5 && a > -1) q.hop = t; const u = q.hop < 0 ? 0 : Math.min(1, (t - q.hop) / 0.42), x = q.x + q.side * q.far * u, y = q.y + (ground(q.x + q.side * q.far, -q.s) - q.y) * u;
@@ -510,12 +524,14 @@ function terrain(scene) {
           g = mix(g, moss * mix(vec3(.62,.86,.26), vec3(.95,.92,.36), smoothstep(.35,.75, texture2D(tRock, uTone).g*1.6)), kMoss); }
         if(kGrain > 0.) g *= mix(1., clamp(dot(texture2D(map, uGrain).rgb, vec3(1.1))*1.25, .45, 1.7), kGrain); // 가까운 흙에는 잔알갱이를 더한다
         g *= .86 + .28*smoothstep(.2,.8, texture2D(tMud, vMapUv*.11).r*1.8);
-        diffuseColor.rgb = g * mix(1., ${WET ? '.76' : '.55'}, vB.w);${WET ? ` diffuseColor.rgb *= .82; float film = smoothstep(.012,.050, vIce + (.42-br)*.05) * smoothstep(.95,.99, vUp) * (1.-kMoss); // 움푹한 데 얇게 고인 빗물` : ''}
+        diffuseColor.rgb = g * mix(1., ${WET ? '.76' : '.55'}, vB.w);${WET ? ` diffuseColor.rgb *= .82; float film = smoothstep(.012,.050, vIce + (.42-br)*.05) * smoothstep(.95,.99, vUp) * (1.-kMoss); // 움푹한 데 얇게 고인 빗물
+        float rillX = rillAt(vLane), rill = smoothstep(1., .6, abs(rillX)/rillWide(vLane.y) + (br-.42)*.5) * smoothstep(.80,.93, vUp); film = max(film, rill*.85); diffuseColor.rgb *= 1.-.25*rill; // 길섶을 따라 흐르는 물길` : ''}
         ${icy}`)
       .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
         roughnessFactor = mix(roughnessFactor, ${NIGHT ? '.40' : '.22'}, vB.w * smoothstep(.55,.1, br*.8));${WET ? ` roughnessFactor = mix(.92, .66, vB.w*(1.-kMoss)); film *= 1.-smoothstep(.985,1., vB.w); roughnessFactor = mix(roughnessFactor, .09, film);` : ''}${THRU ? ' roughnessFactor = mix(roughnessFactor, .95, smoothstep(.985,1., vB.w)); // 물에 잠긴 바닥은 번쩍이지 않는다. 번쩍이면 물 위로 하얗게 비친다\n' : ''} roughnessFactor = mix(roughnessFactor, .07, icy);`)
-      .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\n normal = normalize(mix(normal, normalize(vNormal), icy*.93));' + (WET ? ` { vec2 rr = cam < 20. && film > .02 ? rainRings(vP.xz, uTime)*.30*smoothstep(20.,10.,cam) : vec2(0.); normal = normalize(mix(normal, normalize((viewMatrix*vec4(rr.x,1.,rr.y,0.)).xyz), film*.95)); }` : ''));
-    if (WET) { sh.uniforms.uTime = uTime; sh.fragmentShader = 'uniform float uTime;' + RINGS + '\n' + sh.fragmentShader.replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\n reflectedLight.directSpecular *= .08; reflectedLight.indirectSpecular *= mix(.8, .9, film); // 구름 낀 날에는 해가 젖은 땅에 번쩍이지 않는다'); }
+      .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\n normal = normalize(mix(normal, normalize(vNormal), icy*.93));' + (WET ? ` { vec2 rr = cam < 20. && film > .02 ? rainRings(vP.xz, uTime)*.30*smoothstep(20.,10.,cam) : vec2(0.); normal = normalize(mix(normal, normalize((viewMatrix*vec4(rr.x,1.,rr.y,0.)).xyz), film*.95));
+ if (cam < 24. && rill > .02) { float fy = vLane.y + uTime*${RILL.v.toFixed(2)}, a = sin(rillX*31. + 1.3*sin(fy*2.7)), b = sin(fy*8.3 + rillX*13. + 1.7*sin(fy*3.1)), c = sin(fy*17. - rillX*19.); vec2 fl = vec2(a*.10 + b*.05, b*.09 + c*.05) * rill * smoothstep(24.,10.,cam); normal = normalize(normal + (viewMatrix*vec4(fl.x, 0., fl.y, 0.)).xyz); } }` : ''));
+    if (WET) { sh.uniforms.uTime = uTime; sh.fragmentShader = 'uniform float uTime;' + RINGS + RILL.glsl + '\n' + sh.fragmentShader.replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\n reflectedLight.directSpecular *= .08; reflectedLight.indirectSpecular *= mix(.8, .9, film); // 구름 낀 날에는 해가 젖은 땅에 번쩍이지 않는다'); }
     if (THRU) trodden(sh);
   };
   mat.userData.snow = '(1.-icy)*(1.-vB.w)*mix(.38+.3*smoothstep(.4,.7,br), .95, smoothstep(.1,.6,vB.z))*smoothstep(.3,.7,sUp)'; // 길은 바퀴에 밟혀 흙이 비친다

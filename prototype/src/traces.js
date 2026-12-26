@@ -104,7 +104,7 @@ function sprayer(scene, N, sunColor) {
 // 바퀴에 밟히면 납작해지고, 빠르게 지나가면 바람에 떠올라 뒤집히며 내려앉는다
 const M = new THREE.Matrix4(), Q = new THREE.Quaternion(), Q2 = new THREE.Quaternion(), A = new THREE.Vector3(), B = new THREE.Vector3(), UP = new THREE.Vector3(0, 1, 0), C = new THREE.Color();
 const slope = (x, z, out) => out.set(height(x - 0.2, z) - height(x + 0.2, z), 0.4, height(x, z - 0.2) - height(x, z + 0.2)).normalize();
-export function leafLitter(scene, geos, mat, list) {
+export function leafLitter(scene, geos, mat, list, wet) { // wet: 비에 젖은 잎은 바닥에 붙어 날리지 않는다
   const leaves = list.map((m, i) => { const p = new THREE.Vector3(), q = new THREE.Quaternion(), s = new THREE.Vector3(); m.matrix.decompose(p, q, s); return { home: { p: p.clone(), q: q.clone(), s: s.x }, p, q, s: s.x, flat: 0, press: 0, air: false, v: new THREE.Vector3(), spin: new THREE.Vector3(), color: m.color, wait: 0 }; });
   const meshes = geos.map((g, k) => { const own = leaves.filter((_, i) => i % geos.length === k), m = new THREE.InstancedMesh(g, mat, own.length); own.forEach((l, i) => { l.mesh = m; l.i = i; m.setColorAt(i, l.color); }); m.receiveShadow = m.castShadow = true; m.frustumCulled = false; m.layers.set(1); m.instanceMatrix.setUsage(THREE.DynamicDrawUsage); scene.add(m); return m; });
   const put = l => { M.compose(l.p, l.q, B.set(l.s, l.s * (1 - 0.86 * l.flat), l.s)); l.mesh.setMatrixAt(l.i, M); l.mesh.instanceMatrix.needsUpdate = true; }; leaves.forEach(put);
@@ -118,6 +118,7 @@ export function leafLitter(scene, geos, mat, list) {
           const dx = l.p.x - car.x, dz = l.p.z - car.z; if (l.press !== l.flat) { l.flat = Math.min(l.press, l.flat + dt * 12); put(l); } if (dx * dx + dz * dz > 9 || v < 0.6) continue; l.wait -= dt;
           const reach = l.s * 0.45; let hit = false; for (const w of wheels) if (Math.abs((l.p.x - w.x) * fz - (l.p.z - w.z) * fx) < w.half + reach && Math.abs((l.p.x - w.x) * fx + (l.p.z - w.z) * fz) < 0.16 + reach) hit = true;
           if (hit) { if (!l.press) { l.press = 1; l.p.y = height(l.p.x, l.p.z) + 0.018; slope(l.p.x, l.p.z, A); Q2.setFromUnitVectors(A.set(0, 1, 0).applyQuaternion(l.q), slope(l.p.x, l.p.z, B)); l.q.premultiply(Q2); stain(l, 0.72); put(l); } l.wait = 0.25; continue; }
+          if (wet) continue;
           // 차가 막 지나간 자리: 뒤따르는 바람에 떠오른다. 밟혀 붙은 잎은 잘 뜨지 않는다
           const along = dx * fx + dz * fz, across = dx * -fz + dz * fx; if (l.wait > 0 || v < 2.6 || along > 0.9 || along < -2.0 || Math.abs(across) > 1.5) continue; if (Math.random() > dt * v * (l.press ? 0.25 : 2.2)) { continue; }
           const side = Math.sign(across) || 1, k = clamp(v / 8, 0.3, 1.2) * (l.press ? 0.7 : 1); l.air = true; l.v.set(car.vx * 0.32 + -fz * side * (0.7 + Math.random()) * k + jit(0.8), (1.5 + Math.random() * 1.7) * k, car.vz * 0.32 + fx * side * (0.7 + Math.random()) * k + jit(0.8)); l.spin.set(jit(14), jit(9), jit(14)); l.phase = Math.random() * 6;

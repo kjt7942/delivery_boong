@@ -1,4 +1,4 @@
-// 폭풍우: 먼 하늘의 번개, 번쩍이는 구름과 들판, 바람에 날리는 잎
+// 폭풍우: 먼 하늘의 번개, 번쩍이는 구름과 들판
 import * as THREE from 'three';
 
 const hash = n => { const s = Math.sin(n * 127.1) * 43758.5453; return s - Math.floor(s); };
@@ -23,14 +23,3 @@ export function createStorm(scene, sky, hemi, audio) {
   };
 }
 
-// 바람에 날리는 잎: 카메라 둘레를 되풀이해 지나가며 뒤집힌다
-// 렌즈 앞을 가리지 않게 차 뒤쪽에서는 줄어들어 사라진다
-export function blownLeaves(scene, geos, mat, n, height) {
-  const M = new THREE.Matrix4(), Q = new THREE.Quaternion(), E = new THREE.Euler(), P = new THREE.Vector3(), S = new THREE.Vector3(), wrap = (v, w) => ((v % w) + w) % w;
-  const sets = geos.map((g, j) => { const m = new THREE.InstancedMesh(g, mat, Math.ceil(n / geos.length)); m.frustumCulled = false; m.castShadow = false; m.receiveShadow = true; m.layers.set(1); scene.add(m); return { m, j }; });
-  return (t, x0, z0) => { for (const { m, j } of sets) { for (let i = 0; i < m.count; i++) {
-    const r = i * sets.length + j + 1, v = 6.5 + 4 * hash(r), x = x0 - 16 + wrap(hash(r + 40) * 32 + t * v - x0 * 0.9, 32), z = z0 + 5 - wrap(hash(r + 80) * 30 - t * 1.4 + z0 * -1, 30);
-    P.set(x, height(x, z) + 0.35 + 3.4 * hash(r + 120) ** 1.6 + 0.5 * Math.sin(t * 2.1 + r), z); E.set(t * (3 + 4 * hash(r + 3)), r + t * 2, t * (2 + 3 * hash(r + 7)));
-    m.setMatrixAt(i, M.compose(P, Q.setFromEuler(E), S.setScalar((0.22 + 0.26 * hash(r + 11)) * Math.min(1, Math.max(0, (z0 + 1.5 - z) / 4)))));
-  } m.instanceMatrix.needsUpdate = true; } };
-}
