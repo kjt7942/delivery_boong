@@ -2,11 +2,14 @@ import '@fontsource/jua';
 import * as THREE from 'three';
 import { HDRLoader } from 'three/addons/loaders/HDRLoader.js';
 import { createSim, autopilot, SIZE } from './sim.js';
+import { createTraces } from './traces.js';
 import './install.js';
 import { pools, puddleY, pathX, bypassDist, height, GOAL_S, HOUSE, STAGE, CM_PER_UNIT, WATER_Y, clamp, setStage, roughAt } from './track.js';
 import { STAGES } from './stages.js';
 import { THEMES } from './theme.js';
 import { buildWorld, snowCover, uTime } from './world.js';
+import { leanShadows } from './merge.js';
+import { sortCasters, stillShadows } from './shadows.js';
 import { buildMovers } from './movers.js';
 import { buildPaddies } from './paddy.js';
 import { buildPickup } from './pickup.js';
@@ -40,15 +43,15 @@ Object.assign(sun.shadow.camera, { left: -SW, right: SW, top: SW, bottom: -SW, n
 scene.add(sun, sun.target, new THREE.HemisphereLight(...theme.hemi));
 // 하늘: 해나 달, 흐르는 구름, 별, 안개 너머 먼 언덕 세 겹
 const sky = new THREE.Mesh(new THREE.SphereGeometry(220, 32, 20), new THREE.ShaderMaterial({
-  side: THREE.BackSide, depthWrite: false, uniforms: { uTime, sun: { value: sunDir }, fog: { value: new THREE.Color(FOG) }, top: { value: new THREE.Color(...theme.skyTop) }, sunC: { value: new THREE.Color(theme.sun) }, hill: { value: new THREE.Color(theme.hill) }, cloud: { value: theme.cloud }, star: { value: theme.star ? 1 : 0 } },
+  side: THREE.BackSide, depthWrite: false, uniforms: { uTime, sun: { value: sunDir }, fog: { value: new THREE.Color(FOG) }, top: { value: new THREE.Color(...theme.skyTop) }, sunC: { value: new THREE.Color(theme.sun) }, hill: { value: new THREE.Color(theme.hill) }, cloud: { value: theme.cloud }, star: { value: theme.star ? 1 : 0 }, glow: { value: theme.glow ?? 1 } },
   vertexShader: 'varying vec3 v; void main(){ v=normalize(position); gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.); }',
-  fragmentShader: `uniform vec3 sun,fog,top,sunC,hill; uniform float uTime,cloud,star; varying vec3 v;
+  fragmentShader: `uniform vec3 sun,fog,top,sunC,hill; uniform float uTime,cloud,star,glow; varying vec3 v;
     float h(vec2 p){ return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453); }
     float n(vec2 p){ vec2 i=floor(p),f=fract(p); f=f*f*(3.-2.*f); return mix(mix(h(i),h(i+vec2(1,0)),f.x),mix(h(i+vec2(0,1)),h(i+vec2(1,1)),f.x),f.y); }
     float fbm(vec2 p){ float a=.5,s=0.; for(int i=0;i<5;i++){ s+=a*n(p); p=p*2.03+17.; a*=.5; } return s; }
     void main(){ vec3 d=normalize(v); float s=max(dot(d,sun),0.), y=max(d.y,0.);
       vec3 c=mix(fog, top, smoothstep(.06,.62,y)); float disc=star>.5 ? smoothstep(.9985,.9989,s)*2.6 : pow(s,900.)*7.;
-      c+=sunC*(pow(s,5.)*.3+pow(s,60.)*.55+disc);
+      c+=sunC*((pow(s,5.)*.3+pow(s,60.)*.55)*glow+disc);
       if(star>.5){ vec2 g=vec2(atan(d.x,d.z)*60.,d.y*70.), q=fract(g)-.5; float r=h(floor(g)); c+=vec3(.8,.9,1.)*step(.93,r)*smoothstep(.12,.0,length(q))*(.5+.5*sin(uTime*2.+r*400.))*smoothstep(.1,.4,y); }
       vec2 p=d.xz/(y+.16)*1.1+vec2(uTime*.006,0.); float k=fbm(p), m=smoothstep(.62-cloud*.3,.95-cloud*.2,k)*smoothstep(.03,.22,y);
       vec3 lit=mix(fog*1.12+sunC*.12*pow(s,2.), top*.55+fog*.35, smoothstep(.45,.9,fbm(p+sun.xz*.25))); c=mix(c,lit,m*.85);
@@ -67,14 +70,18 @@ hdr.mapping = THREE.EquirectangularReflectionMapping; scene.environment = hdr; s
 const world = await buildWorld(scene, camera, sunDir, theme, low, phone), sim = createSim(specOf(save)), audio = createAudio();
 const ready = new Set(scene.children), tickMovers = buildMovers(scene), tickPaddies = buildPaddies(scene, phone);
 if (theme.snow) for (const o of scene.children) if (!ready.has(o)) snowCover(o); // 나중에 놓은 표지판, 채소, 논둑에도 눈이 쌓인다
-let truck = buildPickup(scene, lookOf(save), SIZE), look = JSON.stringify(lookOf(save));
+const toy = !!theme.soft && !low; // 1코스: 차를 손때 묻은 장난감처럼 칠한다
+const still = theme.thru && stillShadows(renderer, sun, sunDir), lean = () => [truck.root, ...truck.cargo].forEach(o => { leanShadows(o); if (still) sortCasters(o); }); // 1코스: 움직이지 않는 그림자는 저장해 두고 쓴다
+let truck = buildPickup(scene, lookOf(save), SIZE, false, toy), look = JSON.stringify(lookOf(save)); lean();
 // 차고에서 차나 부품이 바뀌었으면 달릴 차를 다시 만든다
 function fitTruck() {
   sim.tune(specOf(save)); const now = JSON.stringify(lookOf(save)); if (now === look) return;
   for (const o of [truck.root, ...truck.cargo]) o.removeFromParent();
-  truck = buildPickup(scene, lookOf(save), SIZE); look = now;
+  truck = buildPickup(scene, lookOf(save), SIZE, false, toy); look = now; traces?.fit(truck.prints); lean();
 }
-const post = low ? null : createPost(renderer, scene, camera, sunDir, theme.sun, { touch: phone });
+const post = low ? null : createPost(renderer, scene, camera, sunDir, theme.sun, { touch: phone, sat: theme.sat, ray: theme.ray, soft: theme.soft });
+
+const traces = world.tracks && createTraces(renderer, scene, world.tracks, world.leaves, new THREE.Color(theme.sun), low || phone, truck.prints); // 1코스: 바퀴 자국, 먼지, 물보라, 낙엽
 
 // 입자: 증기, 흙먼지, 진흙, 물방울을 한 풀에서
 const N = 420, pt = { pos: new Float32Array(N * 3), col: new Float32Array(N * 4), size: new Float32Array(N) };
@@ -175,7 +182,7 @@ function start() {
 }
 const guiding = () => !$('guide').hidden;
 function guide(on) { $('guide').hidden = !on; keys.clear(); if (on) $('guide-ok').focus({ focusVisible: false }); else document.activeElement?.blur(); }
-function restart() { sim.reset(); rest(false); flights.length = 0; arriveT = 0; lostSeen = 0; seenFalls = 0; seenHits = 0; $('card').hidden = true; world.house.set(0, 0); vegs('cargo'); snap(); document.activeElement?.blur(); }
+function restart() { sim.reset(); traces?.reset(); rest(false); flights.length = 0; arriveT = 0; lostSeen = 0; seenFalls = 0; seenHits = 0; $('card').hidden = true; world.house.set(0, 0); vegs('cargo'); snap(); document.activeElement?.blur(); }
 function rest(on) { paused = on; $('rest').hidden = !on; keys.clear(); letGo(); if (on) $('resume').focus(); if (started) audio.pause(on); }
 // 달리던 판을 접고 첫 화면이나 메뉴로
 function leave() { started = false; document.body.classList.remove('playing'); restart(); camera.clearViewOffset(); camera.near = 0.2; audio.quiet(); }
@@ -292,30 +299,34 @@ function tick(dt) {
     emitAcc--;
     if (Math.random() < 0.12 + 0.45 * Math.abs(input.throttle) + (sim.filling ? 0.4 : 0)) emit('steam', truck.spout(), sim.vx * 0.35, 0.9, sim.vz * 0.35, 0.3);
     const k = { water: 'water', mud: 'mud', bog: 'mud', slush: 'mud', dry: theme.snow ? 'snow' : 'dust', gravel: theme.snow ? 'snow' : 'dust', ice: 'snow', frozen: 'snow', drift: 'snow' }[sim.surface];
-    if (k && v > 1.5 && Math.random() < v / (k === 'dust' || k === 'snow' ? 16 : 7)) emit(k, truck.wheelAt(Math.random() < 0.5 ? 0 : 1), -sim.vx * 0.1, k === 'dust' ? 0.3 : 2, -sim.vz * 0.1, k === 'dust' ? 0.5 : 1.8);
+    if (!traces && k && v > 1.5 && Math.random() < v / (k === 'dust' || k === 'snow' ? 16 : 7)) emit(k, truck.wheelAt(Math.random() < 0.5 ? 0 : 1), -sim.vx * 0.1, k === 'dust' ? 0.3 : 2, -sim.vz * 0.1, k === 'dust' ? 0.5 : 1.8);
   }
-  tickParts(dt);
+  tickParts(dt); traces?.tick(dt, time, sim);
   if (STAGE.frozen) for (const p of pools()) if (Math.abs(p.s + sim.z) < 40 && Math.random() < 0.25) emit('steam', { x: pathX(p.s) + jit(3.5), y: puddleY(p.s) + 0.1, z: -p.s + jit(3.5) }, 0, 0.7, 0, 0.3); // 온천에서 김이 난다
   ringT += dt; if (sim.surface === 'water' && v > 0.4 && ringT > 0.22) { ringT = 0; const r = rings.reduce((a, b) => (a.userData.t > b.userData.t ? a : b)); r.userData.t = 0; r.position.x = sim.x; r.position.z = sim.z; }
-  for (const r of rings) { r.userData.t += dt; const u = r.userData.t / 1.6; r.visible = u < 1; r.scale.setScalar((0.8 + u * 2.4) * SIZE); r.material.opacity = 0.07 * (1 - u); }
+  for (const r of rings) { r.userData.t += dt; const u = r.userData.t / 1.6; r.visible = u < 1; r.scale.setScalar((0.8 + u * 2.4) * SIZE); r.material.opacity = (traces ? 0.09 : 0.07) * (1 - u); }
   if (sim.fall > 0 && !wasFall) { STAGE.frozen ? audio.bump() : audio.splash(); for (let i = 0; i < 26; i++) emit(STAGE.frozen ? 'snow' : 'water', { x: sim.x, y: sim.y + 0.3, z: sim.z }, 0, 3.4, 0, 3.4); } wasFall = sim.fall > 0;
   if (sim.hits > seenHits) { audio.bump(); for (let i = 0; i < 10; i++) emit('dust', { x: sim.x, y: sim.y + 0.4, z: sim.z }, 0, 1.2, 0, 2.6); } seenHits = sim.hits;
   if (sim.falls > seenFalls) snap(); seenFalls = sim.falls;
   const lost = sim.cargo.length - sim.kept(); if (lost > lostSeen) { audio.drop(); sim.cargo.forEach((c, i) => $('cargo').children[i]?.classList.toggle('lost', c.state === 'lost')); } lostSeen = lost;
   if (sim.phase === 'fail' && $('card').hidden) showFail();
-  tickArrive(dt); tickCamera(time, dt); world.water.tick(-sim.z); world.farmTick(started ? sim.time : 0, sim.z); world.cull(camera.position.z); tickMovers(started ? sim.time : time, sim.z, sim.crushed); tickPaddies(time, sim); world.air.tick(time, sim.gust); audio.update(sim, input.throttle, time, dt); tickHud(dt);
+  tickArrive(dt); tickCamera(time, dt); world.water.tick(-sim.z); world.farmTick(started ? sim.time : 0, sim.z); const seen = world.cull(camera.position.z); tickMovers(started ? sim.time : time, sim.z, sim.crushed); tickPaddies(time, sim); world.air.tick(time, sim.gust); audio.update(sim, input.throttle, time, dt); tickHud(dt);
   sky.position.copy(camera.position);
   // 그림자 텍셀에 맞춰 이동해 떨림을 막는다
-  const g = SW * 2 / SH * 8; sun.target.position.set(Math.round(sim.x / g) * g, sim.y, Math.round((sim.z - (SW - 13)) / g) * g); sun.position.copy(sun.target.position).addScaledVector(sunDir, 65);
+  const g = SW * 2 / SH * 8; if (still) still.aim(sim.x, sim.y, sim.z - (SW - 13), seen); else sun.target.position.set(Math.round(sim.x / g) * g, sim.y, Math.round((sim.z - (SW - 13)) / g) * g); sun.position.copy(sun.target.position).addScaledVector(sunDir, 65);
 }
+const dir = new THREE.Vector3();
 function draw() {
   renderer.info.reset();
   const m = menu.mode, sc = m ? menu.scene : scene; renderer.toneMappingExposure = m ? 1.02 : theme.exposure;
   if (post) {
-    post.light.scene = sc; post.light.sunDir = m ? menu.sunDir : sunDir; post.lens.far0.value = m ? 120 : 55;
+    post.light.scene = sc; post.light.sunDir = m ? menu.sunDir : sunDir; const soft = !m && theme.soft; // 1코스: 150cm(38칸)부터 초점이 풀린다. 흐려질 곳은 접촉 그림자를 세지 않는다
+    const at = soft ? Math.max(2, tmp.copy(truck.root.position).sub(camera.position).dot(camera.getWorldDirection(dir))) : 0; // 초점은 늘 차에 맞춘다
+    post.lens.focus.value = at; post.lens.far0.value = m ? 120 : soft ? at * 2 : 55; post.lens.far1.value = m ? 360 : soft ? 70 : 165; post.lens.blur.value = soft || 0.0022; post.light.gather.uniforms.reach.value.set(soft ? 34 : 60, soft ? 20 : 30);
     post.lens.speed.value = started && sim.phase === 'drive' ? clamp((sim.speed - 3) / 6, 0, 1) : 0; post.render();
   } else renderer.render(sc, camera);
 }
+if (import.meta.env.DEV) $('debug').hidden = false; // 개발 서버에서는 프레임 표시를 켜 둔다. F1로 끄고 켠다
 // 느린 기기에서는 해상도를 단계적으로 낮춘다
 const adapt = createAdapt(() => renderer.getPixelRatio(), r => { renderer.setPixelRatio(r); resize(); });
 function frame(now) {
@@ -323,5 +334,6 @@ function frame(now) {
   if (!paused) { tick(Math.min(raw, 0.05)); draw(); } frames++; fpsT += raw;
   if (fpsT > 0.5) { game.fps = frames / fpsT; adapt(game.fps, document.hidden); if (!$('debug').hidden) $('debug').textContent = `${game.fps.toFixed(0)} fps\n${renderer.info.render.calls} calls\n${(renderer.info.render.triangles / 1000).toFixed(0)}k tris (그림자 포함)\ns ${(-sim.z).toFixed(1)}  v ${sim.speed.toFixed(1)}  ${sim.surface}`; frames = fpsT = 0; }
 }
-const game = window.__game = { scene, camera, sim, renderer, tick, draw, snap, start, menu, fps: 0 };
+const game = window.__game = { scene, camera, sim, renderer, post, tick, draw, snap, start, menu, fps: 0 };
+if (still) sortCasters(scene);
 snap(); document.body.classList.add('ready'); vegs('cargo'); if (auto || params.has('go')) start(); else if (params.has('courses')) openMenu('map'); requestAnimationFrame(frame);

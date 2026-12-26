@@ -2,7 +2,7 @@
 // puddles: 큰 웅덩이 뒤에 증기가 바닥날 즈음 나오는 작은 웅덩이. 언 코스는 눈을 녹여 채우므로 없다
 export const STAGES = [
   {
-    title: '꿀송이농장', name: '새벽 텃밭', intro: '새벽 텃밭을 지나, 장독대 항아리 집까지<br>콩깍지와 토마토, 오이를 흘리지 않고 배달하세요.', theme: 'dawn',
+    title: '꿀송이농장', name: '새벽 텃밭', intro: '새벽 텃밭을 지나, 장독대 항아리 집까지<br>콩깍지와 토마토, 오이를 흘리지 않고 배달하세요.', theme: 'dawn', mood: 'clearDawn',
     goal: 150, wave: [7, 0.045, 2.5, 0.11, 1], climb: [88, 114, 3], mud: [84, 90, 112, 120], gravel: [28, 34, 50, 56], pond: [57, 64, 73, 80], puddles: [133], canals: [],
     checkpoints: [0, 54, 86, 118],
     cargo: [['pea', -0.28, -0.25], ['tomato', 0.25, -0.24], ['cucumber', 0, 0.05], ['tomato', -0.28, 0.28], ['pea', 0.28, 0.27]],

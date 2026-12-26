@@ -1,6 +1,10 @@
 // 스테이지별 빛. cloud: 구름 양, hill: 먼 언덕 색, star: 별과 달
 export const THEMES = {
   dawn: { fog: 0xe0cfa8, fogD: 0.0082, sun: 0xffc88e, sunI: 6.6, dir: [-0.55, 0.42, -1], skyTop: [0.24, 0.47, 0.82], hemi: [0xb4caec, 0x6b4a2c, 0.95], env: 0.5, exposure: 1.1, cloud: 0.55, hill: 0x7f9a62 },
+  // 1코스 새벽: 참고 렌더(tools/look)에 맞춘 빛. 그늘은 깊게, 노란 막은 걷는다. STAGE.mood로 고른다
+  // glow: 해무리, ray: 빛줄기, thru: 잎을 뚫고 나오는 햇빛(그늘에서는 꺼진다)
+  // soft: 멀리(150cm 너머)를 흐리는 세기. 값은 화면 너비에 대한 번짐 반지름
+  clearDawn: { fog: 0xd6cbbb, fogD: 0.006, sun: 0xffcb94, sunI: 9, dir: [-0.55, 0.42, -1], skyTop: [0.3, 0.46, 0.7], hemi: [0xbcc4cf, 0x6a4a32, 0.95], env: 0.36, exposure: 1.12, cloud: 0.5, hill: 0x6f7f5e, glow: 0.45, ray: 0.3, thru: 1, sat: 1.04, soft: 0.005 },
   dusk: { fog: 0xd99a72, fogD: 0.0078, sun: 0xffa45e, sunI: 6, dir: [0.5, 0.3, -1], skyTop: [0.24, 0.24, 0.46], hemi: [0x9a94d0, 0x74452c, 1.3], env: 0.42, exposure: 1.04, cloud: 0.6, hill: 0x8a5a48 },
   night: { fog: 0x2b3a5c, fogD: 0.0088, sun: 0xa9c4ff, sunI: 3.2, dir: [-0.35, 0.5, -1], skyTop: [0.015, 0.025, 0.08], hemi: [0x6c86c8, 0x24201c, 1.25], env: 0.22, exposure: 1.1, air: 0xd8ff6a, cloud: 0.3, hill: 0x16233c, star: true },
   rain: { fog: 0x7f909b, fogD: 0.0115, sun: 0xc9d8e6, sunI: 2.4, dir: [-0.3, 0.6, -1], skyTop: [0.14, 0.18, 0.23], hemi: [0xa9bccd, 0x3a342c, 1.15], env: 0.4, exposure: 1.1, hill: 0x4c6158, cloud: 1, rain: true },

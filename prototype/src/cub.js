@@ -1,11 +1,15 @@
 // 시작 차: 80년대 국산 픽업 분위기의 꼬마 픽업 (특정 상표는 쓰지 않는다). 좌표는 pickup.js와 같다
 import * as THREE from 'three';
+import { mergeGeometries, toCreasedNormals } from 'three/addons/utils/BufferGeometryUtils.js';
 
-export function buildCub({ add, box, body, roof, dark, chrome, glass, head, tail, wall, hl, y, z }) {
+export function buildCub({ add, box, body, roof, dark, chrome, glass, head, tail, wall, hl, y, z, toy }) {
   // 옆모습(z, y)을 그려 폭만큼 밀어낸다
+  // toy: 주물 장난감처럼 모서리를 더 둥글리고 매끈하게 잇는다
   const prism = (pts, width, bevel = 0.035) => {
+    if (toy && bevel > 0.01) bevel *= 1.5;
     const s = new THREE.Shape(pts.map(p => new THREE.Vector2(...p)));
-    return new THREE.ExtrudeGeometry(s, { depth: width - bevel * 2, bevelThickness: bevel, bevelSize: bevel, bevelOffset: -bevel, bevelSegments: 3 }).translate(0, 0, -(width - bevel * 2) / 2).rotateY(-Math.PI / 2);
+    const g = new THREE.ExtrudeGeometry(s, { depth: width - bevel * 2, bevelThickness: bevel, bevelSize: bevel, bevelOffset: -bevel, bevelSegments: toy ? 6 : 3 }).translate(0, 0, -(width - bevel * 2) / 2).rotateY(-Math.PI / 2);
+    return toy ? toCreasedNormals(g, 0.6) : g;
   };
   // 바퀴 위를 파낸 아랫변: z0에서 z1로(뒤에서 앞으로) 지나간다
   const arch = cz => Array.from({ length: 13 }, (_, i) => { const a = 0.297 + i / 12 * (Math.PI - 0.594); return [cz + Math.cos(a) * 0.41, 0.36 + Math.sin(a) * 0.41]; });
@@ -47,6 +51,15 @@ export function buildCub({ add, box, body, roof, dark, chrome, glass, head, tail
   add(box(1.3, wall + 0.14, 0.07, 0.025), body, 0, y + wall / 2 - 0.07, z + hl + 0.07);
   add(box(1.32, 0.04, 0.09, 0.015), dark, 0, top + 0.01, z + hl + 0.07);
   add(box(0.14, 0.035, 0.02, 0.008), chrome, 0, top - 0.07, z + hl + 0.11);
+  if (toy) { // 십자 나사: 뒷문 네 귀퉁이, 짐칸 옆판, 지붕, 보닛
+    const cross = r => mergeGeometries([new THREE.SphereGeometry(1, 18, 8, 0, Math.PI * 2, 0, Math.PI / 2).scale(r, r * 0.45, r)]), slot = r => mergeGeometries([0, 1].map(k => new THREE.BoxGeometry(r * 1.25, r * 0.2, r * 0.26).rotateY(k * Math.PI / 2 + 0.5)));
+    const screw = (x, y, z, rx, rz, r = 0.03) => { for (const [g, m, h] of [[cross(r), chrome, 0], [slot(r), dark, r * 0.38]]) { const o = add(g, m, x, y, z); o.rotation.set(rx, 0, rz); o.translateY(h); } };
+    for (const s of [-1, 1]) {
+      for (const h of [top - 0.06, y - 0.02]) screw(s * 0.565, h, z + hl + 0.105, Math.PI / 2, 0);
+      for (const q of [0.62, 1.64]) screw(s * 0.74, top - 0.07, q, 0, -s * Math.PI / 2);
+      screw(s * 0.55, 1.652, 0.36, 0, 0, 0.026); screw(s * 0.62, 1.078, -0.52, 0, 0, 0.026);
+    }
+  }
   // 그릴과 두꺼운 범퍼
   add(box(0.7, 0.19, 0.05, 0.02), dark, 0, 0.75, -1.49);
   for (let i = 0; i < 4; i++) add(box(0.66, 0.012, 0.02, 0.004), chrome, 0, 0.69 + i * 0.04, -1.515);

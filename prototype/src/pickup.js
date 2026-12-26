@@ -37,7 +37,15 @@ function decal(w, h, draw) {
 const CARBON = `vec2 cw = vec2(vL.z + vL.x, vL.y * 1.2 + vL.x) * 42.; float cf = clamp(1.3 - 1.6 * max(fwidth(cw.x), fwidth(cw.y)), 0., 1.) * (1. - mudK);
     diffuseColor.rgb *= 1. + cf * (mod(floor(cw.x) + floor(cw.y), 2.) * 1.3 - .35);`;
 
-export function buildPickup(scene, look = { car: 'classic', color: 0x74b3c6, opts: [], wall: BED.wall }, K = 1, closeUp = false) {
+// 차마다 다른 타이어 자국 [무늬 번호(traces.js), 1칸에 들어가는 무늬 수, 눌리는 세기]. 험로 타이어를 달면 큰 블록으로 바뀐다
+const TREADS = { cub: [0, 9, 0.9], mini: [1, 9, 0.8], classic: [2, 7, 1], trail: [3, 7, 1.05], prism: [5, 7, 0.95], bigboy: [4, 6, 1.15], hiker: [9, 5.5, 1.1], porter: [1, 6, 1.15], six: [8, 6, 1.25], tractor: [6, 3.4, 1.4], monster: [7, 3.2, 1.35] };
+// 장난감 칠: 모서리가 닳아 드러난 쇠, 그 둘레의 밑칠, 윗면에 앉은 먼지와 티끌
+const TOY = `
+          float toyCurve = length(fwidth(vNormal)) / max(length(fwidth(vL)), 1e-5), toyEdge = smoothstep(7., 20., toyCurve), toyScuff = n3(vL*8.)*.55 + n3(vL*27.)*.45;
+          float bareK = toyEdge * smoothstep(.50,.56, toyScuff) * (1.-mudK), toyPrimer = toyEdge * smoothstep(.44,.50, toyScuff) * (1.-mudK);
+          float toyUp = smoothstep(.35,.95, normalize(cross(dFdx(vL), dFdy(vL))).y), dustK = clamp(toyUp*(.16+.42*smoothstep(.4,.75,n3(vL*4.))) + .75*smoothstep(.84,.90,n3(vL*62.))*(.35+toyUp), 0., .8) * (1.-uWet);
+          diffuseColor.rgb = mix(mix(diffuseColor.rgb, vec3(.42,.40,.36), toyPrimer*.7), vec3(.50,.49,.47), bareK); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.40,.32,.23), dustK);`;
+export function buildPickup(scene, look = { car: 'classic', color: 0x74b3c6, opts: [], wall: BED.wall }, K = 1, closeUp = false, toy = false) {
   const six = look.car === 'six', monster = look.car === 'monster', farm = look.car === 'tractor', back = six ? SIX_TAIL : monster ? MONSTER_TAIL : farm ? TRACTOR_TAIL : 0, lift = monster ? LIFT : 0, cub = look.car === 'cub', mini = look.car === 'mini', has = id => look.opts.includes(id);
   const fresh = NEW_BODIES[look.car], own = cub || !!fresh; // own: 차체를 따로 짓는 차. fresh: 새 차
   const root = new THREE.Group(); root.rotation.order = 'YXZ'; scene.add(root);
@@ -62,10 +70,15 @@ export function buildPickup(scene, look = { car: 'classic', color: 0x74b3c6, opt
           float spl = n3(vL*7.)*.5 + n3(vL*19.)*.35 + n3(vL*47.)*.15;
           float mudK = smoothstep(.0,.12, spl - .62 + (${fresh ? '.75*uMud' : '.25+.75*uMud'})*(.42 - vL.y*.55) - ${fresh ? '.2' : '.07'}*(1.-uMud)); // 새 차는 달리기 전에는 깨끗하다
           diffuseColor.rgb = mix(diffuseColor.rgb*(.86+.2*spl), vec3(.13,.075,.04), mudK*.92) * (1.-.2*uWet);
-          ${extra}`)
-        .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\n roughnessFactor = mix(mix(roughnessFactor,.9,mudK), .15, uWet*.7);');
+          ${extra}${toy && !wheel ? TOY : ''}`)
+        .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\n roughnessFactor = mix(mix(roughnessFactor,.9,mudK), .15, uWet*.7);' + (toy && !wheel ? ' roughnessFactor = mix(mix(roughnessFactor + .22*toyUp, .34, bareK), .95, dustK);' : ''));
+      if (toy && !wheel) sh.fragmentShader = sh.fragmentShader
+        .replace('#include <metalnessmap_fragment>', '#include <metalnessmap_fragment>\n metalnessFactor = mix(metalnessFactor, .9, bareK);')
+        .replace('#include <clearcoat_normal_fragment_maps>', `#include <clearcoat_normal_fragment_maps>
+          vec3 peel = vec3(n3(vL*21.), n3(vL*21.+9.), n3(vL*21.+23.)) - .5; normal = normalize(normal + peel*.09); clearcoatNormal = normalize(clearcoatNormal + peel*.07); // 두껍게 뿌린 칠의 잔물결`)
+        .replace('#include <lights_physical_fragment>', '#include <lights_physical_fragment>\n material.specularF90 *= 1.-.8*toyUp; material.clearcoat *= (1.-.75*toyUp)*(1.-bareK)*(1.-dustK)*(1.-mudK);');
     };
-    m.customProgramCacheKey = () => 'paint' + wheel + extra + !!fresh;
+    m.customProgramCacheKey = () => 'paint' + wheel + extra + !!fresh + toy;
     return m;
   };
   const BLUE = look.color, stripe = mini ? 'vec3(.95,.9,.78)' : 'vec3(.88,.76,.52)', body = `if (abs(vL.y-.93)<.016) diffuseColor.rgb = mix(diffuseColor.rgb, ${stripe}, 1.-mudK*.8);`; // 허리 줄
@@ -101,7 +114,7 @@ export function buildPickup(scene, look = { car: 'classic', color: 0x74b3c6, opt
   // 앞모습: 그릴, 범퍼, 떡잎 장식
   if (own) {
     const { hl, y, z } = BED, body = paint(look.color, { clearcoat: 1, clearcoatRoughness: 0.12 }, false, six ? CARBON : monster ? FLAMES : '');
-    (fresh ?? buildCub)({ add, box, body, roof: body, dark, chrome, glass, head, tail, wall: look.wall, hw: BED.hw, hl, y, z });
+    (fresh ?? buildCub)({ add, box, body, roof: body, dark, chrome, glass, head, tail, wall: look.wall, hw: BED.hw, hl, y, z, toy });
   } else if (mini) {
     add(box(0.98, 0.24, 0.06, 0.03), dark, 0, 0.74, -1.43);
     for (let i = 0; i < 3; i++) add(box(0.5, 0.018, 0.02, 0.006), chrome, 0, 0.68 + i * 0.06, -1.465);
@@ -206,6 +219,10 @@ export function buildPickup(scene, look = { car: 'classic', color: 0x74b3c6, opt
   const rubber = paint(0x2b2724, { roughness: 0.9, clearcoat: 0, metalness: 0 }, true), white = paint(0xe9dfca, { roughness: 0.8, clearcoat: 0 }, true);
   const steel = new THREE.MeshStandardMaterial({ color: 0xc9cbc8, metalness: 0.7, roughness: 0.4 });
   const rim = new THREE.MeshPhysicalMaterial({ color: 0x3a3f44, metalness: 0.65, roughness: 0.32, clearcoat: 0.8 }), caliper = new THREE.MeshStandardMaterial({ color: 0xf4b51c, roughness: 0.4 });
+  const tyreText = toy && decal(512, 512, g => { // 고리 모양에 둥글게 두른 글자
+    g.translate(256, 256); g.font = '900 44px Arial'; g.textAlign = 'center'; g.textBaseline = 'middle';
+    [...'KKULSONG FARM • 1:24 • '.repeat(2)].forEach((c, i, all) => { g.save(); g.rotate(i / all.length * Math.PI * 2); g.fillStyle = '#0c0b0a'; g.fillText(c, 2, -225); g.fillStyle = '#8d867c'; g.fillText(c, 0, -228); g.restore(); });
+  });
   const wheel = (x, wz) => { // 1번 차는 차체 배율이 작아서, 2번 차와 같은 크기로 보이도록 바퀴 값을 키웠다
     const big = farm && (wz < 0 ? TRACTOR.front : TRACTOR.rear), r = farm ? big.r : monster ? MONSTER_R : cub ? 0.36 : mini ? 0.32 : fresh ? 0.39 : 0.36, w = has('tires') || fresh ? 0.3 : 0.23, thin = cub ? (has('tires') ? 1.1 : 0.906) : mini ? (has('tires') ? 0.95 : 0.78) : monster ? MONSTER_WIDE : farm ? big.wide : 1, side = Math.sign(x), pivot = new THREE.Group(); pivot.position.set(x, r, wz); root.add(pivot);
     const g = new THREE.Group(); g.scale.set(thin, r / 0.36, r / 0.36); pivot.add(g);
@@ -213,6 +230,7 @@ export function buildPickup(scene, look = { car: 'classic', color: 0x74b3c6, opt
     if (monster) { monsterWheel(add, rubber, side, g, has('tires')); return { pivot, g, r }; }
     const tread = [[0.2, -0.1], [0.27, -0.115], [0.32, -0.11], [0.345, -0.085], [0.35, 0], [0.345, 0.085], [0.32, 0.11], [0.27, 0.115], [0.2, 0.1]].map(p => new THREE.Vector2(...p));
     add(new THREE.LatheGeometry(tread, 48).rotateZ(Math.PI / 2), rubber, 0, 0, 0, g);
+    if (toy) add(new THREE.RingGeometry(0.255, 0.325, 48).rotateY(side * Math.PI / 2), tyreText, side * 0.1165, 0, 0, g).castShadow = false; // 타이어 옆 돋을새김 글자
     if (!own) add(new THREE.TorusGeometry(0.245, 0.024, 8, 48).rotateY(Math.PI / 2), white, side * 0.1, 0, 0, g).scale.x = 0.8; // 백테 타이어
     if (six) { // 검은 살 바퀴. 살 사이로 노란 브레이크가 보인다
       add(new THREE.CylinderGeometry(0.262, 0.262, 0.1, 40).rotateZ(Math.PI / 2), dark, 0, 0, 0, g); add(new THREE.TorusGeometry(0.255, 0.017, 8, 44).rotateY(Math.PI / 2), rim, side * 0.1, 0, 0, g);
@@ -230,7 +248,7 @@ export function buildPickup(scene, look = { car: 'classic', color: 0x74b3c6, opt
     // 포터는 실차처럼 뒷바퀴가 두 겹이다. 좁힌 타이어 둘을 한 축에 묶어 함께 돌린다
     const axle = new THREE.Group(), inner = g.clone(); pivot.add(axle); axle.add(g, inner);
     g.scale.x = inner.scale.x = 0.65; g.position.x = side * 0.075; inner.position.x = -side * 0.105;
-    return { pivot, g: axle, r };
+    return { pivot, g: axle, r, twin: [side * 0.075, -side * 0.105] };
   };
   const pair = q => [-1, 1].map(s => wheel(s * q.x, q.z));
   const front = farm ? pair(TRACTOR.front) : monster ? [-1, 1].map(s => wheel(s * MONSTER_X, MONSTER_AXLES[0])) : [wheel(-0.64, -0.95), wheel(0.64, -0.95)], rear = farm ? pair(TRACTOR.rear) : monster ? MONSTER_AXLES.slice(1).flatMap(a => [-1, 1].map(s => wheel(s * MONSTER_X, a))) : (six ? SIX_AXLES.slice(1) : [0.98]).flatMap(a => [wheel(-0.7, a), wheel(0.7, a)]);
@@ -262,8 +280,11 @@ export function buildPickup(scene, look = { car: 'classic', color: 0x74b3c6, opt
   const cargo = STAGE.cargo.map(([kind], i) => { const g = buildVeg(kind, CARGO_R[kind]); g.scale.setScalar(load); g.userData.roll.setFromEuler(new THREE.Euler(0.12 * Math.sin(i * 5), i * 2.4 + 0.5, 0.12 * Math.cos(i * 3))); scene.add(g); return g; });
 
   const v = new THREE.Vector3(), prev = cargo.map(() => new THREE.Vector3()), axis = new THREE.Vector3(), q = new THREE.Quaternion();
+  // 땅에 닿는 바퀴 자리와 폭. 길 위의 자국이 이 값으로 찍힌다
+  const [style, pitch, press] = TREADS[look.car] ?? TREADS.classic, grip = has('tires') && !farm && !monster, { x: sx, z: sz } = root.scale;
+  const prints = [...front, ...rear].flatMap((w, i) => (w.twin ?? [0]).map(o => ({ lx: (w.pivot.position.x + o) * sx, lz: w.pivot.position.z * sz, half: (farm || monster ? 0.122 : 0.115) * (w.twin ? 0.65 : w.g.scale.x) * sx * (grip ? 1.1 : 1), front: i < 2, style: grip ? 4 : style, pitch: grip ? 6 : pitch, press: press * (grip ? 1.1 : 1) })));
   return {
-    root, cargo,
+    root, cargo, prints,
     spout: () => hull.localToWorld(v.set(farm ? 0.57 : 0.44, farm ? 2.08 : 1.75, pipeZ)).clone(),
     wheelAt: i => root.localToWorld(v.set(i ? 0.7 : -0.7, 0.05, 1.25)).clone(),
     update(m, time, braking) {
