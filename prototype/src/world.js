@@ -652,6 +652,13 @@ function stoneGeometry(detail, seed = 0) {
   stone.setAttribute('uv', new THREE.BufferAttribute(suv, 2)); stone.computeVertexNormals();
   return stone;
 }
+// 깨진 바위: 둥근 돌을 여러 면으로 쪼개 모난 산돌로 만든다
+function cragGeometry(detail, seed) {
+  const g = stoneGeometry(detail, seed), p = g.attributes.position, n = new THREE.Vector3();
+  for (let k = 0; k < 15; k++) { const a = k * 2.4 + seed, h = 1 - 2 * (k + 0.5) / 15, w = Math.sqrt(1 - h * h), o = 0.42 + 0.26 * noise(k * 1.7, seed * 3.1); n.set(Math.cos(a) * w, h, Math.sin(a) * w);
+    for (let i = 0; i < p.count; i++) { P.fromBufferAttribute(p, i); const e = P.dot(n) - o * (1 - 0.3 * Math.abs(h)); if (e > 0) { P.addScaledVector(n, -e * 0.93); p.setXYZ(i, P.x, P.y, P.z); } } }
+  g.computeVertexNormals(); return g.scale(1.3, 1.3, 1.3);
+}
 // 갈림길 가운데 둔덕: 마루에 풀이 덮이고 비탈에도 드문드문 붙어 자란다. at(가로 비율 -1~1, 길 위치)
 const onMound = (d, s) => { const x = pathX(s) + d * Math.hypot(1, pathDx(s)); return [x, ground(x, -s), -s]; };
 function mound(f, tufts) {
@@ -683,7 +690,7 @@ function smallPlants(scene, sun, dense) {
 
   // 자갈: 자갈밭은 촘촘히, 나머지는 드문드문
   const stone = stoneGeometry(dense > 1 ? 4 : 2);
-  const stones = [];
+  const stones = [], crags = [];
   for (const q of [...scatter(150, 0.2, 4.5, STAGE.gravel[0], STAGE.gravel[3]), ...scatter(260, 2.4, 8, -8, GOAL_S + 10, 7)]) {
     const r = q.d < 2.2 ? range(0.05, 0.13) : range(0.1, 0.5) * (rnd() < 0.12 ? 1.8 : 1);
     if (r > 0.16 && q.d - r < 4.4 && STAGE.movers?.some(o => o.kind === 'rock' && Math.abs(o.s - q.s) < 6)) continue; // 돌길에서는 부딪히지 않는 장식 돌이 빈 쪽을 막아 보이지 않게
@@ -692,23 +699,30 @@ function smallPlants(scene, sun, dense) {
   // 바위 지름길: 길바닥은 잔돌로 덮고, 도는 길 쪽에는 큰 바위를 쌓아 두 길을 가른다
   for (const f of STAGE.bypass ?? []) for (let i = 0; i < 170; i++) {
     const s = range(f.a + 11, f.b - 11), heap = i < 34, d = heap ? f.dir * range(4, 6.5) : range(-3.6, 3.2), n = Math.hypot(1, pathDx(s)), x = pathX(s) + d / n, z = -s + d * pathDx(s) / n, r = heap ? range(0.5, 1.15) : range(0.07, 0.24);
-    if (Math.abs(bypassDist(x, s)) > 4) stones.push(mat4(x, ground(x, z) + r * 0.12, z, rnd(), rnd() * 6, rnd() * 0.5, r));
+    if (Math.abs(bypassDist(x, s)) > 4) (THRU ? crags : stones).push(mat4(x, ground(x, z) + r * (THRU ? 0 : 0.12), z, rnd(), rnd() * 6, rnd() * 0.5, r));
   }
+  // 바위길 바닥에 반쯤 묻힌 넓적돌
+  if (THRU) for (const f of STAGE.bypass ?? []) for (let i = 0; i < 150; i++) { const s = range(f.a + 11, f.b - 11), d = range(-2.6, 2.6), n = Math.hypot(1, pathDx(s)), x = pathX(s) + d / n, z = -s + d * pathDx(s) / n, r = range(0.16, 0.5), a = Math.atan(ground(x, z - 0.3) - ground(x, z + 0.3)) / 0.6; crags.push(mat4(x, ground(x, z) - r * 0.1, z, a, rnd() * 6.3, range(-0.1, 0.1), r, r * 0.42)); }
+  // 두 길이 갈리고 만나는 자리의 돌탑
+  if (THRU) for (const f of STAGE.bypass ?? []) for (const s of [f.a + 13, f.b - 13]) { const n = Math.hypot(1, pathDx(s)), x = pathX(s) + f.dir * 4.9 / n, z = -s + f.dir * 4.9 * pathDx(s) / n; let y = ground(x, z) - 0.1;
+    for (let i = 0; i < 7; i++) { const r = 0.62 * 0.8 ** i * range(0.9, 1.1), k = (i ? 0.1 : 0) * r; crags.push(mat4(x + range(-k, k), y + r * 0.42, z + range(-k, k), range(-0.05, 0.05), rnd() * 6.3, range(-0.05, 0.05), r, r * 0.8)); y += r * 0.7; }
+    for (let i = 0; i < 7; i++) { const a = i * 0.9 + rnd(), d = range(0.6, 1), u = x + Math.cos(a) * d, v = z + Math.sin(a) * d, r = range(0.08, 0.22); crags.push(mat4(u, ground(u, v) + r * 0.2, v, rnd(), rnd() * 6, rnd() * 0.5, r)); } }
   if (THRU) for (const f of STAGE.forks ?? []) for (let i = 0, n = (f.b - f.a) * 2.4; i < n; i++) { // 둔덕 발치와 비탈에 박힌 돌
     const s = range(f.a + 1, f.b - 1), k = forkK(s), foot = i % 3, d = (rnd() < 0.5 ? -1 : 1) * (foot ? range(1.45, 1.85) : range(0.2, 1.3)) * k, r = foot ? range(0.08, 0.26) : range(0.12, 0.3), [x, y, z] = onMound(d, s), low = Math.min(y, ...[-0.3, 0.3].flatMap(e => [ground(x + e, z), ground(x, z + e)])); stones.push(mat4(x, low + r * 0.1, z, rnd(), rnd() * 6, rnd() * 0.5, r)); }
   // 길을 막은 큰 돌과 그 둘레에 굴러떨어진 잔돌
   const big = (STAGE.movers ?? []).filter(o => o.kind === 'rock').flatMap(o => partsAt(o, 0));
   for (const b of big) for (let i = 0; i < 5; i++) { const a = rnd() * 6.3, d = b.r * range(1, 1.35), x = b.x + Math.cos(a) * d, z = b.z + Math.sin(a) * d, r = range(0.05, 0.17); stones.push(mat4(x, ground(x, z) + r * 0.2, z, rnd(), rnd() * 6, rnd() * 0.5, r)); }
-  const rock = new THREE.MeshStandardMaterial({ map: tex('mossy_rock_Diffuse.webp', true), normalMap: tex('mossy_rock_nor_gl.webp'), roughness: 0.8 }); rock.userData.cap = 0.11;
+  const rockMat = moss => { const rock = new THREE.MeshStandardMaterial({ map: tex('mossy_rock_Diffuse.webp', true), normalMap: tex('mossy_rock_nor_gl.webp'), roughness: 0.8 }); rock.userData.cap = 0.11; rock.defines.MOSS = moss;
   rock.onBeforeCompile = sh => { // 윗면에 이끼
     sh.vertexShader = 'varying vec3 vP, vN;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n vP = position*.62 + instanceMatrix[3].xyz; vN = normal;');
     sh.fragmentShader = 'varying vec3 vP, vN;\n' + sh.fragmentShader.replace('#include <map_fragment>', `vec3 tw = pow(abs(vN), vec3(4.)); tw /= tw.x+tw.y+tw.z;
       diffuseColor.rgb *= texture2D(map, vP.zy).rgb*tw.x + texture2D(map, vP.xz).rgb*tw.y + texture2D(map, vP.xy).rgb*tw.z;`).replace('#include <color_fragment>', `#include <color_fragment>
       diffuseColor.rgb *= 1.9; float up = inverseTransformDirection(normalize(vNormal), viewMatrix).y, gr = dot(diffuseColor.rgb, vec3(.5));
-      diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.2,.27,.07)*(.6+gr*1.6), smoothstep(.6,1.05, up + gr*.3)*.6);`);
-  };
+      diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.2,.27,.07)*(.6+gr*1.6), smoothstep(.6,1.05, up + gr*.3)*MOSS);`);
+  }; return rock; }, rock = rockMat('.6');
   if (big.length && THRU) for (let v = 0; v < 3; v++) instanced(scene, stoneGeometry(FINE ? 13 : 7, v + 4), rock, big.filter((_, i) => i % 3 === v).map((b, i) => mat4(b.x, ground(b.x, b.z) + b.r * 0.32, b.z, range(-0.12, 0.12), rnd() * 6.3, range(-0.12, 0.12), b.r * 1.06)), { tint: (k, i) => k.setHSL(0.09, 0.06 + 0.12 * noise(i * 1.7, v), 0.8 + 0.2 * noise(i * 0.9, 2 + v)) });
   else if (big.length) instanced(scene, stoneGeometry(9), rock, big.map(b => mat4(b.x, ground(b.x, b.z) + b.r * 0.32, b.z, range(-0.15, 0.15), rnd() * 6.3, range(-0.15, 0.15), b.r * 1.08)), { tint: (k, i) => k.setHSL(0.1, 0.1, 0.85 + 0.15 * noise(i * 0.9, 2)) });
+  if (crags.length) { const m = rockMat('.22'); for (let v = 0; v < 3; v++) instanced(scene, cragGeometry(FINE ? 9 : 5, v + 1), m, crags.filter((_, i) => i % 3 === v), { small: true, tint: (k, i) => k.setHSL(0.09, 0.04 + 0.1 * noise(i * 0.7, v), 0.78 + 0.34 * noise(i * 0.9, 2 + v)) }); }
   const pebble = (k, i) => k.setHSL(0.09, 0.12, 0.6 + 0.3 * noise(i * 0.9, 2));
   if (THRU) for (let v = 0; v < 3; v++) instanced(scene, stoneGeometry(FINE ? 5 : 3, v + 1), rock, stones.filter((_, i) => i % 3 === v), { small: true, tint: (k, i) => k.setHSL(AUTUMN ? 0.07 : 0.09, (AUTUMN ? 0.2 : 0.05) + 0.16 * noise(i * 0.7, v), 0.62 + 0.36 * noise(i * 0.9, 2 + v)) });
   else instanced(scene, stone, rock, stones, { small: true, tint: pebble });
