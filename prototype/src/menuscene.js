@@ -3,6 +3,7 @@
 import { grassTufts, wildflowers, cabbageLeaves, plantMat } from './plants.js';
 import { gourd, gourdStem } from './gourds.js';
 import { jarSkin, planks, slab, bridgeBoard, boardMat, bamboo, ropeMat, rope, ropeKnot } from './crafts.js';
+import { fieldFigures } from './mapfigures.js';
 import { weatherCutouts, frost, reflection } from './mapcraft.js';
 import { mapBatches } from './mapdetail.js';
 import * as THREE from 'three';
@@ -250,7 +251,7 @@ export function createMenuScene(hdr, save, phone) {
     dawn: 0x97c954, dusk: 0xd49a4c, night: 0x3b6680, rain: 0x528e6c,
     storm: 0x5e5888, meadow: 0x94cf50, autumn: 0xcd7832, oak: 0xc6a23e, snow: 0xdde8f6,
   };
-  const pins = [], spin = [], fall = [], flash = [], crawl = [], swim = [], smoke = [], flies = [];
+  const pins = [], spin = [], fall = [], flash = [], crawl = [], swim = [], yard = [], smoke = [], flies = [];
   let smokeMesh, flyMesh;
 
   {
@@ -483,7 +484,7 @@ export function createMenuScene(hdr, save, phone) {
     const vegMat = breezeMat(sunDir, 0.022, { vertexColors: true, roughness: 0.5 });
     const paddies = [], ice = [], seedlings = [], stubble = [];
     const propG = buildPropGeometries(phone || SMALL), scarecrows = [], bales = [];
-    if (fineMap) Object.assign(propG, weatherCutouts());
+    if (fineMap) Object.assign(propG, weatherCutouts(), fieldFigures());
     for (const q of plots) {
       if (q.paddy) {
         (q.frozen ? ice : paddies).push(mat4(q.x, 0.055, q.z));
@@ -529,6 +530,7 @@ export function createMenuScene(hdr, save, phone) {
     }
     cropGeos.forEach((g, i) => many(map, g, fineMap && !i ? plant(0.02, 'veg') : vegMat, crops[i], fineMap && !i ? (cl, j) => cl.setRGB(0.82, 1.72 + noise(j, 3), 0.45) : null));
     const solidVertexMat = std(0xffffff, { vertexColors: true, roughness: 0.72, side: THREE.DoubleSide });
+    if (fineMap) for (const m of scarecrows) m.scale(new THREE.Vector3(1.42, 1.42, 1.42));
     many(map, propG.scarecrow, solidVertexMat, scarecrows);
     many(map, new RoundedBoxGeometry(1.36, 0.74, 0.86, 3, 0.13), strawMat(), bales);
 
@@ -726,13 +728,28 @@ export function createMenuScene(hdr, save, phone) {
       }, false);
     }
 
-    // 6. 연못과 첫 시냇물의 헤엄치는 오리 가족
-    const addDuckFamily = (cx, wy, cz, rad, phase) => {
-      const mom = new THREE.Mesh(propG.duck, solidVertexMat); mom.castShadow = true; map.add(mom);
-      const kids = Array.from({ length: phone ? 2 : 3 }, () => { const m = new THREE.Mesh(propG.duckling, solidVertexMat); map.add(m); return m; });
-      swim.push({ cx, wy, cz, rad, phase, mom, kids });
+    // 6. 엄마 뒤를 따르는 새끼들과 부채꼴 물살
+    const foam = fineMap && new THREE.MeshBasicMaterial({ color: 0xe4ffff, transparent: true, opacity: 0.55, depthWrite: false });
+    const down = fineMap && std(0xffffff, { vertexColors: true, emissive: 0x482501, roughness: 0.9 });
+    const addDuckFamily = (cx, wy, cz, rad, phase, river = false) => {
+      const birds = Array.from({ length: phone ? 3 : 4 }, (_, j) => {
+        const bird = new THREE.Mesh(j ? propG.duckling : propG.duck, j && fineMap ? down : solidVertexMat);
+        bird.castShadow = !j || fineMap; bird.receiveShadow = fineMap;
+        bird.position.set(cx, wy, cz); map.add(bird);
+        if (fineMap) {
+          bird.scale.setScalar(j ? 1.22 - j * 0.04 : 1.23);
+          const wake = new THREE.Mesh(propG.wake, foam);
+          wake.scale.setScalar(j ? 0.58 : 1); wake.position.y = 0.067; wake.renderOrder = 3; bird.add(wake);
+        }
+        return bird;
+      });
+      swim.push({ cx, wy, cz, rad, phase, river, birds });
     };
-    if (rivers.length) addDuckFamily(streamX(rivers[0], -12.5), WATER_Y - 0.04, -12.5, 1.45, 0.4);
+    if (fineMap) rivers.forEach((rx, i) => {
+      const bridge = road.find(p => p.x > streamX(rx, p.z));
+      addDuckFamily(rx, WATER_Y - 0.04, bridge.z - 8, 1.45, i * 1.7, true);
+    });
+    else if (rivers.length) addDuckFamily(streamX(rivers[0], -12.5), WATER_Y - 0.04, -12.5, 1.45, 0.4);
     ponds.forEach((pd, i) => addDuckFamily(pd.x + 0.35, pd.wy - 0.04, pd.z, 1.9, i * 1.7));
 
     // 7. 코스마다 집(장독대 돌단·5개 항아리/호박·디딤돌·십자 창살·처마·우체통·수확 상자)과 날씨
@@ -843,6 +860,13 @@ export function createMenuScene(hdr, save, phone) {
       }
 
       // 마당 소품: 우체통, 배달 작물 상자(포도 코스는 연두색 샤인머스캣), 벌통, 눈사람, 도토리, 반딧불이, 굴뚝 연기
+      if (fineMap && !snowy && (i % 4 === 0 || hasDuck(s))) {
+        const x = h.x - 2.4, z = h.z + 4.85;
+        const feet = put(map, propG.feet, solidVertexMat, x, landH(x, z), z);
+        feet.rotation.y = -0.66; feet.scale.setScalar(1.24);
+        const bird = put(feet, propG.duck, solidVertexMat, 0, 0.245, 0);
+        yard.push({ bird, x, phase: i * 1.3 });
+      }
       const mx = h.x + 2.55, mz = h.z + 4.25;
       mails.push(mat4(mx, landH(mx, mz), mz, -0.35, 0.92));
       const cx = h.x + 2.38, cz = h.z + 1.45;
@@ -957,7 +981,7 @@ export function createMenuScene(hdr, save, phone) {
       flyMesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage); flyMesh.frustumCulled = false; map.add(flyMesh);
     }
   }
-  let rider, ride = -1, riderId; const pt = new THREE.Vector3(), tan = new THREE.Vector3(); let spinA = 0;
+  let rider, ride = -1, riderId, facingLeft = false; const pt = new THREE.Vector3(), tan = new THREE.Vector3(); let spinA = 0;
   const buildRider = () => { if (rider) for (const o of [rider.root, ...rider.cargo]) o.removeFromParent(); rider = buildPickup(map, lookOf(save)); riderId = JSON.stringify(lookOf(save)); };
 
   const sky = new THREE.Mesh(new THREE.SphereGeometry(230, 28, 18), new THREE.ShaderMaterial({
@@ -1009,7 +1033,9 @@ export function createMenuScene(hdr, save, phone) {
       } else {
         uMapTime.value = time;
         const goal = uOf(index); if (ride < 0) ride = goal; const step = clamp(goal - ride, -dt * 0.16, dt * 0.16); ride += step; spinA += Math.abs(step) * (N + 1) * GAP;
-        curve.getPoint(ride, pt); curve.getTangent(ride, tan); if (step < 0) tan.negate();
+        // 멈춘 뒤에도 마지막으로 달리던 쪽을 바라본다.
+        if (step !== 0) facingLeft = step < 0;
+        curve.getPoint(ride, pt); curve.getTangent(ride, tan); if (facingLeft) tan.negate();
         const side = 1 - Math.min(1, Math.abs(goal - ride) * 60), rd = riverD(pt.x, pt.z), onBridge = rd < 4.9;
         const deckY = onBridge ? 0.13 + Math.cos(Math.min(1, rd / 4.9) * Math.PI * 0.5) * 0.24 : 0.05 + landH(pt.x, pt.z);
         rider.update(pose(pt.x, deckY, pt.z, Math.atan2(-tan.x, -tan.z), { spin: spinA, steer: side * 0.3, bump: Math.min(1, Math.abs(step) * 80) }), time, step === 0);
@@ -1022,15 +1048,21 @@ export function createMenuScene(hdr, save, phone) {
         for (const c of crawl) if (Math.abs(c.x - camX) < 62) c.v.tick(time);
         for (const f of fall) f.m.position.y = f.base - ((time * f.speed) % f.span);
         for (const b of flash) b.material.emissiveIntensity = Math.sin(time * 2.4) > 0.86 ? 6.2 : 1.2;
+        for (const { bird, x, phase } of yard) if (Math.abs(x - camX) < 48) {
+          const t = time * 1.65 + phase;
+          bird.rotation.z = 0.035 * Math.sin(t) - 0.7 * Math.max(0, Math.sin(t * 1.7)) ** 6;
+        }
         for (const d of swim) {
           if (Math.abs(d.cx - camX) > 65) continue;
-          const a = time * 0.48 + d.phase, px = d.cx + Math.cos(a) * d.rad, pz = d.cz + Math.sin(a) * d.rad * 0.72;
-          const yaw = Math.atan2(Math.sin(a) * d.rad, -Math.cos(a) * d.rad * 0.72);
-          d.mom.position.set(px, d.wy + Math.sin(time * 4.2 + d.phase) * 0.025, pz); d.mom.rotation.y = yaw;
-          d.kids.forEach((kd, j) => {
-            const ka = a - 0.42 - j * 0.32;
-            kd.position.set(d.cx + Math.cos(ka) * d.rad * 0.94, d.wy + Math.sin(time * 5 - j) * 0.02, d.cz + Math.sin(ka) * d.rad * 0.68);
-            kd.rotation.y = Math.atan2(Math.sin(ka) * d.rad, -Math.cos(ka) * d.rad * 0.72);
+          d.birds.forEach((bird, j) => {
+            const lag = j === 0 ? 0 : fineMap ? 0.95 + (j - 1) * 0.66 : 0.42 + (j - 1) * 0.32;
+            const a = time * (fineMap ? 0.39 : 0.48) + d.phase - lag;
+            const rx = d.rad * (j ? 0.94 : 1), rz = d.river ? 2.52 : d.rad * (j ? 0.68 : 0.72);
+            const z = d.cz + Math.sin(a) * rz, x = (d.river ? streamX(d.cx, z) : d.cx) + Math.cos(a) * rx;
+            const dz = Math.cos(a) * rz, dx = -Math.sin(a) * rx + (d.river ? dz * (streamX(d.cx, z + 0.05) - streamX(d.cx, z - 0.05)) * 10 : 0);
+            const bob = j ? Math.sin(time * 5 - j + 1) * 0.02 : Math.sin(time * 4.2 + d.phase) * 0.025;
+            bird.position.set(x, d.wy + bob, z);
+            bird.rotation.y = Math.atan2(-dz, dx);
           });
         }
         if (smokeMesh) {
