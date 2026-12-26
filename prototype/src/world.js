@@ -10,7 +10,7 @@ import { createWater } from './water.js';
 import { grassTufts, wildflowers, ferns, plantMat, cabbageLeaves, deadLeaves, leeks, twigs } from './plants.js';
 import { PAD_TALL, corns, gourd, gourdFlowers, gourdLeaves, gourdStem, gourdVine } from './gourds.js';
 import { duck } from './ducks.js';
-import { farmGate, rollingLog } from './farmyard.js';
+import { farmGate, farmWood, rollingLog, timber } from './farmyard.js';
 import { sign } from './movers.js';
 import { BUTTERFLIES, bamboo, boardMat, bridgeBoard, jarSkin, planks, rope, ropeKnot, ropeMat, slab, wingSkin } from './crafts.js';
 import { LANE_L, LANE_S0, LANE_W, leafLitter, trackMap } from './traces.js';
@@ -143,9 +143,29 @@ export async function buildWorld(scene, camera, sun, theme, low, touch) {
 // 널다리: 상판 널, 받침 들보, 대나무 말뚝과 새끼줄
 function bridges(scene) {
   if (!STAGE.canals.length) return () => {};
-  const boards = [], moving = [], poles = [], ropes = [], beams = [], knots = [], lines = [], up = new THREE.Vector3(0, 1, 0);
+  const uSwing = { value: 0 }, slung = [], pillars = [], boards = [], moving = [], poles = [], ropes = [], beams = [], knots = [], lines = [], up = new THREE.Vector3(0, 1, 0);
   const point = (s, side, dy = 0) => { const n = Math.hypot(1, pathDx(s)), x = pathX(s) + side / n, z = -s + side * pathDx(s) / n; return new THREE.Vector3(x, (deck(x, z, 0.6) ?? ground(x, z)) + dy, z); };
   const between = (a, b, r) => { const d = b.clone().sub(a), l = d.length(); return new THREE.Matrix4().compose(a.clone().add(b).multiplyScalar(0.5), new THREE.Quaternion().setFromUnitVectors(up, d.normalize()), new THREE.Vector3(r, l, r)); };
+  // 새끼줄 다리: 양 끝 기둥에 건 굵은 줄이 늘어지고, 거기서 엮어 내린 줄이 발판을 붙든다. 발판과 같은 축으로 함께 출렁인다
+  const swung = (points, s0, s1, r) => {
+    const g = rope(points, r, FINE), n = g.attributes.position.count, row = g.parameters.radialSegments + 1, all = g.parameters.tubularSegments, at = new Float32Array(n * 3);
+    for (let i = 0; i < n; i++) { const s = s0 + (s1 - s0) * Math.floor(i / row) / all, c = point(s, 0); at.set([c.x, c.y, bridgeSway(s, Math.PI / 6.8)], i * 3); }
+    g.setAttribute('swing', new THREE.BufferAttribute(at, 3)); slung.push(g);
+  };
+  const hang = c => {
+    const A = c.a - 0.7, B = c.b + 0.7, N = Math.round((B - A) / 1.1), edge = c.half + 0.16, S = i => A + (B - A) * i / N, cable = (i, side) => point(S(i), side * (edge + 0.12), 0.72 + 1.25 * Math.abs(2 * i / N - 1) ** 2.2), sill = (s, side) => point(s, side * edge, 0.03);
+    for (const side of [-1, 1]) {
+      for (const [s, out] of [[A, -1], [B, 1]]) { // 기둥과 뒤로 당겨 묶은 줄, 말뚝
+        const top = point(s, side * (edge + 0.12), 2.12), foot = point(s, side * (edge + 0.12), -1.2), back = point(s + out * 2.6, side * (edge + 0.75)); pillars.push(between(foot, top, 0.17)); pillars.push(between(back.clone().setY(back.y - 0.5), back.clone().setY(back.y + 0.34), 0.085));
+        const tie = top.clone().setY(top.y - 0.15); knots.push(mat4(tie.x, tie.y, tie.z, 0, pathYaw(s), 0, 0.17), mat4(back.x, back.y + 0.2, back.z, 0, pathYaw(s), 0, 0.085)); const mid = tie.clone().lerp(back, 0.5); mid.y -= 0.12; swung([tie, mid, back.clone().setY(back.y + 0.2)], s, s, 0.055);
+      }
+      for (let i = 0; i < N; i++) {
+        const p = cable(i, side), q = cable(i + 1, side), e = 0.35 * (q.y - p.y), k = (a, b, t) => a.clone().lerp(b, t); swung([p, k(p, q, 0.5).setY((p.y + q.y) / 2 - 0.03), q], S(i), S(i + 1), 0.062);
+        const u = sill(S(i), side), v = sill(S(i + 1), side), m = sill(S(i + 0.5), side); swung([u, m, v], S(i), S(i + 1), 0.055);
+        if (i) swung([p, k(p, u, 0.5), u], S(i), S(i), 0.026); swung([p, k(p, m, 0.5), m], S(i), S(i + 0.5), 0.022); swung([q, k(q, m, 0.5), m], S(i + 1), S(i + 0.5), 0.022);
+      }
+    }
+  };
   for (const c of STAGE.canals) {
     if (c.levee || c.jump) continue; // 논둑과 발판은 paddy.js가 그린다
     const n = Math.round((c.b - c.a + 0.6) / 0.4);
@@ -154,6 +174,7 @@ function bridges(scene) {
       const plank = mat4((l.x + q.x) / 2, (l.y + q.y) / 2 - 0.05, (l.z + q.z) / 2, Math.atan2(f.y - k.y, 0.4), pathYaw(s) + range(-0.025, 0.025), Math.atan2(q.y - l.y, 2 * c.half), 2 * c.half + range(0.1, 0.45), 0.1, 0.36);
       if (c.sway) moving.push({ s, plank }); else boards.push(plank);
     }
+    if (THRU && c.sway) { hang(c); continue; }
     for (const side of [-1, 1]) {
       let prev = null, pb = null;
       for (let s = c.a - 0.5; s <= c.b + 0.6; s += (c.b - c.a + 1) / Math.round((c.b - c.a + 1) / 1.9)) {
@@ -170,6 +191,11 @@ function bridges(scene) {
     instanced(scene, bamboo(FINE), new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.5 }), poles, { tint: (k, i) => k.setHSL(0.11 + 0.05 * noise(i * 0.8, 1), 0.3, 0.72 + 0.2 * noise(i * 1.7, 4)) });
     instanced(scene, ropeKnot(FINE), twine, knots); instanced(scene, post, log, beams);
     if (lines.length) { const m = new THREE.Mesh(mergeGeometries(lines), twine); m.castShadow = m.receiveShadow = true; m.userData.still = true; scene.add(m); }
+    if (slung.length) {
+      const bend = sh => { sh.uniforms.uSwing = uSwing; sh.vertexShader = 'attribute vec3 swing; uniform float uSwing;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n { float a = .12*swing.z*uSwing, c = cos(a), s = sin(a); transformed.xy = swing.xy + mat2(c, s, -s, c)*(transformed.xy - swing.xy); }'); };
+      const cord = twine.clone(); cord.onBeforeCompile = bend; const m = new THREE.Mesh(mergeGeometries(slung), cord); m.castShadow = m.receiveShadow = true; m.customDepthMaterial = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking }); m.customDepthMaterial.onBeforeCompile = bend; scene.add(m);
+      instanced(scene, timber(1, 2, 2, 3, FINE), farmWood(), pillars);
+    }
     if (!moving.length) return () => {};
   }
   const plank = THRU ? bridgeBoard(1, FINE) : new THREE.BoxGeometry(1, 1, 1, 6, 1, 1), rod = new THREE.CylinderGeometry(1, 1, 1, 9);
@@ -189,11 +215,12 @@ function bridges(scene) {
   deckMesh.castShadow = deckMesh.receiveShadow = true;
   for (let i = 0; i < moving.length; i++) {
     deckMesh.setMatrixAt(i, moving[i].plank);
-    deckMesh.setColorAt(i, new THREE.Color().setHSL(0.08, 0.36, 0.44 + 0.13 * noise(i, 1)));
+    deckMesh.setColorAt(i, THRU ? new THREE.Color().setHSL(0.08 + 0.03 * noise(i * 1.3, 2), 0.16, 0.64 + 0.32 * noise(i * 0.9, 3)) : new THREE.Color().setHSL(0.08, 0.36, 0.44 + 0.13 * noise(i, 1)));
   }
   deckMesh.computeBoundingSphere();
   scene.add(deckMesh);
   return t => {
+    uSwing.value = Math.sin(t * 3.4);
     for (const [i, { s, plank }] of moving.entries()) {
       m.makeTranslation(-plank.elements[12], -plank.elements[13], -plank.elements[14]);
       m.multiply(plank).premultiply(tilt.makeRotationZ(0.12 * bridgeSway(s, t))).setPosition(plank.elements[12], plank.elements[13], plank.elements[14]);
