@@ -59,6 +59,7 @@ export const beesAt = s => STAGE.bees?.find(([a, b]) => s > a && s < b);
 export const puddleY = p => base(p) - 0.1;
 // 물웅덩이 자리: 길 가운데의 작은 것과, 갈림길 한쪽에 있는 것. off: 길 가운데에서 옆으로(오른쪽 +)
 export const LANE = 3.1;
+export const laneScale = s => 1 - 0.3 * forkK(s), laneX = (x, s) => (x - pathX(s)) * laneScale(s); // 바퀴 자국 그림의 옆 좌표. 갈림길에서는 두 갈래가 다 들어가게 좁혀 담는다
 export const pools = () => [...(STAGE.puddles ?? []).map(s => ({ s, off: 0 })), ...(STAGE.forks ?? []).map(f => ({ s: (f.a + f.b) / 2, off: f.water * LANE }))];
 export const forkAt = s => STAGE.forks?.find(f => s > f.a && s < f.b);
 export const forkK = s => { const f = forkAt(s); return f ? ss(f.a, f.a + 8, s) * (1 - ss(f.b - 8, f.b, s)) : 0; }; // 갈라진 정도(0~1)

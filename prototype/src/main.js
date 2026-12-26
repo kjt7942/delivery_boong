@@ -43,6 +43,13 @@ const SH = low ? 1024 : phone ? 2048 : 4096, SW = low || phone ? 25 : 30; sun.sh
 Object.assign(sun.shadow.camera, { left: -SW, right: SW, top: SW, bottom: -SW, near: 1, far: 140 });
 const hemi = new THREE.HemisphereLight(...theme.hemi); scene.add(sun, sun.target, hemi);
 // 하늘: 해나 달, 흐르는 구름, 별, 안개 너머 먼 언덕 세 겹
+// 뭉게구름: 바닥은 평평하고 위로 몽글몽글 솟는다. 해 쪽은 희고 반대쪽과 바닥은 푸르스름하다
+const HEAP = `
+      { float t=a+uTime*.0011, tall=smoothstep(.40,.72,n(vec2(t*3.6+1.3,2.)))*(.05+.24*n(vec2(t*2.3,9.))), base=.085+.02*n(vec2(t*3.,5.)); vec2 q=vec2(t*8.,y*9.);
+        if(tall>.0 && y<base+tall+.12){ float w=fbm(q*1.3+3.), up=(y-base)/max(tall,.02), puff=(1.-abs(2.*fbm(q*1.9+w)-1.))*.55+(1.-abs(2.*fbm(q*4.3+w*2.)-1.))*.28;
+          float body=1.02-up+(puff-.62)*1.5, m=smoothstep(.0,.16,body)*smoothstep(-.10,.10,(y-base)/.05+(w-.5)*.8);
+          vec2 to=normalize(vec2(atan(sun.x,-sun.z)-a+.001,.9))*.13; float w2=fbm((q+to)*1.3+3.), puff2=(1.-abs(2.*fbm((q+to)*1.9+w2)-1.))*.55+(1.-abs(2.*fbm((q+to)*4.3+w2*2.)-1.))*.28;
+          float lum=clamp(.62+(puff-puff2)*1.9+(up-.45)*.42,0.,1.); vec3 heap=mix(top*.35+fog*.42, sunC*.22+vec3(.52,.55,.60), lum); c=mix(c,heap,m*.94); } }`;
 const sky = new THREE.Mesh(new THREE.SphereGeometry(220, 32, 20), new THREE.ShaderMaterial({
   side: THREE.BackSide, depthWrite: false, uniforms: { uTime, sun: { value: sunDir }, fog: { value: new THREE.Color(FOG) }, top: { value: new THREE.Color(...theme.skyTop) }, sunC: { value: new THREE.Color(theme.sun) }, hill: { value: new THREE.Color(theme.hill) }, cloud: { value: theme.cloud }, star: { value: theme.star ? 1 : 0 }, glow: { value: theme.glow ?? 1 }, ...(theme.bolt && { bolt: { value: new THREE.Vector3() } }) },
   vertexShader: 'varying vec3 v; void main(){ v=normalize(position); gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.); }',
@@ -51,12 +58,12 @@ const sky = new THREE.Mesh(new THREE.SphereGeometry(220, 32, 20), new THREE.Shad
     float n(vec2 p){ vec2 i=floor(p),f=fract(p); f=f*f*(3.-2.*f); return mix(mix(h(i),h(i+vec2(1,0)),f.x),mix(h(i+vec2(0,1)),h(i+vec2(1,1)),f.x),f.y); }
     float fbm(vec2 p){ float a=.5,s=0.; for(int i=0;i<5;i++){ s+=a*n(p); p=p*2.03+17.; a*=.5; } return s; }${theme.bolt ? '\n' + BOLT : ''}
     void main(){ vec3 d=normalize(v); float s=max(dot(d,sun),0.), y=max(d.y,0.);
-      vec3 c=mix(fog, top, smoothstep(.06,.62,y)); float disc=star>.5 ? smoothstep(.9985,.9989,s)*(glow<1. ? 1.1+2.2*smoothstep(.75,.35,fbm(d.xy*62.+3.)) : 2.6) : pow(s,900.)*7.;
+      vec3 c=mix(fog, top, smoothstep(${theme.heap ? '.0,.46' : '.06,.62'},y)); float disc=star>.5 ? smoothstep(.9985,.9989,s)*(glow<1. ? 1.1+2.2*smoothstep(.75,.35,fbm(d.xy*62.+3.)) : 2.6) : pow(s,900.)*7.;
       c+=sunC*((pow(s,5.)*.3+pow(s,60.)*.55)*glow+disc);
       if(star>.5){ vec2 g=vec2(atan(d.x,d.z)*60.,d.y*70.), q=fract(g)-.5; float r=h(floor(g)); c+=vec3(.8,.9,1.)*step(.93,r)*(glow<1. ? .42*smoothstep(.30,.0,length(q)) : smoothstep(.12,.0,length(q)))*(.5+.5*sin(uTime*2.+r*400.))*smoothstep(.1,.4,y); }
       vec2 p=d.xz/(y+.16)*1.1+vec2(uTime*.006,0.); float k=fbm(p), m=smoothstep(.62-cloud*.3,.95-cloud*.2,k)*smoothstep(.03,.22,y);
       vec3 lit=mix(fog*1.12+sunC*.12*pow(s,2.), top*.55+fog*.35, smoothstep(.45,.9,fbm(p+sun.xz*.25))); c=mix(c,lit,m*.85);
-      float a=atan(d.x,-d.z);${theme.bolt ? ' c+=lightning(d,a,m);' : ''}
+      float a=atan(d.x,-d.z);${theme.heap ? HEAP : ''}${theme.bolt ? ' c+=lightning(d,a,m);' : ''}
       for(int i=0;i<3;i++){ float f=float(i), r=.115-f*.036+(fbm(vec2(a*(3.+f*2.)+f*9.,f))-.5)*(.13-f*.025); r+=(n(vec2(a*(70.+f*50.),f))-.5)*.006*f;
         c=mix(c, mix(hill,fog,.74-f*.17)+sunC*.05*pow(s,3.), smoothstep(r+.0025,r-.0025,d.y)); }
       gl_FragColor=vec4(mix(c,fog,smoothstep(.02,-.06,d.y)*.7),1.);
@@ -71,7 +78,7 @@ const aimBeam = () => { if (!beam) return; const fx = -Math.sin(sim.yaw), fz = -
 
 const hdr = await new HDRLoader().loadAsync(BASE + 'tex/env.hdr');
 hdr.mapping = THREE.EquirectangularReflectionMapping; scene.environment = hdr; scene.environmentIntensity = theme.env;
-if ((theme.rain || theme.dew || theme.snow) && theme.thru) { // 젖은 땅과 차에 노을 사진 대신 이 코스의 흐린 하늘이 비치게 한다
+if ((theme.rain || theme.dew || theme.snow || theme.heap) && theme.thru) { // 젖은 땅과 차에 노을 사진 대신 이 코스의 흐린 하늘이 비치게 한다
   const dome = new THREE.Scene(), soil = new THREE.Mesh(new THREE.CircleGeometry(200, 24).rotateX(-Math.PI / 2).translate(0, -9, 0), new THREE.MeshBasicMaterial({ color: theme.hemi[1] })), pm = new THREE.PMREMGenerator(renderer);
   dome.add(sky, soil); scene.environment = pm.fromScene(dome, 0.02, 0.1, 400).texture; pm.dispose(); scene.add(sky);
 }

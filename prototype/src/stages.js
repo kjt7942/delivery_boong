@@ -82,7 +82,7 @@ export const STAGES = [
     cargo: [['cabbage', 0, -0.17], ['pear', -0.3, 0.29], ['radish', 0.3, 0.29], ['apple', 0, 0.3], ['pepper', -0.3, -0.35], ['grape', 0.3, -0.35]],
   },
   // 여기부터 새 차 코스. forks: 가운데 둔덕으로 갈라지는 길 (water: 웅덩이가 있는 쪽 1 오른쪽, -1 왼쪽. 반대쪽은 진흙)
-  long({ title: '진창 마을길', intro: '길이 둘로 갈라지고 깊은 진창이 가로막아요.<br>갈림길에서는 물이 있는 쪽을 고를 수 있어요.', theme: 'meadow', goal: 300, 
+  long({ title: '진창 마을길', intro: '길이 둘로 갈라지고 깊은 진창이 가로막아요.<br>갈림길에서는 물이 있는 쪽을 고를 수 있어요.', theme: 'meadow', mood: 'clearSummer', goal: 300, 
     forks: [{ a: 126, b: 164, water: 1 }], bogs: [[176, 196]], canals: [[212, 224]], movers: [['chestnut', 250], ['chestnut', 264]], puddles: [278],
     cargo: ['grape', 'apple', 'pear', 'tomato', 'cucumber'] }),
   long({ title: '별빛 돌밭길', intro: '갈림길 두 번과 돌밭이 기다려요.<br>고개에 오르기 전에 물을 가득 보충하세요.', theme: 'night', goal: 340, 

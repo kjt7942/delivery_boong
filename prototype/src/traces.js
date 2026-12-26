@@ -1,7 +1,7 @@
 // 차가 지나간 흔적: 바퀴 자국, 흙먼지, 물보라, 밟히거나 날리는 낙엽. 고화질 빛(theme.js의 thru)을 쓰는 코스에서만 만든다
 // 바퀴 자국은 길을 곧게 편 그림(가로 길 폭, 세로 거리)에 바퀴가 지나갈 때마다 GPU로 찍어 두고, 땅 셰이더(world.js terrain)가 그 그림으로 흙을 누른다
 import * as THREE from 'three';
-import { STAGE, WATER_Y, canalWater, height, pathX, pools, puddleY, surfaceAt } from './track.js';
+import { STAGE, WATER_Y, canalWater, height, laneScale, laneX, pathX, pools, puddleY, surfaceAt } from './track.js';
 import { SIZE } from './sim.js';
 
 export const LANE_W = 9, LANE_S0 = -10, LANE_L = 180; // 자국을 남기는 길 폭과, 시작점, 그림 한 장의 거리. 더 긴 코스는 같은 그림을 돌려 쓴다
@@ -149,11 +149,11 @@ export function createTraces(renderer, scene, map, litter, sunColor, small, prin
     tick(dt, time, sim) {
       const sy = Math.sin(sim.yaw), cy = Math.cos(sim.yaw), v = Math.abs(sim.speed), dir = Math.sign(sim.speed) || 1, rate = dt * 60 * k0; let inWater = 0, frontWater = false; stamp.ahead(-sim.z);
       for (const w of wheels) {
-        w.x = sim.x + w.lx * cy + w.lz * sy; w.z = sim.z - w.lx * sy + w.lz * cy; w.y = height(w.x, w.z); const on = surfaceAt(w.x, w.z), s = -w.z, p = [w.x - pathX(s), s], grounded = sim.fall <= 0;
+        w.x = sim.x + w.lx * cy + w.lz * sy; w.z = sim.z - w.lx * sy + w.lz * cy; w.y = height(w.x, w.z); const under = surfaceAt(w.x, w.z), on = under === 'bog' ? 'mud' : under, s = -w.z, p = [laneX(w.x, s), s], grounded = sim.fall <= 0;
         const step = w.last ? Math.hypot(p[0] - w.last[0], p[1] - w.last[1]) : 0; w.on = on; if (on === 'water') { inWater++; frontWater ||= w.front; w.wet = 1; } else { w.wet *= Math.exp(-step / 5); }
         if (on === 'mud') w.dirty = 1; else w.dirty *= Math.exp(-step / 3.5);
         if (step > 2.5 || !w.last || !grounded || on === 'wood') w.last = p; // 되돌아가거나 건너뛴 자리에는 긋지 않는다
-        else if (step > 0.05) { const deep = { mud: 1, slush: 0.62, dry: snowy ? 0.6 : rainy ? 0.5 : 0.34, gravel: 0.16, grass: 0.12, water: 0.5 }[on] ?? 0; w.roll += step * dir; stamp.add(w.last, p, w.half * (on === 'mud' ? 1.12 : 1), (w.roll - step * dir) * w.pitch, w.roll * w.pitch, Math.min(1.25, Math.max(deep, w.dirty * 0.6, w.wet * 0.5) * w.press), Math.max(w.wet * 0.9, on === 'mud' ? 0.45 : w.dirty * 0.5), w.style); w.last = p; }
+        else if (step > 0.05) { const deep = { mud: 1, slush: 0.62, dry: snowy ? 0.6 : rainy ? 0.5 : 0.34, gravel: 0.16, grass: 0.12, water: 0.5 }[on] ?? 0; w.roll += step * dir; stamp.add(w.last, p, w.half * laneScale(s) * (on === 'mud' ? 1.12 : 1), (w.roll - step * dir) * w.pitch, w.roll * w.pitch, Math.min(1.25, Math.max(deep, w.dirty * 0.6, w.wet * 0.5) * w.press), Math.max(w.wet * 0.9, on === 'mud' ? 0.45 : w.dirty * 0.5), w.style); w.last = p; }
         // 흙먼지: 마른 길에서 빠를수록, 뒷바퀴에서 더 난다
         if (rainy && on !== 'water' && on !== 'wood' && v > 2 && Math.random() < rate * clamp(v / 14, 0, 0.5)) spray.emit('drop', w.x + jit(0.15), w.y + 0.06, w.z + jit(0.15), -sim.vx * 0.10 + jit(0.8), 0.8 + v * 0.16 + Math.random(), -sim.vz * 0.10 + jit(0.8), 0.8);
         if (!rainy && (on === 'dry' || on === 'gravel') && v > 1.2 && w.wet < 0.2 && Math.random() < rate * clamp((v - 1) / 13, 0, 0.6) * (w.front ? 0.35 : 1)) spray.emit(snowy ? 'powder' : 'dust', w.x + jit(0.12), w.y + 0.07, w.z + jit(0.12), sim.vx * 0.16 + cy * w.side * 0.3 + jit(0.5), 0.35 + Math.random() * 0.45, sim.vz * 0.16 - sy * w.side * 0.3 + jit(0.5), 0.7 + v * 0.05);

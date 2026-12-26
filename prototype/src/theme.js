@@ -20,6 +20,8 @@ export const THEMES = {
   meadow: { fog: 0xcfe3e6, fogD: 0.006, sun: 0xfff0c8, sunI: 6, dir: [-0.5, 0.85, -0.7], skyTop: [0.1, 0.36, 0.85], hemi: [0xbfe0ff, 0x6f6a34, 1.25], env: 0.55, exposure: 1.02, cloud: 0.62, hill: 0x5f9a52 },
   // 6코스 비 갠 뒤: 씻긴 하늘에 맑은 햇살, 잎마다 물방울이 맺히고 웅덩이가 파란 하늘을 비춘다. dew: 비는 그쳤지만 아직 젖어 있다
   clearMeadow: { fog: 0xbccdd2, fogD: 0.0054, sun: 0xffeccb, sunI: 8.4, dir: [-0.55, 0.62, -0.85], skyTop: [0.13, 0.33, 0.7], hemi: [0xbcd2ea, 0x5e5236, 1.0], env: 0.5, exposure: 1.06, cloud: 0.55, hill: 0x5c7c50, dew: true, glow: 0.4, ray: 0.34, thru: 1, sat: 1.03, soft: 0.005 },
+  // 한여름 한낮: 짙푸른 하늘과 흰 구름, 높은 해. 마른 흙길과 짙은 풀빛 (10코스부터)
+  clearSummer: { fog: 0xb4cbdc, fogD: 0.005, sun: 0xfff0d6, sunI: 9, dir: [0.5, 0.78, -0.72], skyTop: [0.07, 0.25, 0.64], hemi: [0xb4cef0, 0x66573a, 1.0], env: 0.5, exposure: 1.04, cloud: 0.3, hill: 0x4c7444, heap: true, glow: 0.36, ray: 0.26, thru: 1, sat: 1.05, soft: 0.005 },
   autumn: { fog: 0xe8bd86, fogD: 0.0074, sun: 0xffc070, sunI: 6.2, dir: [0.55, 0.5, -0.9], skyTop: [0.22, 0.42, 0.72], hemi: [0xd8c8b8, 0x80502a, 1.2], env: 0.45, exposure: 1.05, cloud: 0.5, hill: 0xb0683a, autumn: true },
   // 7코스 가을 한낮: 높고 파란 하늘, 비스듬한 금빛 햇살, 바랜 풀과 은빛 억새
   clearAutumn: { fog: 0xd3c8b2, fogD: 0.0054, sun: 0xffc684, sunI: 9, dir: [0.55, 0.5, -0.9], skyTop: [0.1, 0.27, 0.6], hemi: [0xb6c6e2, 0x7a5430, 1.0], env: 0.4, exposure: 1.1, cloud: 0.42, hill: 0xa2764a, autumn: true, glow: 0.42, ray: 0.34, thru: 1, sat: 1.05, soft: 0.005 },
