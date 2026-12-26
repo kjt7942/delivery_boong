@@ -22,11 +22,11 @@ export function fallenLeaves(fine, oak, maple, kaki) { // kaki: 감잎(crop.webp
 export function trunks(fine, tall = 46) {
   return Array.from({ length: 3 }, (_, v) => {
     const r = random(811 + v * 41), b = new Builder(), n = fine ? 54 : 22, m = fine ? 44 : 18, q = r() * 6, legs = 4 + v % 2, lean = between(r, -0.5, 0.5), knots = [0, 1].map(() => [between(r, 3, 9), r() * TAU]), at = up => [lean * sin(up * 0.12) + 0.15 * sin(up * 0.35 + q), 0.2 * sin(up * 0.23 + q * 2) - 0.2 * sin(q * 2)];
+    const rad = (a, y) => { const up = max(0, y), foot = Math.exp(-up * 0.75), k = knots.reduce((s, [h, t]) => s + 0.16 * Math.exp(-((y - h) ** 2 / 0.5) - (1 - cos(a - t)) * 9), 0); return (1 - 0.012 * up) * (1 + foot * (0.28 + 0.42 * max(0, cos(a * legs + q + 0.6 * sin(a + q)))) + 0.05 * sin(a * 3 + y * 0.3 + q) + 0.03 * sin(a * 7 + y * 0.6) + k); };
     b.grid(Array.from({ length: n + 1 }, (_, i) => { const y = (i / n) ** 1.9 * tall - 1.2, up = max(0, y), foot = Math.exp(-up * 0.75), [cx, cz] = at(up);
-      return Array.from({ length: m + 1 }, (_, j) => { const a = -j / m * TAU, k = knots.reduce((s, [h, t]) => s + 0.16 * Math.exp(-((y - h) ** 2 / 0.5) - (1 - cos(a - t)) * 9), 0);
-        const R = (1 - 0.012 * up) * (1 + foot * (0.28 + 0.42 * max(0, cos(a * legs + q + 0.6 * sin(a + q)))) + 0.05 * sin(a * 3 + y * 0.3 + q) + 0.03 * sin(a * 7 + y * 0.6) + k), moss = 0.75 * foot + 0.45 * Math.exp(-up * 0.2) * max(0, sin(a + q)); // 그늘진 쪽 밑동에 이끼
+      return Array.from({ length: m + 1 }, (_, j) => { const a = -j / m * TAU, R = rad(a, y), moss = 0.75 * foot + 0.45 * Math.exp(-up * 0.2) * max(0, sin(a + q)); // 그늘진 쪽 밑동에 이끼
         return b.vert(V(cx + cos(a) * R, y, cz + sin(a) * R), V(cos(a), 0, sin(a)), j / m * 2 + y * 0.012, y / 7, mix([1.05, 1, 0.95], [0.62, 0.86, 0.30], min(1, moss * (0.6 + 0.4 * sin(a * 9 + y * 3)))), WOOD); }); }));
-    const g = b.build(); g.computeVertexNormals(); return Object.assign(g, { at });
+    const g = b.build(); g.computeVertexNormals(); return Object.assign(g, { at, rad });
   });
 }
 // 길 쪽으로 늘어진 가지. 원점에서 +x로 뻗는다. 밤송이가 달릴 자리(tips)를 함께 준다

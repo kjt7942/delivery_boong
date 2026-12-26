@@ -19,6 +19,7 @@ import { LANE_L, LANE_S0, LANE_W, leafLitter, trackMap } from './traces.js';
 import { pumpkinGeometry } from './pickup.js';
 import { crowns, driftLeaves, RILL, RINGS, streaks } from './rain.js';
 import { frog } from './frog.js';
+import { ivy, ivySkin } from './ivy.js';
 import { LAMP_AT, lanternGeometry, lanternHalo, lanternMat } from './lantern.js';
 import { boughs, fallenLeaves, leafFall, mushrooms, sheaves, silverGrass, trunks, wither } from './autumn.js';
 import { fallenNuts } from './rollers.js';
@@ -59,7 +60,7 @@ function instanced(scene, geo, mat, mats, { cast = true, receive = true, tint, l
 // 바람 흔들림 + 역광에서 잎이 비치는 효과
 // veins: 잎맥 무늬와 요철을 uv로 그린다
 // 잎 뒤에서 비쳐 나오는 햇빛. 테마에 thru가 있으면 그림자까지 반영한 실제 햇빛 색으로 계산해 그늘진 잎은 빛나지 않는다. 잎 반대쪽 하늘빛도 조금 비친다
-let THRU = 0, NIGHT = false, WET = false, RAIN = false, GALE = 0, AUTUMN = 0, MAPLE = false, KAKI = false, REAP = false, SOAK = false, SNOW = false; // AUTUMN: 풀과 땅이 바랜 정도
+let THRU = 0, NIGHT = false, WET = false, RAIN = false, GALE = 0, AUTUMN = 0, MAPLE = false, KAKI = false, REAP = false, SOAK = false, IVY = false, SNOW = false; // AUTUMN: 풀과 땅이 바랜 정도
 const thruLight = (old, k) => !THRU ? old : `
       reflectedLight.directDiffuse += diffuseColor.rgb * vec3(1.25,1.1,.5) * (directLight.color * saturate(dot(-geometryNormal, directLight.direction)) + .8 * getHemisphereLightIrradiance(hemisphereLights[0], -geometryNormal)) * RECIPROCAL_PI * ${(THRU * k).toFixed(3)}`;
 // 세밀하게 깎은 식물(plants.js)을 심는다. 모양이 여러 개면 번갈아 쓴다
@@ -122,7 +123,7 @@ function scatter(n, min, max, s0 = -14, s1 = GOAL_S + 26, clear = 9.5) {
 }
 
 export async function buildWorld(scene, camera, sun, theme, low, touch) {
-  THRU = theme.thru ?? 0; NIGHT = THRU > 0 && !!theme.star; RAIN = THRU > 0 && !!theme.rain; WET = RAIN || THRU > 0 && !!theme.dew; GALE = theme.gale ?? 0; AUTUMN = THRU > 0 && theme.autumn ? theme.dry ?? 1 : 0; SNOW = THRU > 0 && !!theme.snow; MAPLE = !!theme.maple; KAKI = !!theme.kaki; REAP = !!theme.reap; SOAK = !!theme.bow; FINE = !low && !touch;
+  THRU = theme.thru ?? 0; NIGHT = THRU > 0 && !!theme.star; RAIN = THRU > 0 && !!theme.rain; WET = RAIN || THRU > 0 && !!theme.dew; GALE = theme.gale ?? 0; AUTUMN = THRU > 0 && theme.autumn ? theme.dry ?? 1 : 0; SNOW = THRU > 0 && !!theme.snow; MAPLE = !!theme.maple; KAKI = !!theme.kaki; REAP = !!theme.reap; SOAK = !!theme.bow; IVY = !!theme.ivy; FINE = !low && !touch;
   if (low || touch) GRASS.value = low ? 26 : 34;
   terrain(scene);
   const water = createWater(scene, camera, uTime, sun, theme, low, touch), [p0, , , p1] = STAGE.pond, mid = (p0 + p1) / 2;
@@ -789,6 +790,7 @@ function woods(scene, oak) {
   const skin = new THREE.MeshStandardMaterial({ map: tex('bark.webp', true), normalMap: tex('bark_n.webp'), vertexColors: true, roughness: 0.92 }), limbs = [[], [], []], hung = [], shapes = boughs(FINE, oak, MAPLE, KAKI);
   const trees = []; for (const q of scatter(90, 10, 24, -8, GOAL_S + 20, 14)) if (trees.length < 24 * longer() && trees.every(o => Math.hypot(o.x - q.x, o.z - q.z) > 10)) trees.push({ ...q, w: range(1.15, 2.1), a: rnd() * 6.3 });
   const light = FINE && trunks(false), stems = trunks(FINE); stems.forEach((g, v) => instanced(scene, g, skin, trees.filter((_, i) => i % 3 === v).map(q => mat4(q.x, q.y, q.z, 0, q.a, 0, q.w)), { lod: light && light[v], tint: k => k.set(oak ? 0xe6dccb : 0xffffff) }));
+  if (IVY) { atlas.ivy = ivySkin(); plant(scene, Object.assign(stems.map((g, v) => ivy(g, 501 + v * 37, FINE)), { file: 'ivy', lod: light && light.map((g, v) => ivy(g, 501 + v * 37, false)) }), trees.map(q => mat4(q.x, q.y, q.z, 0, q.a, 0, q.w)), 0, { tint: k => k.set(0xffffff) }); } // 담쟁이는 나무와 같은 자리, 같은 크기로 감긴다
   trees.forEach((q, i) => { const side = Math.sign(q.x - pathX(q.s)), home = side > 0 ? Math.PI : 0; // 길 쪽을 향한 가지일수록 많이 늘어진다
     for (let k = 0; k < 3; k++) { const yaw = home + (k - 1) * 1.0 + range(-0.25, 0.25), h = range(9.5, 13.5) + k % 2 * 2, [cx, cz] = stems[i % 3].at(h / q.w), ca = Math.cos(q.a), sa = Math.sin(q.a), m = mat4(q.x + (cx * ca + cz * sa + Math.cos(yaw) * 0.25) * q.w, q.y + h, q.z + (cz * ca - cx * sa - Math.sin(yaw) * 0.25) * q.w, range(-0.12, 0.12), yaw, 0, range(0.95, 1.25)), v = (i + k) % 3; limbs[v].push(m); shapes[v].tips.forEach((p, j) => { if ((i + j + k) % 4 === 0) hung.push(p.clone().applyMatrix4(m)); }); } });
   const far = FINE && boughs(false, oak, MAPLE, KAKI); shapes.forEach((g, v) => plant(scene, Object.assign([g], { file: KAKI ? 'crop' : 'autumn', lod: far && [far[v]] }), limbs[v], 0, { tint: (k, i) => k.set(0xffffff) }));
