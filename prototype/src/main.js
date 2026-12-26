@@ -14,8 +14,9 @@ import { buildMovers } from './movers.js';
 import { buildPaddies } from './paddy.js';
 import { buildPickup } from './pickup.js';
 import { createPost } from './post.js';
+import { drawOrder } from './pack.js';
 import { createAudio } from './audio.js';
-import { createAdapt } from './adapt.js';
+import { createAdapt, PHONE } from './adapt.js';
 import { CARS, load, nextStage, store, specOf, lookOf, reward, record, starsOf } from './garage.js';
 import { stageHint, downhillHint, rushHint, waterSpotHint, lowWaterHint } from './hints.js';
 import { createMenu, $, el, won, stars } from './menu.js';
@@ -33,7 +34,7 @@ const theme = THEMES[STAGE.mood ?? STAGE.theme] ?? THEMES.dawn, low = params.get
 const renderer = new THREE.WebGLRenderer({ canvas: $('view'), antialias: low, powerPreference: 'high-performance' });
 renderer.setPixelRatio(Math.min(devicePixelRatio, low ? 1 : 2));
 renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = theme.exposure;
-renderer.shadowMap.enabled = true; renderer.info.autoReset = false;
+renderer.shadowMap.enabled = true; if (phone) renderer.setOpaqueSort(drawOrder); renderer.info.autoReset = false;
 
 const FOG = theme.fog, scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(42, 1, 0.2, 260);
 camera.layers.enable(1);
@@ -385,7 +386,7 @@ function draw() {
 }
 if (import.meta.env.DEV) $('debug').hidden = false; // 개발 서버에서는 프레임 표시를 켜 둔다. F1로 끄고 켠다
 // 느린 기기에서는 해상도를 단계적으로 낮춘다
-const adapt = createAdapt(() => renderer.getPixelRatio(), r => { renderer.setPixelRatio(r); resize(); });
+const adapt = createAdapt(() => renderer.getPixelRatio(), r => { renderer.setPixelRatio(r); resize(); }, phone && !low ? PHONE : undefined);
 function frame(now) {
   requestAnimationFrame(frame); const raw = (now - last) / 1000; last = now;
   if (!paused) { tick(Math.min(raw, 0.05)); draw(); } frames++; fpsT += raw;

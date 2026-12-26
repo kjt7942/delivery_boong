@@ -204,9 +204,10 @@ export function twigs(fine) { // 마디마다 굵어지고 조금씩 꺾인다. 
 const KEEP = { blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.ZeroFactor, blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneFactor };
 // 재질 하나로 잎맥 무늬, 꽃 색, 비침, 거칠기를 부위마다 다르게 낸다. light: 잎을 뚫고 나오는 빛을 더하는 셰이더 문장
 export const NEAR = 'transformed *= smoothstep(1.3, 3.6, distance(cameraPosition.xz, instanceMatrix[3].xz)); // 렌즈 코앞의 밭작물이 차를 가리지 않게 낮춘다\n';
+export const CLOSE = { z: 0 }; // 휴대폰: 이보다 먼 잎은 굴곡 무늬를 셈하지 않는다(화면에서 구분되지 않는다). 0이면 모두 셈한다
 export function plantMat({ map, normalMap, sway, light, uTime, uFar, fade, soft, wet, gale }) { // soft: 솜털처럼 가장자리를 번지게 그린다
-  const grass = !map, m = new THREE.MeshStandardMaterial({ vertexColors: true, side: THREE.DoubleSide, map: map ?? null, normalMap: normalMap ?? null, alphaTest: grass ? 0 : soft ? 0.03 : 0.42, alphaToCoverage: !grass, ...(grass ? {} : KEEP) });
-  m.customProgramCacheKey = () => `plant${sway}${grass}${fade}${soft}${wet}${gale}`;
+  const near = CLOSE.z ? `if (vViewPosition.z < ${CLOSE.z.toFixed(1)}) ` : '', grass = !map, m = new THREE.MeshStandardMaterial({ vertexColors: true, side: THREE.DoubleSide, map: map ?? null, normalMap: normalMap ?? null, alphaTest: grass ? 0 : soft ? 0.03 : 0.42, alphaToCoverage: !grass, ...(grass ? {} : KEEP) });
+  m.userData.leaf = true; m.customProgramCacheKey = () => `plant${sway}${grass}${fade}${soft}${wet}${gale}`;
   m.onBeforeCompile = sh => {
     sh.uniforms.uTime = uTime; sh.uniforms.uFar = uFar;
     sh.vertexShader = 'attribute vec4 part; varying vec4 vPart; varying vec2 vBlade; uniform float uTime, uFar;\n' + sh.vertexShader
@@ -231,8 +232,8 @@ export function plantMat({ map, normalMap, sway, light, uTime, uFar, fade, soft,
     if (grass) sh.fragmentShader = sh.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>
         float acr = abs(vBlade.x - .5) * 2., seen = 1. - smoothstep(.06, .22, fwidth(vBlade.x)), rib = 1. - smoothstep(.0, .13, acr), vein = .5 + .5*cos(vBlade.x * 75.4);
         diffuseColor.rgb *= 1. + seen * ((vein - .5) * .13 - .10 * acr); diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * 1.55 + vec3(.02,.02,.0), rib * .6 * seen * step(.001, vPart.z - .5));`)
-      .replace('#include <normal_fragment_maps>', `{ vec3 ax = dFdx(-vViewPosition), ay = dFdy(-vViewPosition); float slope = sign(vBlade.x - .5) * .012 - sin(vBlade.x * 75.4) * .011 * seen; vec3 r1 = cross(ay, normal), r2 = cross(normal, ax); float det = dot(ax, r1); normal = normalize(abs(det) * normal - sign(det) * slope * (dFdx(vBlade.x) * r1 + dFdy(vBlade.x) * r2)); }`);
-    else sh.fragmentShader = sh.fragmentShader.replace('#include <normal_fragment_maps>', THREE.ShaderChunk.normal_fragment_maps.replace('mapN.xy *= normalScale;', 'mapN.xy *= normalScale; mapN = mix(vec3(0., 0., 1.), mapN, vPart.x);'));
+      .replace('#include <normal_fragment_maps>', `${near}{ vec3 ax = dFdx(-vViewPosition), ay = dFdy(-vViewPosition); float slope = sign(vBlade.x - .5) * .012 - sin(vBlade.x * 75.4) * .011 * seen; vec3 r1 = cross(ay, normal), r2 = cross(normal, ax); float det = dot(ax, r1); normal = normalize(abs(det) * normal - sign(det) * slope * (dFdx(vBlade.x) * r1 + dFdy(vBlade.x) * r2)); }`);
+    else sh.fragmentShader = sh.fragmentShader.replace('#include <normal_fragment_maps>', `${near}{\n${THREE.ShaderChunk.normal_fragment_maps.replace('mapN.xy *= normalScale;', 'mapN.xy *= normalScale; mapN = mix(vec3(0., 0., 1.), mapN, vPart.x);')}\n}`);
     if (wet) { // 빗방울이 잎에 구슬로 맺힌다. 잎의 크기와 상관없이 방울 크기는 같다
       sh.vertexShader = 'varying vec2 vDrop;\n' + sh.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>
         { vec3 q = position; float k = 1.;

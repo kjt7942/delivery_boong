@@ -51,4 +51,4 @@ export function snowFir(seed, level) {
   loaf(s, [V(-0.03, 0.96, 0), V(0, 0.975, 0), V(0.03, 0.96, 0)], 0.03, 0.05, 6, seed);
   return { green: g.build(), snow: s.build() };
 }
-export const greenMat = () => { const m = new THREE.MeshStandardMaterial({ vertexColors: true, side: THREE.DoubleSide, roughness: 0.62 }); m.userData.snow = 'smoothstep(.72,1.,sUp)*.62'; return m; };
+export const greenMat = () => { const m = new THREE.MeshStandardMaterial({ vertexColors: true, side: THREE.DoubleSide, roughness: 0.62 }); m.userData.snow = 'smoothstep(.72,1.,sUp)*.62'; m.userData.leaf = true; return m; };

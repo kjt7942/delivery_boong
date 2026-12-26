@@ -8,7 +8,7 @@ import { mergeGeometries, mergeVertices } from 'three/addons/utils/BufferGeometr
 import { base, ground, deck, blendAt, pathX, pathDx, pathYaw, pathDist, iceAt, partsAt, gateOpen, bridgeSway, fogAt, height, canalWater, HOUSE, GOAL_S, STAGE, WATER_Y, puddleY, pools, forkK, LANE, bypassDist, fieldK, noise, ss, surfaceAt, laneScale, laneX } from './track.js';
 import { createWater } from './water.js';
 import { kakiFruit } from './kaki.js';
-import { grassTufts, wildflowers, ferns, plantMat, cabbageLeaves, deadLeaves, leeks, twigs, NEAR } from './plants.js';
+import { grassTufts, wildflowers, ferns, CLOSE, plantMat, cabbageLeaves, deadLeaves, leeks, twigs, NEAR } from './plants.js';
 import { PAD_TALL, corns, gourd, gourdFlowers, gourdLeaves, gourdStem, gourdVine } from './gourds.js';
 import { duck } from './ducks.js';
 import { drift as driftFog, on as foggy } from './fogbank.js';
@@ -138,7 +138,7 @@ function scatter(n, min, max, s0 = -14, s1 = GOAL_S + 26, clear = 9.5) {
 
 export async function buildWorld(scene, camera, sun, theme, low, touch) {
   THRU = theme.thru ?? 0; NIGHT = THRU > 0 && !!theme.star; RAIN = THRU > 0 && !!theme.rain; WET = RAIN || THRU > 0 && !!theme.dew; GALE = theme.gale ?? 0; AUTUMN = THRU > 0 && theme.autumn ? theme.dry ?? 1 : 0; SNOW = THRU > 0 && !!theme.snow; DEPTH.k = SNOW ? theme.deep ?? 0 : 0; MAPLE = !!theme.maple; KAKI = !!theme.kaki; REAP = !!theme.reap; SOAK = !!theme.bow; IVY = !!theme.ivy; FINE = !low && !touch;
-  if (low || touch) GRASS.value = low ? 26 : 34;
+  if (low || touch) GRASS.value = low ? 26 : 34; CLOSE.z = touch ? 11 : 0;
   terrain(scene);
   const water = createWater(scene, camera, uTime, sun, theme, low, touch, SNOW && { ...tracks, treadable, glsl: `vec2 tk = vec2(vLane.x/${LANE_W.toFixed(1)}+.5, (vLane.y-(${LANE_S0.toFixed(1)}))/${LANE_L.toFixed(1)}); float print = abs(tk.x-.5) < .495 && tk.y > .002 ? smoothstep(.03,.18,.5-texture2D(tTrack,tk).r)*smoothstep(24.,9.,dc) : 0.;` }), [p0, , , p1] = STAGE.pond, mid = (p0 + p1) / 2;
   water.add(pathX(mid), -mid, WATER_Y, 26, p1 - p0 + 10);
@@ -384,10 +384,10 @@ function litter(scene, k0 = 1) {
 const done = new WeakSet(); // 같은 재질을 두 번 덮으면 셰이더가 깨진다
 export function snowCover(scene) {
   scene.traverse(o => { const m = o.material; if (!m?.isMeshStandardMaterial || done.has(m) || SNOW && m.userData.bare) return; done.add(m); // bare: 제 눈을 가진 것(눈덩이)
-    const before = m.onBeforeCompile, key = m.customProgramCacheKey(), amount = m.userData.snow ?? 'smoothstep(.25,.7,sUp)*.92', cap = (m.userData.cap ?? 0) * (DEPTH.k ? 2.6 : 1);
-    m.onBeforeCompile = (sh, r) => { before.call(m, sh, r); if (SNOW) return snowLayer(sh, amount, cap); sh.fragmentShader = sh.fragmentShader.replace('#include <lights_physical_fragment>', `float sUp=inverseTransformDirection(normal,viewMatrix).y; diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.8,.86,.95),${amount});
+    const before = m.onBeforeCompile, key = m.customProgramCacheKey(), amount = m.userData.snow ?? 'smoothstep(.25,.7,sUp)*.92', cap = (m.userData.cap ?? 0) * (DEPTH.k ? 2.6 : 1), lean = !FINE && !!m.userData.leaf;
+    m.onBeforeCompile = (sh, r) => { before.call(m, sh, r); if (SNOW) return snowLayer(sh, amount, cap, lean); sh.fragmentShader = sh.fragmentShader.replace('#include <lights_physical_fragment>', `float sUp=inverseTransformDirection(normal,viewMatrix).y; diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.8,.86,.95),${amount});
       #include <lights_physical_fragment>`); };
-    m.customProgramCacheKey = () => 'snow' + SNOW + cap + key + amount; });
+    m.customProgramCacheKey = () => 'snow' + SNOW + cap + lean + key + amount; });
 }
 // 함박눈: 빗줄기와 같은 방식으로 카메라 둘레에서 되풀이해 내린다
 function snowfall(scene, wild) { // wild: 눈보라 구간에서 눈발이 굵어지고 옆으로 휘몰아친다

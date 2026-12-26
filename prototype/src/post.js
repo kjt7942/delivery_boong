@@ -12,7 +12,7 @@ const VERT = 'varying vec2 vUv; void main(){ vUv=uv; gl_Position=vec4(position.x
 class LightPass extends Pass {
   constructor(scene, camera, sunDir, sunColor, touch, ray, soft) {
     super(); this.scene = scene; this.camera = camera; this.sunDir = sunDir; this.v = new THREE.Vector3();
-    this.target = new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, samples: 4, depthTexture: new THREE.DepthTexture(4, 4, THREE.UnsignedIntType) });
+    this.target = new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, samples: touch ? 2 : 4, depthTexture: new THREE.DepthTexture(4, 4, THREE.UnsignedIntType) });
     this.depth = this.target.depthTexture;
     const shared = { tD: { value: null }, near: { value: 0 }, far: { value: 0 } };
     this.half = new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, format: THREE.RGFormat, depthBuffer: false });

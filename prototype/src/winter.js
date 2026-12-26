@@ -11,7 +11,7 @@ const NOISE = `float sHash(vec3 p){ p = fract(p*.1031); p += dot(p, p.zyx+31.32)
 const speck = { value: (() => { const r = random(6151), t = new THREE.Data3DTexture(Uint8Array.from({ length: 64 ** 3 }, () => r() * 256), 64, 64, 64); t.format = THREE.RedFormat; t.minFilter = t.magFilter = THREE.LinearFilter; t.wrapS = t.wrapT = t.wrapR = THREE.RepeatWrapping; t.unpackAlignment = 1; t.needsUpdate = true; return t; })() };
 // amount: 덮이는 정도의 식(sUp은 위를 보는 정도, sN은 얼룩). cap: 돌처럼 단단한 것 위에 도톰하게 부풀리는 두께
 export const DEPTH = { k: 0 }; // 두텁게 쌓인 눈의 두께(theme.deep). 0이면 얇게 덮인 눈
-export function snowLayer(sh, amount, cap) {
+export function snowLayer(sh, amount, cap, lean) { // lean: 휴대폰의 얇은 잎. 눈 알갱이와 반짝임은 잎에서 보이지 않아 색만 덮는다
   const deep = DEPTH.k > 0, dug = deep && sh.fragmentShader.includes('vec3 dig'); // 두터운 눈은 매끈하고, 바퀴 자국은 눈에 파인 골로 보인다
   sh.uniforms.tSpeck = speck; sh.vertexShader = 'varying vec3 vCover;\n' + sh.vertexShader.replace('#include <project_vertex>', `{ vec3 sUpL = vec3(0., 1., 0.); float sSize = 1.; vec4 sw = vec4(transformed, 1.);
     #ifdef USE_INSTANCING
@@ -24,13 +24,13 @@ export function snowLayer(sh, amount, cap) {
     vCover = (modelMatrix * sw).xyz; }
     #include <project_vertex>`);
   sh.fragmentShader = 'varying vec3 vCover;\n' + NOISE + sh.fragmentShader
-    .replace('#include <lights_physical_fragment>', `vec3 sGeo = normalize(vNormal) * (gl_FrontFacing ? 1. : -1.); float sFar = distance(cameraPosition, vCover), sN = sNoise(vCover*2.3)*.6 + sNoise(vCover*7.1)*.4, sUp = inverseTransformDirection(normalize(mix(normal, sGeo, .35)), viewMatrix).y;
+    .replace('#include <lights_physical_fragment>', `vec3 sGeo = normalize(vNormal) * (gl_FrontFacing ? 1. : -1.); float sFar = distance(cameraPosition, vCover), sN = ${lean ? 'sNoise(vCover*3.4)' : 'sNoise(vCover*2.3)*.6 + sNoise(vCover*7.1)*.4'}, sUp = inverseTransformDirection(normalize(mix(normal, sGeo, .35)), viewMatrix).y;
       float sK = clamp(${amount}, 0., 1.); sK = smoothstep(.34, .62, sK + (sN-.5)*.34);
-      if (sK > 0.) { float sSee = 1.-smoothstep(9., 26., sFar); vec3 q = vCover*24.; vec3 grain = (vec3(sNoise(q), sNoise(q+31.7), sNoise(q+67.1))-.5) * sSee; // 눈 알갱이
+      ${lean ? `diffuseColor.rgb = mix(diffuseColor.rgb, ${deep ? 'vec3(.90,.895,.905)' : 'vec3(.80,.845,.91)'}*(.93+.10*sN), sK); roughnessFactor = mix(roughnessFactor, .82, sK);` : `if (sK > 0.) { float sSee = 1.-smoothstep(9., 26., sFar); vec3 q = vCover*24.; vec3 grain = (vec3(sNoise(q), sNoise(q+31.7), sNoise(q+67.1))-.5) * sSee; // 눈 알갱이
         vec3 lump = vec3(sNoise(vCover*${deep ? '1.9' : '3.1'})-.5, 0., sNoise(vCover*${deep ? '1.9' : '3.1'}+19.)-.5); normal = normalize(mix(normal, normalize(sGeo + (viewMatrix*vec4(grain*${deep ? '.15' : '.42'} + lump*${deep ? '.95' : '.30'}${dug ? ' - clamp(dig, -1.1, 1.1)' : ''}, 0.)).xyz), sK*${deep ? '.97' : '.88'})); // 덮인 자리는 밑의 굴곡이 묻혀 매끈하다
-        float rimS = sK*(1.-sK)*4.; diffuseColor.rgb = mix(diffuseColor.rgb*(1.-.35*rimS), ${deep ? 'vec3(.90,.895,.905)' : 'vec3(.80,.845,.91)'}*(.93+.10*sN)${dug ? '*mix(vec3(1.), vec3(.62,.67,.78), smoothstep(.02,.24,-dent))' : ''}, sK); roughnessFactor = mix(roughnessFactor, .82, sK); }
+        float rimS = sK*(1.-sK)*4.; diffuseColor.rgb = mix(diffuseColor.rgb*(1.-.35*rimS), ${deep ? 'vec3(.90,.895,.905)' : 'vec3(.80,.845,.91)'}*(.93+.10*sN)${dug ? '*mix(vec3(1.), vec3(.62,.67,.78), smoothstep(.02,.24,-dent))' : ''}, sK); roughnessFactor = mix(roughnessFactor, .82, sK); }`}
       #include <lights_physical_fragment>`)
-    .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
+  if (!lean) sh.fragmentShader = sh.fragmentShader.replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
       #if NUM_DIR_LIGHTS > 0
       if (sK > .3 && sFar < 16.) { vec3 c = floor(vCover*46.); float r = sHash(c); // 볕을 받은 눈 결정이 보는 각도에 따라 반짝인다
         vec3 face = normalize(vec3(r, sHash(c+11.3), sHash(c+27.9))-.5), h = normalize((vec4(normalize(directionalLights[0].direction + normalize(vViewPosition)), 0.)*viewMatrix).xyz);
