@@ -18,6 +18,8 @@ export const THEMES = {
   // 5코스 폭풍우: 먹구름 아래 짙은 청회색, 전조등과 번개만 밝다. bolt: 번개, gale: 풀이 눕는 세기
   clearStorm: { fog: 0x414b54, fogD: 0.0105, sun: 0xb8c6da, sunI: 3.0, dir: [0.4, 0.6, -0.9], skyTop: [0.030, 0.038, 0.052], hemi: [0x8a9ab0, 0x40362a, 1.9], env: 1.15, exposure: 1.34, hill: 0x252d32, cloud: 1, rain: true, glow: 0.2, thru: 0.8, sat: 0.96, soft: 0.005, beam: 14, bolt: true, gale: 2.4 },
   meadow: { fog: 0xcfe3e6, fogD: 0.006, sun: 0xfff0c8, sunI: 6, dir: [-0.5, 0.85, -0.7], skyTop: [0.1, 0.36, 0.85], hemi: [0xbfe0ff, 0x6f6a34, 1.25], env: 0.55, exposure: 1.02, cloud: 0.62, hill: 0x5f9a52 },
+  // 6코스 비 갠 뒤: 씻긴 하늘에 맑은 햇살, 잎마다 물방울이 맺히고 웅덩이가 파란 하늘을 비춘다. dew: 비는 그쳤지만 아직 젖어 있다
+  clearMeadow: { fog: 0xbccdd2, fogD: 0.0054, sun: 0xffeccb, sunI: 8.4, dir: [-0.55, 0.62, -0.85], skyTop: [0.13, 0.33, 0.7], hemi: [0xbcd2ea, 0x5e5236, 1.0], env: 0.5, exposure: 1.06, cloud: 0.55, hill: 0x5c7c50, dew: true, glow: 0.4, ray: 0.34, thru: 1, sat: 1.03, soft: 0.005 },
   autumn: { fog: 0xe8bd86, fogD: 0.0074, sun: 0xffc070, sunI: 6.2, dir: [0.55, 0.5, -0.9], skyTop: [0.22, 0.42, 0.72], hemi: [0xd8c8b8, 0x80502a, 1.2], env: 0.45, exposure: 1.05, cloud: 0.5, hill: 0xb0683a, autumn: true },
   oak: { fog: 0xdcd3a0, fogD: 0.0072, sun: 0xffdc98, sunI: 6.4, dir: [-0.6, 0.62, -0.85], skyTop: [0.2, 0.46, 0.7], hemi: [0xdfe0c0, 0x7a5a2c, 1.3], env: 0.5, exposure: 1.06, cloud: 0.45, hill: 0x9a8f3c, autumn: true, oak: true },
   snow: { fog: 0xd3dfec, fogD: 0.0088, sun: 0xffe6d0, sunI: 3.3, dir: [-0.5, 0.55, -1], skyTop: [0.34, 0.5, 0.72], hemi: [0xcfe0f8, 0x8a90a0, 1.1], env: 0.42, exposure: 0.92, cloud: 0.85, hill: 0xb4c4d6, snow: true },

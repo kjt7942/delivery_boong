@@ -142,7 +142,7 @@ export function createTraces(renderer, scene, map, litter, sunColor, small, prin
   let wheels = []; const fit = list => { wheels = list.map(p => ({ ...p, side: Math.sign(p.lx), roll: 0, wet: 0, dirty: 0, last: null })); }; fit(prints);
   let was = false, debt = 0; stamp.clear();
   const reset = () => { stamp.clear(); spray.clear(); litter?.reset(); for (const w of wheels) { w.last = null; w.wet = w.dirty = 0; } was = false; };
-  const rainy = ['rain', 'storm'].includes(STAGE.theme); // 비 오는 날에는 먼지 대신 물이 튄다
+  const rainy = ['rain', 'storm'].includes(STAGE.theme) || STAGE.mood === 'clearMeadow'; // 비 오는 날에는 먼지 대신 물이 튄다
   return { reset, fit,
     tick(dt, time, sim) {
       const sy = Math.sin(sim.yaw), cy = Math.cos(sim.yaw), v = Math.abs(sim.speed), dir = Math.sign(sim.speed) || 1, rate = dt * 60 * k0; let inWater = 0, frontWater = false; stamp.ahead(-sim.z);

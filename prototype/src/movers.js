@@ -2,6 +2,7 @@
 import * as THREE from 'three';
 import { chestnut, snowball } from './rollers.js';
 import { snail } from './snail.js';
+import { wildSnail } from './wildsnail.js';
 import { acorn, squirrel } from './squirrel.js';
 import { buildPlots } from './plots.js';
 import { mergeParts } from './merge.js';
@@ -11,7 +12,7 @@ import { height, moverAt, MOVER_R, pathX, pathDx, pathYaw, STAGE } from './track
 const std = (color, o = {}) => new THREE.MeshStandardMaterial({ color, roughness: 0.6, ...o });
 const add = (g, geo, mat, x = 0, y = 0, z = 0) => { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); m.castShadow = m.receiveShadow = true; g.add(m); return m; };
 
-export const buildMover = kind => ({ snail, acorn, squirrel, chestnut, snowball })[kind]();
+export const buildMover = (kind, fine) => kind === 'snail' && fine !== undefined && STAGE.mood?.startsWith('clear') ? wildSnail(fine) : ({ snail, acorn, squirrel, chestnut, snowball })[kind]();
 
 // 나무 표지판. 그림은 무엇이 나오는지 알려 준다
 let skin;
@@ -43,10 +44,10 @@ function sign(kind) {
 }
 
 const FACE = new Set(['snail', 'squirrel']); // 가는 쪽을 보는 것
-export function buildMovers(scene) {
+export function buildMovers(scene, fine) {
   const put = (kind, s, side = 3.5) => { const n = Math.hypot(1, pathDx(s)), x = pathX(s) + side / n, z = -s + side * pathDx(s) / n, o = sign(kind); o.position.set(x, height(x, z), z); o.rotation.set(0, pathYaw(s) - 0.25 * Math.sign(side), 0.04); scene.add(o); };
   const plots = buildPlots(scene);
-  const list = (STAGE.movers ?? []).filter(o => MOVER_R[o.kind]).map(o => { const v = buildMover(o.kind); scene.add(v.g); return { o, v }; });
+  const list = (STAGE.movers ?? []).filter(o => MOVER_R[o.kind]).map(o => { const v = buildMover(o.kind, fine); scene.add(v.g); return { o, v }; });
   // 같은 장애물이 이어지면 첫 앞에만 세운다
   let last = {}; for (const { o } of list) { if (!(o.s - last[o.kind] < 16)) put(o.kind, o.s - 9); last[o.kind] = o.s; }
   let row = -99; for (const o of STAGE.movers ?? []) if (o.kind === 'rock') { if (o.s - row > 16) put('rock', o.s - 4.2, -o.open * 3.6); // 피하는 쪽 시야를 가리지 않게 막힌 쪽에 세운다

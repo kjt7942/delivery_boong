@@ -44,7 +44,7 @@ export const STAGES = [
   },
   // movers: 길을 가로지르는 것 { kind, s: 자리, t: 한 번 도는 시간(초), p: 시작 위상(0~1), dir: 굴러오는 쪽 }, ice: 빙판 구간들, frozen: 웅덩이와 도랑이 언다. 눈덩이의 t는 언덕 사이를 한 번 오가는 시간
   {
-    title: '달팽이 마실길', intro: '비 갠 텃밭에 달팽이들이 마실을 나왔어요.<br>느릿느릿 건너는 달팽이를 비켜 가세요.', theme: 'meadow',
+    title: '달팽이 마실길', intro: '비 갠 텃밭에 달팽이들이 마실을 나왔어요.<br>느릿느릿 건너는 달팽이를 비켜 가세요.', theme: 'meadow', mood: 'clearMeadow',
     rough: [[29, 40], [48, 57], [120, 128], [208, 216]], ridge: 0.12, jolt: 1.65,
     goal: 240, climbSlip: 0.2, wave: [7, 0.046, 2.5, 0.1, 0.6], climb: [92, 116, 3], mud: [90, 95, 114, 120], gravel: [12, 18, 28, 34], pond: [58, 64, 74, 81], puddles: [127, 185],
     canals: [{ a: 132, b: 146, half: 1.5, arch: 0.8, bank: 0.05 }, { a: 190, b: 205, half: 1.45, arch: 0.4, bank: -0.08 }],
