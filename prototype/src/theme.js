@@ -27,6 +27,8 @@ export const THEMES = {
   autumn: { fog: 0xe8bd86, fogD: 0.0074, sun: 0xffc070, sunI: 6.2, dir: [0.55, 0.5, -0.9], skyTop: [0.22, 0.42, 0.72], hemi: [0xd8c8b8, 0x80502a, 1.2], env: 0.45, exposure: 1.05, cloud: 0.5, hill: 0xb0683a, autumn: true },
   // 7코스 가을 한낮: 높고 파란 하늘, 비스듬한 금빛 햇살, 바랜 풀과 은빛 억새
   clearAutumn: { fog: 0xd3c8b2, fogD: 0.0054, sun: 0xffc684, sunI: 9, dir: [0.55, 0.5, -0.9], skyTop: [0.1, 0.27, 0.6], hemi: [0xb6c6e2, 0x7a5430, 1.0], env: 0.4, exposure: 1.1, cloud: 0.42, hill: 0xa2764a, autumn: true, glow: 0.42, ray: 0.34, thru: 1, sat: 1.05, soft: 0.005 },
+  // 13코스 단풍 골짜기: 늦은 오후의 붉은 햇살과 푸른 그늘, 새빨간 단풍. maple: 밤나무 대신 단풍나무
+  clearMaple: { fog: 0xd6bcae, fogD: 0.0056, sun: 0xffb67a, sunI: 9.4, dir: [-0.62, 0.42, -0.85], skyTop: [0.12, 0.27, 0.58], hemi: [0xacc0e8, 0x7a4a34, 1.0], env: 0.4, exposure: 1.1, cloud: 0.4, hill: 0xa0563c, autumn: true, maple: true, dry: 0.75, glow: 0.42, ray: 0.38, thru: 1, sat: 1.07, soft: 0.005 },
   oak: { fog: 0xdcd3a0, fogD: 0.0072, sun: 0xffdc98, sunI: 6.4, dir: [-0.6, 0.62, -0.85], skyTop: [0.2, 0.46, 0.7], hemi: [0xdfe0c0, 0x7a5a2c, 1.3], env: 0.5, exposure: 1.06, cloud: 0.45, hill: 0x9a8f3c, autumn: true, oak: true },
   // 8코스 참나무 숲의 늦은 아침: 엷은 안개 사이로 빛줄기가 들고, 이끼와 풀은 아직 푸르다. dry: 풀과 땅이 바랜 정도
   clearOak: { fog: 0xc4c6aa, fogD: 0.0068, sun: 0xffdca2, sunI: 9, dir: [-0.6, 0.56, -0.85], skyTop: [0.16, 0.36, 0.6], hemi: [0xbccfc8, 0x64502c, 1.0], env: 0.42, exposure: 1.1, cloud: 0.45, hill: 0x74783e, autumn: true, oak: true, dry: 0.4, glow: 0.45, ray: 0.42, thru: 1, sat: 1.04, soft: 0.005 },

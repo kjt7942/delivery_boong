@@ -53,7 +53,7 @@ function instanced(scene, geo, mat, mats, { cast = true, receive = true, tint, l
 // 바람 흔들림 + 역광에서 잎이 비치는 효과
 // veins: 잎맥 무늬와 요철을 uv로 그린다
 // 잎 뒤에서 비쳐 나오는 햇빛. 테마에 thru가 있으면 그림자까지 반영한 실제 햇빛 색으로 계산해 그늘진 잎은 빛나지 않는다. 잎 반대쪽 하늘빛도 조금 비친다
-let THRU = 0, NIGHT = false, WET = false, RAIN = false, GALE = 0, AUTUMN = 0, SNOW = false; // AUTUMN: 풀과 땅이 바랜 정도
+let THRU = 0, NIGHT = false, WET = false, RAIN = false, GALE = 0, AUTUMN = 0, MAPLE = false, SNOW = false; // AUTUMN: 풀과 땅이 바랜 정도
 const thruLight = (old, k) => !THRU ? old : `
       reflectedLight.directDiffuse += diffuseColor.rgb * vec3(1.25,1.1,.5) * (directLight.color * saturate(dot(-geometryNormal, directLight.direction)) + .8 * getHemisphereLightIrradiance(hemisphereLights[0], -geometryNormal)) * RECIPROCAL_PI * ${(THRU * k).toFixed(3)}`;
 // 세밀하게 깎은 식물(plants.js)을 심는다. 모양이 여러 개면 번갈아 쓴다
@@ -116,7 +116,7 @@ function scatter(n, min, max, s0 = -14, s1 = GOAL_S + 26, clear = 9.5) {
 }
 
 export async function buildWorld(scene, camera, sun, theme, low, touch) {
-  THRU = theme.thru ?? 0; NIGHT = THRU > 0 && !!theme.star; RAIN = THRU > 0 && !!theme.rain; WET = RAIN || THRU > 0 && !!theme.dew; GALE = theme.gale ?? 0; AUTUMN = THRU > 0 && theme.autumn ? theme.dry ?? 1 : 0; SNOW = THRU > 0 && !!theme.snow; FINE = !low && !touch;
+  THRU = theme.thru ?? 0; NIGHT = THRU > 0 && !!theme.star; RAIN = THRU > 0 && !!theme.rain; WET = RAIN || THRU > 0 && !!theme.dew; GALE = theme.gale ?? 0; AUTUMN = THRU > 0 && theme.autumn ? theme.dry ?? 1 : 0; SNOW = THRU > 0 && !!theme.snow; MAPLE = !!theme.maple; FINE = !low && !touch;
   if (low || touch) GRASS.value = low ? 26 : 34;
   terrain(scene);
   const water = createWater(scene, camera, uTime, sun, theme, low, touch), [p0, , , p1] = STAGE.pond, mid = (p0 + p1) / 2;
@@ -321,7 +321,7 @@ function litter(scene, k0 = 1) {
     for (let i = 0; i < 110; i++) { const at = 1 + r() * (GOAL_S - 4), d = (r() + r() - 1) * 2.3, x = pathX(at) + d, z = -at, k = 0.2 + r() * 0.26, e = [r() * 0.3 - 0.15, r() * 6.3, r() * 0.3 - 0.15]; if (surfaceAt(x, z) !== 'water' && height(x, z) > WATER_Y + 0.05) fallen.push(lay(mat4(x, height(x, z) + 0.03, z, ...e, k))); }
     const file = AUTUMN ? 'autumn' : 'veg'; atlas[file] ??= { map: tex(`${file}.webp`, true), normalMap: tex(`${file}_n.webp`) };
     const skin = plantMat({ ...atlas[file], sway: 0, light: thruLight('', 1), uTime, uFar: GRASS, fade: true, wet: WET }); if (SNOW) skin.userData.snow = 'smoothstep(.55,1.,sUp)*.46'; // 잎 무늬가 비치게 살짝만 덮인다
-    litterBox = leafLitter(scene, AUTUMN ? fallenLeaves(FINE, STAGE.theme === 'oak') : deadLeaves(FINE), skin, fallen.map((matrix, i) => ({ matrix, color: leafTint(i) })), WET);
+    litterBox = leafLitter(scene, AUTUMN ? fallenLeaves(FINE, STAGE.theme === 'oak', MAPLE) : deadLeaves(FINE), skin, fallen.map((matrix, i) => ({ matrix, color: leafTint(i) })), WET);
   }
   else instanced(scene, leaf, leafy(mat, 0, new THREE.Vector3(0, 1, 0)), leaves, { small: true, tint: (k, i) => k.setHSL(0.05 + 0.07 * noise(i * 1.7, 4), 0.6, 0.24 + 0.2 * noise(i * 0.8, 9)) });
   const twig = mergeGeometries([new THREE.CylinderGeometry(0.03, 0.05, 1.6, 6).rotateZ(1.5), new THREE.CylinderGeometry(0.015, 0.03, 0.7, 5).rotateZ(0.8).translate(0.35, 0.16, 0.05), new THREE.CylinderGeometry(0.012, 0.025, 0.5, 5).rotateX(1.1).translate(-0.3, 0.05, 0.2)]);
@@ -736,26 +736,28 @@ async function scans(scene, sun) {
 // 참나무 숲: 길 멀리 선 큰 줄기와 길가에 떨어진 도토리
 // 숲: 길 양옆의 줄기와 길 위로 늘어진 가지. 열매가 매달릴 자리를 돌려준다
 function woods(scene, oak) {
-  const skin = new THREE.MeshStandardMaterial({ map: tex('bark.webp', true), normalMap: tex('bark_n.webp'), vertexColors: true, roughness: 0.92 }), limbs = [[], [], []], hung = [], shapes = boughs(FINE, oak);
+  const skin = new THREE.MeshStandardMaterial({ map: tex('bark.webp', true), normalMap: tex('bark_n.webp'), vertexColors: true, roughness: 0.92 }), limbs = [[], [], []], hung = [], shapes = boughs(FINE, oak, MAPLE);
   const trees = []; for (const q of scatter(90, 10, 24, -8, GOAL_S + 20, 14)) if (trees.length < 24 * longer() && trees.every(o => Math.hypot(o.x - q.x, o.z - q.z) > 10)) trees.push({ ...q, w: range(1.15, 2.1), a: rnd() * 6.3 });
   const light = FINE && trunks(false), stems = trunks(FINE); stems.forEach((g, v) => instanced(scene, g, skin, trees.filter((_, i) => i % 3 === v).map(q => mat4(q.x, q.y, q.z, 0, q.a, 0, q.w)), { lod: light && light[v], tint: k => k.set(oak ? 0xe6dccb : 0xffffff) }));
   trees.forEach((q, i) => { const side = Math.sign(q.x - pathX(q.s)), home = side > 0 ? Math.PI : 0; // 길 쪽을 향한 가지일수록 많이 늘어진다
     for (let k = 0; k < 3; k++) { const yaw = home + (k - 1) * 1.0 + range(-0.25, 0.25), h = range(9.5, 13.5) + k % 2 * 2, [cx, cz] = stems[i % 3].at(h / q.w), ca = Math.cos(q.a), sa = Math.sin(q.a), m = mat4(q.x + (cx * ca + cz * sa + Math.cos(yaw) * 0.25) * q.w, q.y + h, q.z + (cz * ca - cx * sa - Math.sin(yaw) * 0.25) * q.w, range(-0.12, 0.12), yaw, 0, range(0.95, 1.25)), v = (i + k) % 3; limbs[v].push(m); shapes[v].tips.forEach((p, j) => { if ((i + j + k) % 4 === 0) hung.push(p.clone().applyMatrix4(m)); }); } });
-  const far = FINE && boughs(false, oak); shapes.forEach((g, v) => plant(scene, Object.assign([g], { file: 'autumn', lod: far && [far[v]] }), limbs[v], 0, { tint: (k, i) => k.set(0xffffff) }));
+  const far = FINE && boughs(false, oak, MAPLE); shapes.forEach((g, v) => plant(scene, Object.assign([g], { file: 'autumn', lod: far && [far[v]] }), limbs[v], 0, { tint: (k, i) => k.set(0xffffff) }));
   return { trees, hung };
 }
 // 밤나무길: 둘레에 떨어진 밤송이와 알밤, 볕 드는 자리의 억새
 function chestnutGrove(scene) {
   const { hung } = woods(scene, false);
+  if (!MAPLE) {
   const parts = fallenNuts(FINE), low = FINE && fallenNuts(false), high = low || parts, burrs = [], nuts = [], put = (list, geo, mat, lod, opts) => instanced(scene, geo, mat, list, { small: true, lod, ...opts });
   for (const q of scatter(80, 2.7, 9, -10, GOAL_S + 14, 8)) { const r = range(0.36, 0.5), tip = rnd() < 0.7; burrs.push(mat4(q.x, q.y + r * 0.72, q.z, tip ? range(-0.6, 0.6) : range(1.6, 2.6), rnd() * 6.3, tip ? range(-0.6, 0.6) : 0, r));
     for (let i = 0, n = 1 + Math.floor(rnd() * 3.4); i < n; i++) { const a = rnd() * 6.3, d = range(0.55, 1.3), x = q.x + Math.cos(a) * d, z = q.z + Math.sin(a) * d, k = range(0.17, 0.25); if (Math.abs(pathDist(x, -z)) > 2.3 && surfaceAt(x, z) !== 'water') nuts.push(mat4(x, ground(x, z) + k * 0.5, z, Math.PI / 2 + range(-0.4, 0.4), rnd() * 6.3, rnd() * 6.3, k)); } }
   put(burrs, parts.burr, parts.dry, low && low.burr); put(burrs, parts.inside, parts.shell, low && low.inside, { cast: false }); put(nuts, parts.nut, parts.shell, low && low.nut);
   const hang = hung.map(p => mat4(p.x, p.y - 0.42, p.z, Math.PI + range(-0.3, 0.3), rnd() * 6.3, range(-0.3, 0.3), range(0.42, 0.56))); instanced(scene, high.burr, parts.dry, hang, { tint: (k, i) => k.set(i % 3 ? 0xd8f070 : 0xffe0a0) }); instanced(scene, high.inside, parts.shell, hang, { cast: false }); // 높이 달린 것은 성긴 모형으로 충분하다
+  }
   const plume = Object.assign(silverGrass(FINE), { grass: true, lod: FINE && silverGrass(false) }), reeds = []; for (const q of scatter(34, 5.4, 13, -10, GOAL_S + 18, 10)) for (let i = 0; i < 3; i++) { const x = q.x + range(-0.9, 0.9), z = q.z + range(-0.9, 0.9), h = range(3.2, 5); if (Math.abs(pathDist(x, -z)) > 4.6) reeds.push(mat4(x, ground(x, z) - 0.05, z, range(-0.06, 0.06), range(-0.5, 0.5), 0, h)); }
   plant(scene, plume, reeds, 0.05, { small: true, tint: k => k.set(0xffffff) });
 }
-const falling = scene => { const fall = leafFall(scene, fallenLeaves(false, STAGE.theme === 'oak'), plantMat({ ...atlas.autumn, sway: 0, light: thruLight('', 1), uTime, uFar: GRASS }), leafTint, (x, z) => ground(x, z), FINE ? 26 : 14); return (t, z) => fall(t, z, wz => pathX(-wz)); };
+const falling = scene => { const fall = leafFall(scene, fallenLeaves(false, STAGE.theme === 'oak', MAPLE), plantMat({ ...atlas.autumn, sway: 0, light: thruLight('', 1), uTime, uFar: GRASS }), leafTint, (x, z) => ground(x, z), FINE ? 26 : 14); return (t, z) => fall(t, z, wz => pathX(-wz)); };
 // 겨울 길가: 빨간 열매 떨기와 마른 억새
 function winterPlants(scene) {
   const red = []; for (const q of scatter(46, 3.6, 11, -8, GOAL_S + 16, 9)) red.push(mat4(q.x, q.y - 0.05, q.z, range(-0.08, 0.08), rnd() * 6.3, range(-0.08, 0.08), range(1.6, 3)));

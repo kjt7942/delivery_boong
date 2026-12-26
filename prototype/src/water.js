@@ -103,7 +103,7 @@ export function createWater(scene, camera, uTime, sunDir, theme, low, touch) {
           diffuseColor.rgb = mix(vec3(.175,.112,.062), vec3(.060,.040,.022), smoothstep(.02,.22,dd)) * (.8 + .8*(silt-.3)); diffuseColor.a = smoothstep(-.004,.035,vD) * mix(.62,.96,smoothstep(.02,.16,vD));`)
         .replace('#include <normal_fragment_maps>', `vec2 rp = (texture2D(tN, vW.xz*.23 + vec2(.010,.016)*uTime).xy + texture2D(tN, vW.zx*.61 - vec2(.014,.009)*uTime).xy - 1.004)*.16;${wet ? ' { float far = distance(cameraPosition, vW); if (far < 26.) rp += rainRings(vW.xz, uTime)*.30*(1.-smoothstep(12.,26.,far)); }' : ''}
           normal = normalize((viewMatrix * vec4(normalize(vec3(rp.x, 1., rp.y)), 0.)).xyz);`)
-        .replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\n reflectedLight.directSpecular *= .3;'); };
+        .replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\n reflectedLight.directSpecular *= .16;'); };
     const m = new THREE.Mesh(geo, mat); m.receiveShadow = true; m.userData.s = (a + b) / 2; scene.add(m); pools.push(m);
   };
   return { add, mire, tick(s) { if (low) nm.offset.set(uTime.value * 0.012, uTime.value * 0.02); for (const m of pools) { const d = m.userData.s - s; m.visible = d > -18 && d < 150; m.userData.near = d < 52; } } };

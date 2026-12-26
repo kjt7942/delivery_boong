@@ -91,7 +91,7 @@ export const STAGES = [
   long({ title: '비바람 고갯길', intro: '비바람이 몰아치고 진창이 두 곳 있어요.<br>옆바람을 버티며 천천히 다리를 건너세요.', theme: 'storm', mood: 'clearStorm', goal: 380, wind: 2.4,
     forks: [{ a: 184, b: 222, water: 1 }, { a: 330, b: 366, water: -1 }], bogs: [[128, 150], [272, 294]], canals: [[160, 173], [308, 320]], movers: [['snail', 236], ['snail', 248]], puddles: [261],
     cargo: ['cabbage', 'radish', 'apple', 'pear', 'pepper', 'grape'] }),
-  long({ title: '단풍 험한 골', intro: '긴 산길에 다람쥐, 다리, 진창이 번갈아 나와요.<br>물웅덩이를 만나면 꼭 물을 보충하세요.', theme: 'autumn', goal: 420, 
+  long({ title: '단풍 험한 골', intro: '긴 산길에 다람쥐, 다리, 진창이 번갈아 나와요.<br>물웅덩이를 만나면 꼭 물을 보충하세요.', theme: 'autumn', mood: 'clearMaple', goal: 420, 
     forks: [{ a: 126, b: 162, water: -1 }, { a: 272, b: 310, water: 1 }], bogs: [[172, 194], [350, 374]], canals: [[204, 217], [322, 336]], movers: [['squirrel', 232], ['squirrel', 246]], puddles: [260, 392],
     cargo: ['squash', 'apple', 'pear', 'grape', 'eggplant', 'zucchini'] }),
   long({ title: '꿀송이 대장정', intro: '갈림길을 세 번 지나는 길고 험한 배달이에요.<br>샤인머스캣을 끝까지 지켜 주세요.', theme: 'oak', goal: 460, wind: 1.6,

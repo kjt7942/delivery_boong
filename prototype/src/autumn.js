@@ -3,18 +3,18 @@ import * as THREE from 'three';
 import { arc, between, Builder, frames, GOLD, mix, px, random, step, TAU, V } from './plants.js';
 
 const { sin, cos, PI, abs, min, max } = Math, WHITE = [1, 1, 1];
-const LEAF = [1, 0, 0.6, 0.62], WOOD = [0, 0, 0, 0.9], KINDS = [0, 240, 480], OAKS = [0, 300, 600]; // 밤잎과 떡갈잎 셋씩: 물든 잎, 초록이 남은 잎, 갈색
+const LEAF = [1, 0, 0.6, 0.62], WOOD = [0, 0, 0, 0.9], KINDS = [0, 240, 480], OAKS = [0, 300, 600], RED = [[1.05, 1, 1], [1.12, 2.2, 1.1], [1.2, 4, 1.1]]; // 밤잎과 떡갈잎 셋씩: 물든 잎, 초록이 남은 잎, 갈색
 // 풀과 잎을 가을빛으로 바랜다. k: 0 그대로, 1 짚 색
 export function wither(geos, k) {
   for (const g of [geos].flat()) { const c = g.attributes.color, a = Array.isArray(k) ? k[geos.indexOf(g) % k.length] : k; for (let i = 0; i < c.count; i++) c.setXYZ(i, c.getX(i) * (1 + 1.0 * a), c.getY(i) * (1 + 0.06 * a), c.getZ(i) * (1 - 0.35 * a)); }
   return geos;
 }
 // 떨어진 잎: 밤잎 넷과 단풍잎 둘, 참나무 숲(oak)에서는 떡갈잎만. 마르며 저마다 다르게 말린다
-export function fallenLeaves(fine, oak) {
+export function fallenLeaves(fine, oak, maple) {
   return Array.from({ length: 6 }, (_, k) => {
-    const r = random(701 + k * 37), red = !oak && k > 3, b = new Builder(), n = fine ? 14 : 6, m = fine ? 8 : 4, side = between(r, 0.1, 0.55), long = between(r, 0.1, 0.45) * (k % 3 ? 1 : -0.7), roll = between(r, -0.4, 0.4), p = r() * 6, [x0, y0, tw, th, w, h] = oak ? [OAKS[[0, 2, 0, 1, 2, 0][k]], 684, 300, 339, 0.88, 1.0] : red ? [720, 0, 304, 303, 0.92, 0.92] : [KINDS[k % 3], 0, 240, 679, 0.53, 1.5];
+    const r = random(701 + k * 37), red = !oak && k > (maple ? 0 : 3), b = new Builder(), n = fine ? 14 : 6, m = fine ? 8 : 4, side = between(r, 0.1, 0.55), long = between(r, 0.1, 0.45) * (k % 3 ? 1 : -0.7), roll = between(r, -0.4, 0.4), p = r() * 6, [x0, y0, tw, th, w, h] = oak ? [OAKS[[0, 2, 0, 1, 2, 0][k]], 684, 300, 339, 0.88, 1.0] : red ? [720, 0, 304, 303, 0.92, 0.92] : [KINDS[k % 3], 0, 240, 679, 0.53, 1.5];
     b.grid(Array.from({ length: n + 1 }, (_, i) => Array.from({ length: m + 1 }, (_, j) => { const y = i / n * 2 - 1, u = j / m * 2 - 1, d = u - roll * y;
-      return b.vert(V(u * w * (1 - 0.12 * side * d * d), 0.02 + (side * d * d * 0.5 + long * (y * y - (long < 0 ? 1 : 0)) * 0.55 + 0.05 * abs(u) * sin(y * 8 + p)) * (red ? 0.8 : 1), y * -h), V(0, 1, 0), px(x0 + (u * 0.5 + 0.5) * tw), 1 - px(y0 + th * (0.5 - y * 0.5)), WHITE, [1, 0.55, 0.3, 0.7]); })));
+      return b.vert(V(u * w * (1 - 0.12 * side * d * d), 0.02 + (side * d * d * 0.5 + long * (y * y - (long < 0 ? 1 : 0)) * 0.55 + 0.05 * abs(u) * sin(y * 8 + p)) * (red ? 0.8 : 1), y * -h), V(0, 1, 0), px(x0 + (u * 0.5 + 0.5) * tw), 1 - px(y0 + th * (0.5 - y * 0.5)), maple && red ? RED[k % 3] : WHITE, [1, 0.55, 0.3, 0.7]); })));
     const g = b.build(); g.computeVertexNormals(); return g;
   });
 }
@@ -30,18 +30,18 @@ export function trunks(fine, tall = 46) {
   });
 }
 // 길 쪽으로 늘어진 가지. 원점에서 +x로 뻗는다. 밤송이가 달릴 자리(tips)를 함께 준다
-export function boughs(fine, oak) {
+export function boughs(fine, oak, maple) {
   return Array.from({ length: 3 }, (_, v) => {
     const r = random(907 + v * 53), b = new Builder(), tips = [], main = arc(V(), between(r, -0.1, 0.1), 0.95, 0.95, between(r, 8, 10), fine ? 18 : 9, 1.3), bark = t => mix([0.085, 0.064, 0.05], [0.15, 0.095, 0.05], t);
     b.tube(main, t => 0.30 * (1 - t) ** 0.8 + 0.035 + 0.55 * Math.exp(-t * 9), fine ? 10 : 6, bark, WOOD);
     const shoot = (from, yaw, lean, L, n) => { // 한 해 자란 가지: 잎이 양옆으로 어긋나며 늘어진다
       const line = arc(from, yaw, lean, 0.7, L, fine ? 10 : 5, 1.2), F = frames(line); b.tube(line, t => 0.055 * (1 - 0.75 * t), fine ? 6 : 4, bark, WOOD); tips.push(line[Math.floor(line.length * 0.45)].clone());
-      for (let i = 0; i < n; i++) { const t = (i + 0.7) / n, f = min(line.length - 1, t * (line.length - 1)), k = min(line.length - 2, Math.floor(f)), at = line[k].clone().lerp(line[k + 1], f - k), s = i % 2 ? 1 : -1, last = i === n - 1, dir = F[k].d.clone().multiplyScalar(last ? 1 : 0.62).addScaledVector(F[k].side, last ? 0 : s).normalize(), size = (oak ? between(r, 1.15, 1.75) : between(r, 1.7, 2.5)) * (1 - 0.25 * t);
+      for (let i = 0; i < n; i++) { const t = (i + 0.7) / n, f = min(line.length - 1, t * (line.length - 1)), k = min(line.length - 2, Math.floor(f)), at = line[k].clone().lerp(line[k + 1], f - k), s = i % 2 ? 1 : -1, last = i === n - 1, dir = F[k].d.clone().multiplyScalar(last ? 1 : 0.62).addScaledVector(F[k].side, last ? 0 : s).normalize(), size = (maple ? between(r, 1.05, 1.6) : oak ? between(r, 1.15, 1.75) : between(r, 1.7, 2.5)) * (1 - 0.25 * t);
         const pts = [at.clone()], p = at.clone(), drop = between(r, 0.5, 1.15), m = fine ? 6 : 3; for (let j = 1; j <= m; j++) { const d = dir.clone(); d.y -= drop * (j / m) ** 0.8; p.addScaledVector(d.normalize(), size / m); pts.push(p.clone()); }
-        const x0 = (oak ? OAKS : KINDS)[oak ? (r() < 0.45 ? 1 : r() < 0.7 ? 0 : 2) : r() < 0.5 ? 0 : r() < 0.72 ? 1 : 2], tone = between(r, 0.82, 1.08), half = size * (oak ? 0.44 : 0.176), fold = between(r, 0.15, 0.4);
-        b.sheet(frames(pts, V(0.01, 1, 0.02), between(r, -0.7, 0.7)), fine ? 4 : 2, (t2, u) => ({ x: u * half, z: abs(u) * half * fold + 0.035 * size * sin(t2 * 9 + i) * abs(u), slope: Math.sign(u) * fold, u: px(x0 + (u * 0.5 + 0.5) * (oak ? 300 : 240)), v: 1 - px(oak ? 684 + 339 * (1 - t2) : 679 * (1 - t2)), c: [tone, tone, tone] }), LEAF);
+        const x0 = (oak ? OAKS : KINDS)[oak ? (r() < 0.45 ? 1 : r() < 0.7 ? 0 : 2) : r() < 0.5 ? 0 : r() < 0.72 ? 1 : 2], tone = between(r, 0.82, 1.08), half = size * (maple ? 0.5 : oak ? 0.44 : 0.176), hue = maple && RED[Math.floor(r() * 3)].map(q => q * tone), fold = between(r, 0.15, 0.4);
+        b.sheet(frames(pts, V(0.01, 1, 0.02), between(r, -0.7, 0.7)), fine ? 4 : 2, (t2, u) => ({ x: u * half, z: abs(u) * half * fold + 0.035 * size * sin(t2 * 9 + i) * abs(u), slope: Math.sign(u) * fold, u: px(maple ? 720 + (u * 0.5 + 0.5) * 304 : x0 + (u * 0.5 + 0.5) * (oak ? 300 : 240)), v: 1 - px(maple ? 303 * (1 - t2) : oak ? 684 + 339 * (1 - t2) : 679 * (1 - t2)), c: hue || [tone, tone, tone] }), LEAF);
       } };
-    for (let i = 0, n = 7; i < n; i++) { const t = 0.28 + 0.70 * i / (n - 1), k = min(main.length - 1, Math.round(t * (main.length - 1))); shoot(main[k], (i % 2 ? 1 : -1) * between(r, 0.5, 1.2) * (i === n - 1 ? 0.2 : 1), between(r, 1.2, 1.75), between(r, 2.4, 3.6), 7); }
+    for (let i = 0, n = 7; i < n; i++) { const t = 0.28 + 0.70 * i / (n - 1), k = min(main.length - 1, Math.round(t * (main.length - 1))); shoot(main[k], (i % 2 ? 1 : -1) * between(r, 0.5, 1.2) * (i === n - 1 ? 0.2 : 1), between(r, 1.2, 1.75), between(r, 2.4, 3.6), maple ? 11 : 7); }
     return Object.assign(b.build(), { tips });
   });
 }
