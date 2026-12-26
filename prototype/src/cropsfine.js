@@ -4,6 +4,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { Builder, V, UP, TAU, GOLD, random, between, mix, frames, arc, px, step, cabbageLeaves } from './plants.js';
 import { noise } from './track.js';
+import { bareTwigs } from './winter.js';
 
 const M = new THREE.Matrix4(), Q = new THREE.Quaternion(), E = new THREE.Euler();
 const put = (g, x, y, z, rx, ry, rz, s, sy = s, sz = s) => g.clone().applyMatrix4(M.compose(V(x, y, z), Q.setFromEuler(E.set(rx, ry, rz, 'YXZ')), V(s, sy, sz)));
@@ -38,7 +39,8 @@ function leek(level, crushed) {
   }
   return b.build();
 }
-const KIND = { cabbage, radish, leek };
+const twig = (level, crushed) => bareTwigs(new Builder(), random(829), crushed ? 6 : 7, level, { tall: 1.45, thick: 0.021, spread: 0.42, laid: +crushed, at: 0.12 }).build(); // 눈밭에 꽂힌 가느다란 나뭇가지
+const KIND = { cabbage, radish, leek, twig };
 export const fineCrop = (kind, level, crushed = false) => KIND[kind](level, crushed);
 // 포기 밑에 북돋운 흙
 export function hill(level) {

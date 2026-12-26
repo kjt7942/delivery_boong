@@ -4,7 +4,7 @@ import { HDRLoader } from 'three/addons/loaders/HDRLoader.js';
 import { createSim, autopilot, SIZE } from './sim.js';
 import { createTraces } from './traces.js';
 import './install.js';
-import { pools, puddleY, pathX, bypassDist, height, GOAL_S, HOUSE, STAGE, CM_PER_UNIT, WATER_Y, clamp, setStage, roughAt } from './track.js';
+import { fogAt, pools, puddleY, pathX, bypassDist, height, GOAL_S, HOUSE, STAGE, CM_PER_UNIT, WATER_Y, clamp, setStage, roughAt } from './track.js';
 import { STAGES } from './stages.js';
 import { THEMES } from './theme.js';
 import { buildWorld, snowCover, uTime } from './world.js';
@@ -77,12 +77,12 @@ const RIFT = `
       { float b=fbm(vec2(a*3.2+uTime*.005,y*17.)), rag=fbm(vec2(a*9.+uTime*.008,y*30.)+4.), band=smoothstep(.0,.03,y)*smoothstep(.27,.11,y+(b-.5)*.26+(rag-.5)*.06), near=.22+.78*pow(max(dot(normalize(d.xz),normalize(sun.xz)),0.),4.);
         c=mix(c, mix(vec3(.62,.24,.16),vec3(1.5,.86,.38),smoothstep(.21,.09,y+(b-.5)*.14))*(.7+.55*b), band*near*.92); c+=vec3(.20,.085,.04)*near*smoothstep(.42,.08,y)*smoothstep(.40,.75,b); }`;
 const sky = new THREE.Mesh(new THREE.SphereGeometry(220, 32, 20), new THREE.ShaderMaterial({
-  side: THREE.BackSide, depthWrite: false, uniforms: { uTime, sun: { value: sunDir }, fog: { value: new THREE.Color(FOG) }, top: { value: new THREE.Color(...theme.skyTop) }, sunC: { value: new THREE.Color(theme.sun) }, hill: { value: new THREE.Color(theme.hill) }, cloud: { value: theme.cloud }, star: { value: theme.star ? 1 : 0 }, glow: { value: theme.glow ?? 1 }, ...(theme.bolt && { bolt: { value: new THREE.Vector3() } }) },
+  side: THREE.BackSide, depthWrite: false, uniforms: { uTime, sun: { value: sunDir }, fog: { value: new THREE.Color(FOG) }, top: { value: new THREE.Color(...theme.skyTop) }, sunC: { value: new THREE.Color(theme.sun) }, hill: { value: new THREE.Color(theme.hill) }, cloud: { value: theme.cloud }, star: { value: theme.star ? 1 : 0 }, glow: { value: theme.glow ?? 1 }, ...(theme.bolt && { bolt: { value: new THREE.Vector3() } }), ...(theme.blizzard && { veil: { value: 0 } }) },
   vertexShader: 'varying vec3 v; void main(){ v=normalize(position); gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.); }',
   fragmentShader: `uniform vec3 sun,fog,top,sunC,hill; uniform float uTime,cloud,star,glow; varying vec3 v;
     float h(vec2 p){ return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453); }
     float n(vec2 p){ vec2 i=floor(p),f=fract(p); f=f*f*(3.-2.*f); return mix(mix(h(i),h(i+vec2(1,0)),f.x),mix(h(i+vec2(0,1)),h(i+vec2(1,1)),f.x),f.y); }
-    float fbm(vec2 p){ float a=.5,s=0.; for(int i=0;i<5;i++){ s+=a*n(p); p=p*2.03+17.; a*=.5; } return s; }${theme.bolt ? '\n' + BOLT : ''}
+    float fbm(vec2 p){ float a=.5,s=0.; for(int i=0;i<5;i++){ s+=a*n(p); p=p*2.03+17.; a*=.5; } return s; }${theme.bolt ? '\n' + BOLT : ''}${theme.blizzard ? '\n uniform float veil;' : ''}
     void main(){ vec3 d=normalize(v); float s=max(dot(d,sun),0.), y=max(d.y,0.);
       vec3 c=mix(fog, top, smoothstep(${theme.sea ? '.02,.34' : theme.heap ? '.0,.46' : '.06,.62'},y)); float disc=star>.5 ? smoothstep(.9985,.9989,s)*(glow<1. ? 1.1+2.2*smoothstep(.75,.35,fbm(d.xy*62.+3.)) : 2.6) : pow(s,900.)*7.;${theme.moon ? MOON : ''}
       c+=sunC*((pow(s,5.)*.3+pow(s,60.)*.55)*glow+disc);
@@ -91,7 +91,7 @@ const sky = new THREE.Mesh(new THREE.SphereGeometry(220, 32, 20), new THREE.Shad
       vec3 lit=mix(fog*1.12+sunC*.12*pow(s,2.), top*.55+fog*.35, smoothstep(.45,.9,fbm(p+sun.xz*.25))); c=mix(c,lit,m*.85);
       float a=atan(d.x,-d.z);${theme.heap ? HEAP : ''}${theme.rift ? RIFT : ''}${theme.bolt ? ' c+=lightning(d,a,m);' : ''}
       for(int i=0;i<3;i++){ float f=float(i), r=.115-f*.036+(fbm(vec2(a*(3.+f*2.)+f*9.,f))-.5)*(.13-f*.025); r+=(n(vec2(a*(70.+f*50.),f))-.5)*.006*f;
-        c=mix(c, mix(hill,fog,.74-f*.17)+sunC*.05*pow(s,3.), smoothstep(r+.0025,r-.0025,d.y)); }${theme.sea ? SEA : ''}${theme.bow ? BOW : ''}
+        c=mix(c, mix(hill,fog,.74-f*.17)+sunC*.05*pow(s,3.), smoothstep(r+.0025,r-.0025,d.y)); }${theme.sea ? SEA : ''}${theme.bow ? BOW : ''}${theme.blizzard ? ` c=mix(c,vec3(${theme.blizzard.map(v => v.toFixed(3))}),veil*(1.-.35*y));` : ''}
       gl_FragColor=vec4(mix(c,fog,smoothstep(${theme.sea ? '-.02,-.10' : '.02,-.06'},d.y)*.7),1.);
       #include <tonemapping_fragment>
       #include <colorspace_fragment>
@@ -142,7 +142,7 @@ const KIND = {
   mud: { c: [0.1, 0.06, 0.035], a: 1, s: 0.07, grow: 0, g: 9, life: 0.8 }, water: { c: [0.9, 0.92, 0.95], a: 0.6, s: 0.06, grow: 0.06, g: 9, life: 0.7 },
 };
 const jit = a => (Math.random() - 0.5) * a;
-let boulder; // 쫓아오는 큰 눈덩이
+const WHIRL = new THREE.Color(...theme.blizzard || []); let boulder; // 쫓아오는 큰 눈덩이
 function emit(kind, p, vx, vy, vz, spread) { Object.assign(parts[next++ % N], { k: KIND[kind], t: 0, life: KIND[kind].life * (0.7 + Math.random() * 0.6), x: p.x + jit(0.15), y: p.y, z: p.z + jit(0.15), vx: vx + jit(spread), vy: vy + jit(spread * 0.5), vz: vz + jit(spread) }); }
 function tickParts(dt) {
   parts.forEach((p, i) => {
@@ -366,7 +366,7 @@ function tick(dt) {
   const lost = sim.cargo.length - sim.kept(); if (lost > lostSeen) { audio.drop(); sim.cargo.forEach((c, i) => $('cargo').children[i]?.classList.toggle('lost', c.state === 'lost')); } lostSeen = lost;
   if (sim.phase === 'fail' && $('card').hidden) showFail();
   tickArrive(dt); tickCamera(time, dt); world.water.tick(-sim.z); world.farmTick(started ? sim.time : 0, sim.z); const seen = world.cull(camera.position.z); tickMovers(started ? sim.time : time, sim.z, sim.crushed, sim.bumped); tickPaddies(time, sim); world.air.tick(time, sim.gust, sim.z); storm?.(time); audio.update(sim, input.throttle, time, dt); tickHud(dt);
-  sky.position.copy(camera.position);
+  sky.position.copy(camera.position); if (theme.blizzard) { const k = fogAt(-sim.z); sky.material.uniforms.veil.value = k; scene.fog.color.set(FOG).lerp(WHIRL, k); } // 눈보라 속에서는 하늘도 뿌옇게 덮인다
   // 그림자 텍셀에 맞춰 이동해 떨림을 막는다
   const g = SW * 2 / SH * 8; if (still) still.aim(sim.x, sim.y, sim.z - (SW - 13), seen); else sun.target.position.set(Math.round(sim.x / g) * g, sim.y, Math.round((sim.z - (SW - 13)) / g) * g); sun.position.copy(sun.target.position).addScaledVector(sunDir, 65);
 }
@@ -391,4 +391,5 @@ function frame(now) {
 }
 const game = window.__game = { scene, camera, sim, renderer, post, tick, draw, snap, start, menu, fps: 0 };
 if (still) sortCasters(scene);
-snap(); document.body.classList.add('ready'); vegs('cargo'); if (auto || params.has('go')) start(); else if (params.has('courses')) openMenu('map'); requestAnimationFrame(frame);
+snap(); renderer.setRenderTarget(post ? post.light.target : null); await renderer.compileAsync(scene, camera); renderer.setRenderTarget(null); // 셰이더 수십 개를 한꺼번에 준비한다. 하나씩 하면 첫 화면이 10초 넘게 멈춘다
+document.body.classList.add('ready'); vegs('cargo'); if (auto || params.has('go')) start(); else if (params.has('courses')) openMenu('map'); requestAnimationFrame(frame);

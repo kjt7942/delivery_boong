@@ -20,6 +20,7 @@ const batch = (scene, geo, mat, n) => {
 };
 
 function field(scene, [a, b, kind], crops) {
+  if (kind === 'leek' && crops?.twig) kind = 'twig'; // 한겨울에는 파 대신 마른 나뭇가지
   const spots = [];
   const put = (x, z, id) => {
     const r = noise(x * 3.7, z * 3.1), k = 0.83 + 0.36 * r, tilt = id ? 0.13 : 0.23;
@@ -51,7 +52,7 @@ function field(scene, [a, b, kind], crops) {
       if (dz < -12 || dz > 76) continue;
       const near = (spot.x - x) ** 2 + dz * dz < spot.limit ** 2;
       const mesh = meshes[spot.id && crushed.has(spot.id) ? 2 : near ? 1 : 0];
-      for (const o of crops ? [mesh, meshes[3]] : [mesh]) { o.setMatrixAt(o.count, spot.matrix); o.setColorAt(o.count, spot.tint); o.count++; }
+      for (const o of crops && kind !== 'twig' ? [mesh, meshes[3]] : [mesh]) { o.setMatrixAt(o.count, spot.matrix); o.setColorAt(o.count, spot.tint); o.count++; }
     }
     for (const mesh of meshes) if (mesh.count) {
       mesh.visible = true; mesh.instanceMatrix.needsUpdate = mesh.instanceColor.needsUpdate = true; mesh.computeBoundingSphere();

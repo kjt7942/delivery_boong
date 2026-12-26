@@ -160,10 +160,10 @@ export const STAGES = [
     ['roll:7.2', 'water', 'ice', 'snowball', 'high:5.6', 'water', 'leap:9.2', 'drift', 'rocks:1', 'water',
       'roll:7.4', 'levee:3', 'water', 'field:radish', 'sway', 'ice', 'water', 'leap:9.4', 'hill', 'water',
       'roll:7.4', 'drift', 'snowball', 'water', 'log'], { frozen: true, mood: 'clearSnowdusk' }),
-  trail('눈보라 속 마지막 배달', 1215, 'snow', '별이 뜬 겨울밤, 눈보라와 옆바람을 뚫고 가요.<br>겨울의 모든 장애물을 넘어 따뜻한 집까지 배달하세요.',
+  trail('눈보라 속 마지막 배달', 1215, 'snow', '함박눈이 펑펑 쏟아져 두텁게 쌓인 겨울 아침이에요.<br>겨울의 모든 장애물을 넘어 따뜻한 집까지 배달하세요.',
     ['levee:3', 'snowball', 'water', 'leap:9.4', 'fog', 'drift', 'water', 'high:5.8', 'ice', 'water',
       'roll:7.5', 'field:leek', 'water', 'gate', 'leap:9.5', 'levee:3.1', 'water', 'rocks:1', 'drift', 'snowball',
-      'water', 'high:5.8', 'water', 'roll:7.5', 'ice'], { frozen: true, mood: 'snownight', wind: 1.4 }),
+      'water', 'high:5.8', 'water', 'roll:7.5', 'ice'], { frozen: true, mood: 'snowmorn', wind: 1.4 }),
 ];
 // 제한 시간(초). 빠른 자동 주행(목표 속도 8) 시간을 5초 단위로 올린 값이다. 그 코스를 넘을 수 있는 차(순정, 또는 풀튜닝한 앞 차) 가운데 느린 쪽에 맞춘다.
 // 코스를 바꾸면 node src/times.js로 다시 잰다

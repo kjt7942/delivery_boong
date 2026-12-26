@@ -2,6 +2,7 @@
 import * as THREE from 'three';
 import { Builder, GOLD, TAU, V, between, frames, mix, random } from './plants.js';
 import { surface } from './snail.js';
+import { cushion, DEPTH, pileMat } from './winter.js';
 import { instanced, plant } from './world.js';
 
 const { sin, cos, max, min, abs } = Math, white = new THREE.Color(1, 1, 1);
@@ -35,9 +36,10 @@ function sheaf(fine, seed) {
 }
 export function strawField(scene, bales, stooks, fine) { // bales, stooks: { x, y, z, r }
   const mat = (x, y, z, r, lean = 0, turn = 0, k = 1) => new THREE.Matrix4().makeRotationFromEuler(new THREE.Euler(lean, r, turn, 'YXZ')).scale(V(k, k, k)).setPosition(x, y, z);
-  if (bales.length) { const bump = film(), m = new THREE.MeshPhysicalMaterial({ color: 0xffffff, roughness: 0.42, bumpMap: bump, bumpScale: 5, clearcoat: 0.35, clearcoatRoughness: 0.3, vertexColors: true, side: THREE.DoubleSide }); m.userData.snow = 'smoothstep(.86,1.,sUp)*.72';
+  if (bales.length) { const bump = film(), m = new THREE.MeshPhysicalMaterial({ color: 0xffffff, roughness: 0.42, bumpMap: bump, bumpScale: 5, clearcoat: 0.35, clearcoatRoughness: 0.3, vertexColors: true, side: THREE.DoubleSide }); m.userData.snow = DEPTH.k ? 'smoothstep(.42,.72,sUp)' : 'smoothstep(.86,1.,sUp)*.72'; if (DEPTH.k) m.userData.cap = 0.13;
     instanced(scene, bale(fine), m, bales.map(q => mat(q.x, q.y, q.z, q.r, 0, 0, q.k ?? 1)), { tint: (c, i) => c.set([0xe9eeee, 0xa9d3b4, 0xe9eeee, 0xeea9bd][i % 4]) }); }
   if (!stooks.length) return; const list = [];
   for (const q of stooks) for (let i = 0; i < 5; i++) { const a = q.r + i / 5 * TAU, k = 1.28 + 0.2 * abs(noiseless(q.x + i)); list.push(mat(q.x + sin(a) * 0.55, q.y - 0.03, q.z + cos(a) * 0.55, a, -0.27, 0, k)); } // 다섯 단이 서로 기댄다
+  if (DEPTH.k) instanced(scene, cushion(1.02, 0.62, 1.0, 7), pileMat, stooks.map(q => mat(q.x, q.y + 1.80, q.z, q.r)));
   plant(scene, Object.assign([sheaf(fine, 5), sheaf(fine, 19)], { grass: true, lod: fine && [sheaf(false, 5), sheaf(false, 19)] }), list, 0, { fade: false, cast: true });
 }

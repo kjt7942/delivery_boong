@@ -6,6 +6,7 @@ import { acorn, squirrel } from './squirrel.js';
 import { buildPlots } from './plots.js';
 import { mergeParts } from './merge.js';
 import { planks } from './crafts.js';
+import { cushion, DEPTH, pileMat } from './winter.js';
 import { height, moverAt, MOVER_R, pathX, pathDx, pathYaw, STAGE } from './track.js';
 
 const std = (color, o = {}) => new THREE.MeshStandardMaterial({ color, roughness: 0.6, ...o });
@@ -52,6 +53,7 @@ export function sign(kind, name) {
     q.fillStyle = '#3a2210'; q.textAlign = 'center'; q.textBaseline = 'middle'; q.font = 'bold 78px sans-serif'; q.fillText(name, 256, 68, 480); const text = new THREE.CanvasTexture(l); text.colorSpace = THREE.SRGBColorSpace; text.anisotropy = 8;
     add(o, new THREE.BoxGeometry(1.72, 0.46, 0.09), wood, 0, 1.24 + up, 0); add(o, new THREE.PlaneGeometry(1.64, 0.4), lit(text), 0, 1.24 + up, 0.05);
   }
+  if (DEPTH.k) add(o, cushion(1.56, 0.26, 0.42, kind.length), pileMat, 0, 2.89 + up, 0.02);
   mergeParts(o); return o;
 }
 
