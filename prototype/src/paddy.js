@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { snowball } from './rollers.js';
 import { dye } from './snail.js';
+import { finePaddies, fineRamps } from './levee.js';
 import { STAGE, RAMP, base, canalWater, deck, ground, height, leveeOff, noise, pathDist, pathDx, pathX, pathYaw } from './track.js';
 
 const M = new THREE.Matrix4(), Q = new THREE.Quaternion(), E = new THREE.Euler(), P = new THREE.Vector3(), S = new THREE.Vector3();
@@ -131,7 +132,7 @@ function apiary(scene, phone) {
   };
 }
 
-export function buildPaddies(scene, phone) {
-  const ticks = [paddies(scene, phone), ramps(scene), apiary(scene, phone)];
+export function buildPaddies(scene, phone, theme) {
+  const ticks = [theme.thru ? finePaddies(scene, phone, theme) : paddies(scene, phone), theme.thru ? fineRamps(scene) : ramps(scene), apiary(scene, phone)];
   return (time, sim) => { for (const tick of ticks) tick(time, -sim.z, sim); };
 }

@@ -16,23 +16,24 @@ export function createWater(scene, camera, uTime, sunDir, theme, low, touch) {
   const wet = theme.rain && theme.thru; // 빗방울 파문
   const nm = new THREE.DataTexture(data, N, N); nm.wrapS = nm.wrapT = THREE.RepeatWrapping; nm.magFilter = THREE.LinearFilter; nm.minFilter = THREE.LinearMipmapLinearFilter; nm.generateMipmaps = true; nm.needsUpdate = true;
   const pools = [];
-  const add = (x, z, y, w, d, plain = low, rough = 0.2, cold = STAGE.frozen) => { // plain: 거울 반사 없이 그린다. 반사 물 하나마다 화면을 한 번 더 그리고 메모리를 쓴다
+  const add = (x, z, y, w, d, plain = low, rough = 0.2, cold = STAGE.frozen, calm = false) => { // plain: 거울 반사 없이 그린다. 반사 물 하나마다 화면을 한 번 더 그리고 메모리를 쓴다
     const fine = theme.thru && w < 12, geo = new THREE.PlaneGeometry(w, d, Math.ceil(w * (fine ? 3 : 1.6)), Math.ceil(d * (fine ? 3 : 1.6))), p = geo.attributes.position, depth = new Float32Array(p.count);
     for (let i = 0; i < p.count; i++) depth[i] = y - ground(x + p.getX(i), z - p.getY(i)) - (fine ? 0.4 * Math.max(0, 1 - (d / 2 - Math.abs(p.getY(i))) / 1.4) : 0); // 물판 끝이 잘려 보이지 않게
     geo.setAttribute('depth', new THREE.BufferAttribute(depth, 1));
     let m;
     if (plain) {
-      m = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ color: cold ? 0xbcd6e4 : STAGE.frozen ? 0x3f8f94 : 0x3d3424, roughness: rough, normalMap: nm, normalScale: new THREE.Vector2(0.15, 0.15).multiplyScalar(theme.thru ? 0.55 : 1), transparent: true, opacity: cold ? 0.97 : 0.75, envMapIntensity: theme.thru ? 1.5 : 2 }));
+      m = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ color: cold ? 0xbcd6e4 : STAGE.frozen ? 0x3f8f94 : calm ? 0x2a2216 : 0x3d3424, roughness: calm ? 0.1 : rough, normalMap: nm, normalScale: new THREE.Vector2(0.15, 0.15).multiplyScalar(calm ? 0.22 : theme.thru ? 0.55 : 1), transparent: true, opacity: cold ? 0.97 : 0.75, envMapIntensity: calm ? 2.6 : theme.thru ? 1.5 : 2 }));
       const shore = theme.thru && !cold; // 얕아지며 스러지는 물가
       if (wet || shore) m.material.onBeforeCompile = sh => { sh.uniforms.uTime = uTime;
       if (shore) { sh.vertexShader = 'attribute float depth; varying float vD;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n vD = depth;'); sh.fragmentShader = 'varying float vD;\n' + sh.fragmentShader.replace('#include <color_fragment>', '#include <color_fragment>\n diffuseColor.rgb *= mix(1.7, 1., smoothstep(.0,.25,vD)); diffuseColor.a *= smoothstep(.0,.075,vD) * mix(.75,1.2,smoothstep(.05,.45,vD));').replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\n reflectedLight.directSpecular *= .3;'); } // 낮은 해가 웅덩이를 하얗게 태우지 않게
+      if (calm) sh.fragmentShader = sh.fragmentShader.replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\n reflectedLight.directSpecular *= .10; // 넓은 논물은 하늘만 비추고 해에 하얗게 타지 않는다');
       if (!wet) return; sh.vertexShader = 'varying vec3 vW;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n vW = (modelMatrix * vec4(position, 1.)).xyz;');
       sh.fragmentShader = 'uniform float uTime; varying vec3 vW;' + RINGS + '\n' + sh.fragmentShader.replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\n { float far = distance(cameraPosition, vW); if (far < 26.) { vec2 q = rainRings(vW.xz, uTime) * .30 * (1. - smoothstep(12., 26., far)); normal = normalize(normal + (viewMatrix * vec4(q.x, 0., q.y, 0.)).xyz); } }'); };
     } else {
       m = new Reflector(geo, { textureWidth: touch ? 512 : 1024, textureHeight: touch ? 288 : 576, clipBias: 0.003, multisample: 0, shader: {
         name: 'Pond', uniforms: { color: { value: null }, tDiffuse: { value: null }, textureMatrix: { value: null }, tN: { value: null }, uTime: { value: 0 }, sun: { value: null }, sunC: { value: null }, fogC: { value: null }, fogD: { value: 0 }, uBank: { value: BANK } },
         vertexShader: 'attribute float depth; uniform mat4 textureMatrix; varying vec4 vR; varying vec3 vW; varying float vD; void main(){ vD=depth; vR=textureMatrix*vec4(position,1.); vec4 w=modelMatrix*vec4(position,1.); vW=w.xyz; gl_Position=projectionMatrix*viewMatrix*w; }',
-        fragmentShader: `${wet ? '#define RAIN\n' + RINGS : ''}${cold ? '#define FROZEN\n' + (theme.thru ? '#define CLEARICE\n' : '') : STAGE.frozen ? '#define SPA\n' : ''}uniform sampler2D tDiffuse,tN; uniform float uTime,fogD; uniform vec3 sun,sunC,fogC; varying vec4 vR; varying vec3 vW; varying float vD;${bankGlsl}
+        fragmentShader: `${wet ? '#define RAIN\n' + RINGS : ''}${cold ? '#define FROZEN\n' + (theme.thru ? '#define CLEARICE\n' : '') : STAGE.frozen ? '#define SPA\n' : ''}${calm ? '#define CALM\n' : ''}uniform sampler2D tDiffuse,tN; uniform float uTime,fogD; uniform vec3 sun,sunC,fogC; varying vec4 vR; varying vec3 vW; varying float vD;${bankGlsl}
           vec2 h22(vec2 p){ return fract(sin(vec2(dot(p,vec2(127.1,311.7)),dot(p,vec2(269.5,183.3))))*43758.5453); }
           float crack(vec2 p){ vec2 i=floor(p), f=fract(p); float a=9., b=9.; for(int y=-1;y<=1;y++) for(int x=-1;x<=1;x++){ vec2 g=vec2(x,y); float d=length(g+h22(i+g)-f); if(d<a){ b=a; a=d; } else b=min(b,d); } return b-a; }
           void main(){
@@ -60,6 +61,9 @@ export function createWater(scene, camera, uTime, sunDir, theme, low, touch) {
             c=mix(c,fogC,1.-exp(-fogD*fogD*dc*dc)); gl_FragColor=vec4(c, smoothstep(-.02,.02,vD));
             #else
             vec2 a=texture2D(tN,vW.xz*.11+vec2(.013,.02)*uTime).xy-.502, b=texture2D(tN,vW.zx*.27-vec2(.02,.011)*uTime).xy-.502, w=a+b*.6;
+            #ifdef CALM
+            w*=mix(.10,.62,smoothstep(.50,.80,.5+(texture2D(tN,vW.xz*.017+uTime*.004).x-.502)*3.4)); // 논물은 잔잔하다가 바람이 스치는 자리에만 잔물결이 인다
+            #endif
             #ifdef RAIN
             vec2 rr=vec2(0.); { float far=distance(cameraPosition,vW); if(far<26.) rr=rainRings(vW.xz,uTime)*(1.-smoothstep(12.,26.,far)); } w=w*.6+rr*.10;
             #endif
@@ -67,6 +71,9 @@ export function createWater(scene, camera, uTime, sunDir, theme, low, touch) {
             vec3 refl=min(texture2D(tDiffuse, vR.xy/vR.w + w*.055).rgb, vec3(3.));
             float F=.2+.8*(.05+.95*pow(1.-max(dot(n,v),0.),3.));
             vec3 bed=mix(vec3(.16,.105,.055), vec3(.035,.045,.035), smoothstep(.1,.9,vD));
+            #ifdef CALM
+            bed=mix(vec3(.20,.135,.075), vec3(.085,.060,.034), smoothstep(.1,.6,vD)+w.y*2.);
+            #endif
             #ifdef SPA
             bed=mix(vec3(.30,.42,.38), vec3(.05,.34,.38), smoothstep(.05,.5,vD)); // 온천은 맑은 옥빛
             #endif

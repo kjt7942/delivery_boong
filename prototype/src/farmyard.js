@@ -17,7 +17,7 @@ export function timber(L, w, d, seed = 1, fine = true) {
 const old = (tone, paint, seed) => { const skin = planks(1, tone, paint, seed); for (const t of [skin.map, skin.bumpMap]) t.wrapS = t.wrapT = THREE.RepeatWrapping; return new THREE.MeshStandardMaterial({ ...skin, bumpScale: 4, vertexColors: true, roughness: 0.84 }); };
 let kit; const mats = () => kit ??= { wood: old(0x8a6f52, null, 11), red: old(0x9a7a58, '#c63c28', 14), iron: new THREE.MeshStandardMaterial({ color: 0x3b3633, roughness: 0.55, metalness: 0.7 }), stone: new THREE.MeshStandardMaterial({ color: 0x8b8c78, roughness: 0.95 }), rope: ropeMat() };
 
-export const farmWood = () => mats().wood;
+export const farmWood = () => mats().wood, farmPaint = () => mats().red;
 // 문루에 거는 이름판. 트럭 짐칸과 같은 농장 로고를 쓴다
 function nameBoard() {
   const c = document.createElement('canvas'); c.width = 1024; c.height = 256; const g = c.getContext('2d'), map = new THREE.CanvasTexture(c), back = planks(1, 0xeed9b0, null, 3).map.image, im = new Image(); map.colorSpace = THREE.SRGBColorSpace; map.anisotropy = 8;

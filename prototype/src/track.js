@@ -73,6 +73,7 @@ export const bypassDist = (x, s) => (bypassAt(s) ? (x - bypassX(s)) / Math.hypot
 // 눈더미(drifts): 길에 쌓인 깊은 눈. 바퀴가 푹푹 빠진다
 export const driftK = s => Math.max(0, ...(STAGE.drifts ?? []).map(([a, b]) => zone([a - 1.5, a + 2, b - 2, b + 1.5], s)));
 export const fieldK = s => Math.max(0, ...(STAGE.fields ?? []).map(([a, b]) => zone([a - 3, a, b, b + 3], s)));
+const paddyK = s => Math.max(0, ...STAGE.canals.map(c => (c.levee ? zone([c.a - 13, c.a - 1.5, c.b + 1.5, c.b + 13], s) : 0))); // 논에 가까울수록 길가 언덕이 낮아진다. 물가가 벽처럼 서지 않게
 const bogK = s => Math.max(0, ...(STAGE.bogs ?? []).map(([a, b]) => zone([a - 2, a + 1, b - 1, b + 2], s)));
 const houseDist = (x, z) => Math.hypot(x - HOUSE.x, z - HOUSE.z);
 
@@ -85,7 +86,7 @@ export function ground(x, z) {
   if (pass && s >= pass.a && s <= pass.b) return b;
   const plaza = ss(8, 17, houseDist(x, z));
   const k = forkK(s), by = Math.abs(bypassDist(x, s)), e = Math.min(laneDist(d, k), by);
-  let y = b + ss(2.6, 9, Math.min(d - LANE * k, by)) * (2 + 1.8 * noise(x * 0.09, z * 0.09)) * plaza * (1 - 0.8 * fieldK(s) * (1 - ss(12, 20, d)));
+  let y = b + ss(2.6, 9, Math.min(d - LANE * k, by)) * (2 + 1.8 * noise(x * 0.09, z * 0.09)) * plaza * (1 - 0.8 * fieldK(s) * (1 - ss(12, 20, d))) * (1 - 0.86 * paddyK(s));
   y += (noise(x * 0.4, z * 0.4) - 0.5) * 0.36 * (0.3 + 0.7 * plaza);
   y -= (STAGE.soggy ? 0.15 : 0.1) * Math.exp(-(((e - 0.8) / 0.26) ** 2)) * plaza;               // 바퀴 자국
   y += zone(STAGE.gravel, s) * noise(x * 1.7, z * 1.7) * 0.17;            // 자갈 요철

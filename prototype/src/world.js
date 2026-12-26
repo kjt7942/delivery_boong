@@ -35,7 +35,7 @@ const mat4 = (x, y, z, rx, ry, rz, sx, sy = sx, sz = sx) =>
   M.compose(P.set(x, y, z), Q.setFromEuler(E.set(rx, ry, rz, 'YXZ')), S.set(sx, sy, sz)).clone();
 
 const tl = new THREE.TextureLoader();
-function tex(name, srgb) {
+export function tex(name, srgb) {
   const t = tl.load(`${import.meta.env.BASE_URL}tex/${name}`);
   t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 8;
   if (srgb) t.colorSpace = THREE.SRGBColorSpace;
@@ -44,7 +44,7 @@ function tex(name, srgb) {
 const culls = [], GRASS = { value: 48 }; // 풀이 보이는 거리. 끝에서는 작아지며 사라진다
 const FAR_LOD = 30; // 1칸은 약 4cm. 이만큼(120cm) 멀면 초점이 충분히 풀려 가벼운 모양으로 바꾼다
 const CHUNK = 48; // 코스 방향(z) 구간 길이. 구간별 메시라 화면·그림자·반사 밖은 그리지 않는다
-function instanced(scene, geo, mat, mats, { cast = true, receive = true, tint, lod, small = false, far = small ? 72 : 170 } = {}) {
+export function instanced(scene, geo, mat, mats, { cast = true, receive = true, tint, lod, small = false, mirror = !small, far = small ? 72 : 170 } = {}) {
   const chunks = new Map(), c = new THREE.Color(); geo = tight(geo);
   // 삼각형이 적은 묶음은 나눠 봐야 드로콜만 늘어서 통째로 둔다
   const size = (geo.index?.count ?? geo.attributes.position.count) / 3 * mats.length > 20000 ? (small ? CHUNK / 2 : CHUNK) : Infinity;
@@ -54,7 +54,7 @@ function instanced(scene, geo, mat, mats, { cast = true, receive = true, tint, l
     ids.forEach((i, n) => { m.setMatrixAt(n, mats[i]); if (tint) m.setColorAt(n, tint(c, i)); });
     m.castShadow = cast; m.receiveShadow = receive; m.userData.still = true;
     m.computeBoundingSphere(); m.boundingSphere.radius += 1; // 바람에 흔들리는 폭만큼 여유
-    if (small) m.layers.set(1); // 작은 것은 물 반사에서 뺀다
+    if (!mirror) m.layers.set(1); // 작은 것은 물 반사에서 뺀다
     scene.add(m); if (size < Infinity) culls.push({ m, a: k * size, b: (k + 1) * size, far, geo, lod, cast: THRU && cast && small });
   }
 }
@@ -65,11 +65,16 @@ let THRU = 0, NIGHT = false, WET = false, RAIN = false, GALE = 0, AUTUMN = 0, MA
 const thruLight = (old, k) => !THRU ? old : `
       reflectedLight.directDiffuse += diffuseColor.rgb * vec3(1.25,1.1,.5) * (directLight.color * saturate(dot(-geometryNormal, directLight.direction)) + .8 * getHemisphereLightIrradiance(hemisphereLights[0], -geometryNormal)) * RECIPROCAL_PI * ${(THRU * k).toFixed(3)}`;
 // 세밀하게 깎은 식물(plants.js)을 심는다. 모양이 여러 개면 번갈아 쓴다
-let FINE = true; const atlas = {}, crops = {}; // crops: 밭작물과 감나무(plots.js)에 넘기는 재질
-function plant(scene, geos, mats, sway, opts, pick = i => i % geos.length) {
+let FINE = true; export const quality = () => ({ THRU, FINE, SNOW, AUTUMN }); const atlas = {}, crops = {}; // crops: 밭작물과 감나무(plots.js)에 넘기는 재질
+export function plant(scene, geos, mats, sway, opts, pick = i => i % geos.length) {
   const grass = geos.grass, file = geos.file ?? 'plants'; if (!grass) atlas[file] ??= { map: tex(`${file}.webp`, true), normalMap: tex(`${file}_n.webp`) };
-  const mat = plantMat({ ...(grass ? {} : atlas[file]), soft: geos.soft, sway, light: thruLight('', 1), uTime, uFar: GRASS, fade: opts.small, wet: WET, gale: GALE }); if (SNOW) mat.userData.snow = grass ? 'smoothstep(.5,.95,sUp)*.62' : 'smoothstep(.35,.8,sUp)*.80';
+  const mat = plantMat({ ...(grass ? {} : atlas[file]), soft: geos.soft, sway, light: thruLight('', 1), uTime, uFar: GRASS, fade: opts.fade ?? opts.small, wet: WET, gale: GALE }); if (SNOW) mat.userData.snow = grass ? 'smoothstep(.5,.95,sUp)*.62' : 'smoothstep(.35,.8,sUp)*.80';
   geos.forEach((g, k) => { const ids = mats.map((_, i) => i).filter(i => pick(i) === k); if (ids.length) instanced(scene, g, mat, ids.map(i => mats[i]), { ...opts, lod: geos.lod && geos.lod[k % geos.lod.length], tint: opts.tint && ((c, i) => opts.tint(c, ids[i])) }); });
+}
+// 풀 포기 심기: 다섯 가지 풀을 섞고, 강아지풀의 솜털은 따로 그린다
+export function turf(scene, tufts) {
+  const geos = grassTufts(FINE); geos.grass = true; geos.lod = FINE && grassTufts(false); if (AUTUMN || SNOW) { const k = [0.55, 0.95, 0.3, 0.75, 0.85].map(q => SNOW ? 1.15 : q * AUTUMN); wither(geos, k); if (geos.lod) wither(geos.lod, k); } const sow = (cast, list, pick) => plant(scene, list, tufts, 0.07, { cast, small: true, far: GRASS.value, tint: (k, i) => k.setHSL(0.17 + 0.07 * noise(i * 0.13, 1), 0.25, 0.72 + 0.2 * noise(i * 0.7, 5)) }, pick), kind = i => { const n = noise(i * 0.37, 7); return n < 0.4 ? 0 : n < 0.62 ? 1 : n < 0.78 ? 2 : n < 0.88 ? 3 : 4; };
+    sow(FINE, geos, kind); for (const [v, h] of Object.entries(geos.hairs)) sow(false, Object.assign([h], { soft: true }), i => kind(i) === +v ? 0 : -1);
 }
 function leafy(mat, sway, sun, veins = false, fade = false) {
   mat.customProgramCacheKey = () => `leafy${sway}${veins}${fade}`;
@@ -131,7 +136,7 @@ export async function buildWorld(scene, camera, sun, theme, low, touch) {
   water.add(pathX(mid), -mid, WATER_Y, 26, p1 - p0 + 10);
   for (const p of pools()) water.add(pathX(p.s) + p.off * Math.hypot(1, pathDx(p.s)), -p.s, puddleY(p.s), p.off ? 4.6 : 9, 9, low || touch, 0.2, false); // 겨울에도 얼지 않는 온천. // 휴대폰은 큰 웅덩이만 거울 반사
   for (const [a, b] of STAGE.bogs ?? []) if (THRU) water.mire(a, b); else for (let s = a + 3; s < b; s += 6) water.add(pathX(s), -s, base(s) - 0.17, 5.4, 6, true); // 진창: 움푹한 곳마다 흙탕물이 고인다 (반사 없는 물)
-  for (const c of STAGE.canals) { const m = (c.a + c.b) / 2; water.add(pathX(m), -m, canalWater(c), 72, c.b - c.a - 0.6, low || touch, c.levee ? 0.45 : 0.2); } // 넓은 논물은 햇빛에 하얗게 번쩍이지 않게
+  for (const c of STAGE.canals) { const m = (c.a + c.b) / 2; water.add(pathX(m), -m, canalWater(c), 72, c.b - c.a - 0.6, low || touch, c.levee ? 0.45 : 0.2, STAGE.frozen, THRU && c.levee && !STAGE.frozen); } // 넓은 논물은 햇빛에 하얗게 번쩍이지 않게
   const bridgeTick = bridges(scene), hazardTick = farmHazards(scene);
   hazardTick(0, 0);
   (isPumpkin() ? pumpkinField : vegetables)(scene, sun);
@@ -696,8 +701,7 @@ function smallPlants(scene, sun, dense) {
   }
   if (THRU) for (const f of STAGE.forks ?? []) mound(f, tufts);
   if (SNOW) tufts.splice(0, tufts.length, ...tufts.filter((_, i) => noise(i * 0.61, 3) < 0.42)); // 눈 위로 마른 풀이 드문드문 솟는다
-  if (THRU) { const geos = grassTufts(FINE); geos.grass = true; geos.lod = FINE && grassTufts(false); if (AUTUMN || SNOW) { const k = [0.55, 0.95, 0.3, 0.75, 0.85].map(q => SNOW ? 1.15 : q * AUTUMN); wither(geos, k); if (geos.lod) wither(geos.lod, k); } const sow = (cast, list, pick) => plant(scene, list, tufts, 0.07, { cast, small: true, far: GRASS.value, tint: (k, i) => k.setHSL(0.17 + 0.07 * noise(i * 0.13, 1), 0.25, 0.72 + 0.2 * noise(i * 0.7, 5)) }, pick), kind = i => { const n = noise(i * 0.37, 7); return n < 0.4 ? 0 : n < 0.62 ? 1 : n < 0.78 ? 2 : n < 0.88 ? 3 : 4; };
-    sow(FINE, geos, kind); for (const [v, h] of Object.entries(geos.hairs)) sow(false, Object.assign([h], { soft: true }), i => kind(i) === +v ? 0 : -1); }
+  if (THRU) turf(scene, tufts);
   else instanced(scene, blade, leafy(new THREE.MeshStandardMaterial({ side: THREE.DoubleSide, roughness: 0.6 }), 0.09, sun, false, true), grass, { cast: false, small: true, far: GRASS.value, tint: (k, i) => k.setHSL(0.19 + 0.09 * noise(i * 0.13, 1), 0.62, 0.2 + 0.16 * noise(i * 0.7, 5)) });
 
   // 자갈: 자갈밭은 촘촘히, 나머지는 드문드문
