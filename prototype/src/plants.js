@@ -200,9 +200,11 @@ export function twigs(fine) { // 마디마다 굵어지고 조금씩 꺾인다. 
     return b.build(); });
 }
 
+// 잎 가장자리의 투명한 값이 화면에 남으면 가벼운 화질에서 뒤의 웹 페이지가 비쳐 하얀 테두리가 된다. 색만 쓰고 투명도는 건드리지 않는다
+const KEEP = { blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.ZeroFactor, blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneFactor };
 // 재질 하나로 잎맥 무늬, 꽃 색, 비침, 거칠기를 부위마다 다르게 낸다. light: 잎을 뚫고 나오는 빛을 더하는 셰이더 문장
 export function plantMat({ map, normalMap, sway, light, uTime, uFar, fade, soft, wet, gale }) { // soft: 솜털처럼 가장자리를 번지게 그린다
-  const grass = !map, m = new THREE.MeshStandardMaterial({ vertexColors: true, side: THREE.DoubleSide, map: map ?? null, normalMap: normalMap ?? null, alphaTest: grass ? 0 : soft ? 0.03 : 0.42, alphaToCoverage: !grass });
+  const grass = !map, m = new THREE.MeshStandardMaterial({ vertexColors: true, side: THREE.DoubleSide, map: map ?? null, normalMap: normalMap ?? null, alphaTest: grass ? 0 : soft ? 0.03 : 0.42, alphaToCoverage: !grass, ...(grass ? {} : KEEP) });
   m.customProgramCacheKey = () => `plant${sway}${grass}${fade}${soft}${wet}${gale}`;
   m.onBeforeCompile = sh => {
     sh.uniforms.uTime = uTime; sh.uniforms.uFar = uFar;

@@ -21,6 +21,7 @@ import { stageHint, downhillHint, rushHint, waterSpotHint, lowWaterHint } from '
 import { createMenu, $, el, won, stars } from './menu.js';
 import { createMinimap } from './minimap.js';
 import { BOLT, createStorm } from './storm.js';
+import { fogBank } from './fogbank.js';
 import { GEARS, REACH, STOP, WHEEL, notch, stickInput, wheelInput } from './stick.js';
 
 const params = new URLSearchParams(location.search), BASE = import.meta.env.BASE_URL;
@@ -77,7 +78,7 @@ const sky = new THREE.Mesh(new THREE.SphereGeometry(220, 32, 20), new THREE.Shad
       #include <colorspace_fragment>
     }`,
 }));
-scene.add(sky);
+scene.add(sky); fogBank(sky, theme, sunDir);
 // 밤 코스의 전조등. 그림자는 없다
 const beam = theme.beam && !low ? new THREE.SpotLight(0xffd6a0, theme.beam, 26, 0.52, 0.85, 1.25) : null; if (beam) scene.add(beam, beam.target);
 const aimBeam = () => { if (!beam) return; const fx = -Math.sin(sim.yaw), fz = -Math.cos(sim.yaw); beam.position.set(sim.x + fx * 1.15 * SIZE, sim.y + 0.62 * SIZE, sim.z + fz * 1.15 * SIZE); beam.target.position.set(sim.x + fx * 9, sim.y - 0.6, sim.z + fz * 9); };

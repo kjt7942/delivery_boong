@@ -10,6 +10,7 @@ import { createWater } from './water.js';
 import { grassTufts, wildflowers, ferns, plantMat, cabbageLeaves, deadLeaves, leeks, twigs } from './plants.js';
 import { PAD_TALL, corns, gourd, gourdFlowers, gourdLeaves, gourdStem, gourdVine } from './gourds.js';
 import { duck } from './ducks.js';
+import { drift as driftFog, on as foggy } from './fogbank.js';
 import { farmGate, farmWood, rollingLog, timber } from './farmyard.js';
 import { sign } from './movers.js';
 import { BUTTERFLIES, bamboo, boardMat, bridgeBoard, jarSkin, planks, rope, ropeKnot, ropeMat, slab, wingSkin } from './crafts.js';
@@ -309,10 +310,10 @@ function farmHazards(scene) {
   for (const c of STAGE.canals) if (c.sway) put(c.a - 9, 'sway', '흔들다리');
   for (const [a] of STAGE.fogZones) put(a - 10, 'fog', '안개');
   for (const [, , a] of STAGE.hills) { put(a - 26, 'down', '곧 내리막'); put(a - 10, 'steep', '급한 내리막'); }
-  const density = scene.fog?.density;
+  const density = scene.fog?.density, thick = foggy();
   return (t, z) => {
     for (const tick of ticks) tick(t);
-    if (density !== undefined) scene.fog.density = density + 0.105 * fogAt(-z);
+    if (density !== undefined) scene.fog.density = density + (thick ? 0 : 0.105 * fogAt(-z)); driftFog(t, -z);
   };
 }
 
