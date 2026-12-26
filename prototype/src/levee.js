@@ -6,6 +6,7 @@ import { dragonflies } from './dragonfly.js';
 import { farmPaint, farmWood, timber } from './farmyard.js';
 import { step, wildflowers } from './plants.js';
 import { duckweed, rice, tray } from './rice.js';
+import { birdTape, scarecrows } from './scarecrow.js';
 import { RAMP, STAGE, base, canalWater, deck, ground, height, leveeOff, noise, pathDx, pathX, pathYaw } from './track.js';
 import { instanced, plant, quality, tex, turf } from './world.js';
 
@@ -48,7 +49,7 @@ function bankMat(faded) { // 다져진 흙, 어깨의 이끼와 풀, 손으로 �
 
 export function finePaddies(scene, phone, theme) {
   const list = STAGE.canals.filter(c => c.levee); if (!list.length) return () => {};
-  const { FINE, AUTUMN } = quality(), cold = STAGE.frozen, kind = cold ? 'stub' : ['autumn', 'dusk'].includes(STAGE.theme) ? 'ripe' : theme.seedling ? 'seed' : 'green', dirt = bankMat(AUTUMN || cold), hills = [], sod = [], buds = [], weed = [], trays = [], homes = [], banks = [];
+  const { FINE, AUTUMN } = quality(), cold = STAGE.frozen, kind = cold ? 'stub' : ['autumn', 'dusk'].includes(STAGE.theme) ? 'ripe' : theme.seedling ? 'seed' : 'green', dirt = bankMat(AUTUMN || cold), hills = [], sod = [], buds = [], weed = [], trays = [], homes = [], banks = [], crows = [], tapes = [], stakes = [];
   if (cold) dirt.userData.snow = 'smoothstep(.35,.8,sUp)*.62'; // 겨울 논: 베고 남은 그루터기만 얼음 위로 나온다
   for (const c of list) {
     const bed = new THREE.Mesh(bank(c, FINE), dirt); bed.castShadow = bed.receiveShadow = true; bed.userData.still = true; scene.add(bed); banks.push([bed, c]);
@@ -60,6 +61,8 @@ export function finePaddies(scene, phone, theme) {
       hills.push(mat4(x + (n - 0.5) * 0.20, y - 0.05, z + 0.16 * (noise(z * 3, x) - 0.5), 0.10 * Math.sin(n * 40), n * 25, 0.10 * Math.cos(n * 31), (kind === 'seed' ? 1.05 : 1) * (0.84 + 0.36 * noise(x * 0.2, z * 0.2))));
       if (!cold && kind !== 'ripe' && noise(x * 0.7 + 3, z * 0.7) > 0.72 && row % 2) weed.push(mat4(x + 0.4, y + 0.006, z + 0.5, 0, n * 9, 0, 0.7 + 0.7 * n));
     }
+    if (theme.scarecrow) { const L = c.b - c.a; [[0.36, 1, 6.2], [0.60, -1, 7.4], [0.86, 1, 5.4]].forEach(([u, dir, d], i) => { const s = c.a + u * L, [x, z] = at(s, leveeOff(s) + dir * (d + (c.high ? 2 : 0))); crows.push({ x, y: y - 0.25, z, r: pathYaw(s) - dir * 0.55, k: crows.length }); });
+      for (const dir of [-1, 1]) for (const d of [4.2, 10.5]) { const tops = [0.08, 0.5, 0.92].map(u => { const s = c.a + u * L, [x, z] = at(s, dir * (d + (c.high ? 2.4 : 0.8))); stakes.push(between(V(x, y - 0.8, z), V(x + 0.06, y + 1.75, z), 0.07)); return V(x + 0.055, y + 1.68, z); }); tapes.push([tops[0], tops[1]], [tops[1], tops[2]]); } }
     // 논둑의 풀: 어깨를 따라 촘촘하고, 옆면 아래로 갈수록 드물다. 바퀴 자리는 비운다
     for (let s = c.a - 0.2; s < c.b + 0.2; s += FINE ? 0.21 : 0.32) for (const dir of [-1, 1]) {
       const n = noise(s * 5.3, dir * 7), m = noise(s * 1.9, dir * 3 + 20), a = 0.95 + 0.42 * n, [x, h, z] = face(c, s, a, dir), k = 0.24 + 0.34 * m; sod.push(mat4(x, h - 0.03, z, 0, s * 9.7, -dir * 0.18, k * 1.15, k, k * 1.15));
@@ -69,11 +72,12 @@ export function finePaddies(scene, phone, theme) {
     if (!cold) for (let i = 0; i < (phone ? 4 : 7); i++) { const s = c.a + (i + 0.5) * (c.b - c.a) / (phone ? 4 : 7), dir = i % 2 ? 1 : -1, sit = i % 3 === 1; if (sit) { const [x, h, z] = face(c, s, 1.1, dir); homes.push({ x, y: h + 0.62, z, s, sit }); } else { const [x, z] = at(s, leveeOff(s) + dir * (3 + 4 * noise(s, 6))); homes.push({ x, y: y + 1.5 + noise(s, 4), z, s }); } }
   }
   const geos = Object.assign([0, 1, 2].map(v => rice(kind, FINE, v)), { grass: true, lod: FINE && [0, 1, 2].map(v => rice(kind, false, v)) });
-  plant(scene, geos, hills, cold ? 0 : 0.05, { small: true, mirror: !cold, fade: 'near', far: 100, cast: FINE });
+  plant(scene, geos, hills, cold ? 0 : 0.05, { small: true, mirror: !cold, fade: 'near', far: 100, crisp: 6, cast: FINE }); // 낟알과 잎맥은 가까운 포기에서만 보인다
   turf(scene, sod);
   if (buds.length) plant(scene, Object.assign(wildflowers(FINE), { lod: FINE && wildflowers(false) }), buds, 0.05, { small: true, cast: FINE, tint: (k, i) => k.set([0xffffff, 0xffd24a, 0xfff0a0][i % 3]) });
   if (weed.length) plant(scene, Object.assign([0, 1, 2].map(duckweed), { grass: true }), weed, 0, { small: true, cast: false, fade: false, far: 60 });
   if (trays.length) plant(scene, Object.assign([tray(FINE)], { grass: true, lod: FINE && [tray(false)] }), trays, 0.06, { small: true, fade: false, far: 80 });
+  scarecrows(scene, crows, FINE); if (tapes.length) { birdTape(scene, tapes, FINE); instanced(scene, timber(2, 1, 1, 4, FINE).scale(1, 0.5, 1), farmWood(), stakes); }
   const flit = dragonflies(scene, homes, AUTUMN);
   return (t, s) => { for (const [m, c] of banks) m.visible = c.b > s - 14 && c.a < s + 150; flit(t, s); };
 }

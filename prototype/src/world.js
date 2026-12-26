@@ -44,7 +44,7 @@ export function tex(name, srgb) {
 const culls = [], GRASS = { value: 48 }; // 풀이 보이는 거리. 끝에서는 작아지며 사라진다
 const FAR_LOD = 30; // 1칸은 약 4cm. 이만큼(120cm) 멀면 초점이 충분히 풀려 가벼운 모양으로 바꾼다
 const CHUNK = 48; // 코스 방향(z) 구간 길이. 구간별 메시라 화면·그림자·반사 밖은 그리지 않는다
-export function instanced(scene, geo, mat, mats, { cast = true, receive = true, tint, lod, small = false, mirror = !small, far = small ? 72 : 170 } = {}) {
+export function instanced(scene, geo, mat, mats, { cast = true, receive = true, tint, lod, small = false, mirror = !small, crisp = FAR_LOD, far = small ? 72 : 170 } = {}) {
   const chunks = new Map(), c = new THREE.Color(); geo = tight(geo);
   // 삼각형이 적은 묶음은 나눠 봐야 드로콜만 늘어서 통째로 둔다
   const size = (geo.index?.count ?? geo.attributes.position.count) / 3 * mats.length > 20000 ? (small ? CHUNK / 2 : CHUNK) : Infinity;
@@ -55,7 +55,7 @@ export function instanced(scene, geo, mat, mats, { cast = true, receive = true, 
     m.castShadow = cast; m.receiveShadow = receive; m.userData.still = true;
     m.computeBoundingSphere(); m.boundingSphere.radius += 1; // 바람에 흔들리는 폭만큼 여유
     if (!mirror) m.layers.set(1); // 작은 것은 물 반사에서 뺀다
-    scene.add(m); if (size < Infinity) culls.push({ m, a: k * size, b: (k + 1) * size, far, geo, lod, cast: THRU && cast && small });
+    scene.add(m); if (size < Infinity) culls.push({ m, a: k * size, b: (k + 1) * size, far, geo, lod, crisp, cast: THRU && cast && small });
   }
 }
 // 바람 흔들림 + 역광에서 잎이 비치는 효과
@@ -153,7 +153,7 @@ export async function buildWorld(scene, camera, sun, theme, low, touch) {
   const home = house(scene); if (theme.snow) snowCover(scene);
   leanShadows(scene, culls.map(c => c.lod).filter(Boolean));
   const sky = air(scene, theme), rain = theme.rain ? (RAIN ? downpour(scene) : rainfall(scene)) : theme.snow ? snowfall(scene) : null, drift = WET && !RAIN ? afloat(scene) : AUTUMN && falling(scene); if (lamps) { const tick = sky.tick; sky.tick = t => { tick(t); lamps(t, camera.position.z); }; }
-  const cull = z => { let seen = 0; for (const c of culls) { c.m.visible = c.a - z < 20 && z - c.b < c.far; const soft = z - c.b > FAR_LOD; if (c.lod) c.m.geometry = soft ? c.lod : c.geo; if (c.cast) c.m.castShadow = !soft; seen = (seen * 31 + (c.m.visible ? 1 : 0) + (soft ? 2 : 0)) | 0; } return seen; }; // 지나온 곳과 너무 먼 곳은 그리지 않는다
+  const cull = z => { let seen = 0; for (const c of culls) { c.m.visible = c.a - z < 20 && z - c.b < c.far; const soft = z - c.b > FAR_LOD; if (c.lod) c.m.geometry = z - c.b > c.crisp ? c.lod : c.geo; if (c.cast) c.m.castShadow = !soft; seen = (seen * 31 + (c.m.visible ? 1 : 0) + (soft ? 2 : 0) + (z - c.b > c.crisp ? 4 : 0)) | 0; } return seen; }; // 지나온 곳과 너무 먼 곳은 그리지 않는다
   return { crops: crops.on && crops, water, cull, house: home, tracks, leaves: litterBox, farmTick(t, z) { bridgeTick(t); hazardTick(t, z); }, air: rain ? { tick: (t, gust, z) => { sky.tick(t); rain.value = gust; rain.tick?.(t, z); } } : drift ? { tick: (t, _, z) => { sky.tick(t); drift(t, z); } } : sky };
 }
 
@@ -794,7 +794,8 @@ async function scans(scene, sun) {
 // 숲: 길 양옆의 줄기와 길 위로 늘어진 가지. 열매가 매달릴 자리를 돌려준다
 function woods(scene, oak) {
   const skin = new THREE.MeshStandardMaterial({ map: tex('bark.webp', true), normalMap: tex('bark_n.webp'), vertexColors: true, roughness: 0.92 }), limbs = [[], [], []], hung = [], shapes = boughs(FINE, oak, MAPLE, KAKI);
-  const trees = []; for (const q of scatter(90, 10, 24, -8, GOAL_S + 20, 14)) if (trees.length < 24 * longer() && trees.every(o => Math.hypot(o.x - q.x, o.z - q.z) > 10)) trees.push({ ...q, w: range(1.15, 2.1), a: rnd() * 6.3 });
+  const trees = []; // 논에는 나무 그늘이 지지 않게 둘레를 비운다
+  for (const q of scatter(90, 10, 24, -8, GOAL_S + 20, 14)) if (trees.length < 24 * longer() && !STAGE.canals.some(c => c.levee && q.s > c.a - 9 && q.s < c.b + 15) && trees.every(o => Math.hypot(o.x - q.x, o.z - q.z) > 10)) trees.push({ ...q, w: range(1.15, 2.1), a: rnd() * 6.3 });
   const light = FINE && trunks(false), stems = trunks(FINE); stems.forEach((g, v) => instanced(scene, g, skin, trees.filter((_, i) => i % 3 === v).map(q => mat4(q.x, q.y, q.z, 0, q.a, 0, q.w)), { lod: light && light[v], tint: k => k.set(oak ? 0xe6dccb : 0xffffff) }));
   if (IVY) { atlas.ivy = ivySkin(); plant(scene, Object.assign(stems.map((g, v) => ivy(g, 501 + v * 37, FINE)), { file: 'ivy', lod: light && light.map((g, v) => ivy(g, 501 + v * 37, false)) }), trees.map(q => mat4(q.x, q.y, q.z, 0, q.a, 0, q.w)), 0, { tint: k => k.set(0xffffff) }); } // 담쟁이는 나무와 같은 자리, 같은 크기로 감긴다
   trees.forEach((q, i) => { const side = Math.sign(q.x - pathX(q.s)), home = side > 0 ? Math.PI : 0; // 길 쪽을 향한 가지일수록 많이 늘어진다
