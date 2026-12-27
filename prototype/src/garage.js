@@ -1,5 +1,7 @@
 // 차고: 차량, 옵션, 지갑. three.js와 DOM에 의존하지 않아 node에서 테스트한다.
 // slip: 고속 기어로 진흙을 밟을 때 남는 힘, power: 가속, top: 최고 속도, steamUse: 증기 소모, wall: 난간 높이, mud: 진흙 접지 보정(0~1), soft: 짐칸에 전해지는 흔들림
+import { t } from './lang.js';
+
 export const CARS = {
   cub: { name: '크림 꼬마 픽업', desc: '힘이 약해요. 진흙 오르막에서는 저속 기어를 쓰세요', price: 0, color: 0xeedfb8, alt: 0xd9432f, spec: { climb: 0.300, power: 0.65, top: 0.72, steamUse: 1, wall: 0.4, slip: 0.2 } },
   mini: { name: '귤색 동글 픽업', desc: '힘이 조금 더 좋아요', price: 3000, color: 0xf29b26, alt: 0x8fcdb4, spec: { climb: 0.375, power: 0.82, top: 0.86, steamUse: 0.9, wall: 0.4 } },
@@ -42,7 +44,8 @@ export const store = (storage, s) => { try { storage.setItem('kkulsong-garage', 
 export const lockedBy = (s, id) => { const ids = Object.keys(CARS), prev = ids[ids.indexOf(id) - 1]; return !s.cars.includes(id) && prev && !s.cars.includes(prev) ? prev : null; };
 export const tierOf = id => Object.keys(CARS).indexOf(id);
 // 첫 코스 말고는 앞 코스에서 별을 하나라도 받아야 열린다 (이미 깬 코스는 그대로 열려 있다)
-Object.values(CARS).forEach((c, i) => { c.name = `${i + 1}.${c.name}`; }); // 화면에 보이는 이름 앞에 차 번호를 붙인다
+Object.values(CARS).forEach((c, i) => { c.name = t`${i + 1}.${c.name}`; c.desc = t(c.desc); });
+Object.values(OPTIONS).forEach(o => { o.name = t(o.name); o.desc = t(o.desc); }); // 화면에 보이는 이름 앞에 차 번호를 붙인다
 export const carName = i => Object.values(CARS)[i].name;
 export const isOpen = (s, i) => s.free || i === 0 || !!s.best[i] || s.best[i - 1]?.stars > 0;
 // 새로 도전할 코스: 아직 못 깬 첫 코스. 모두 깼으면 마지막 코스

@@ -1,5 +1,6 @@
 // 스테이지 데이터. 거리 s는 출발점부터 잰 월드 유닛. 구간 [a,b,c,d]는 a~b에서 시작해 c~d에서 끝난다
 // puddles: 큰 웅덩이 뒤에 증기가 바닥날 즈음 나오는 작은 웅덩이. 언 코스는 눈을 녹여 채우므로 없다
+import { t } from './lang.js';
 export const STAGES = [
   {
     title: '꿀송이농장', name: '새벽 텃밭', intro: '새벽 텃밭을 지나, 장독대 항아리 집까지<br>콩깍지와 토마토, 오이를 흘리지 않고 배달하세요.', theme: 'dawn', mood: 'clearDawn',
@@ -209,7 +210,7 @@ function hillside(title, goal, theme, ...kinds) {
   const hills = [0.37, 0.62, 0.88].map(f => Math.round(goal * f));
   const stage = long({
     title, goal, theme, minimap: true,
-    intro: `오르막과 내리막이 이어져요. 내리막에서는 속도를 줄이세요.<br>${kinds.length === 1 ? tips[kinds[0]] : '농장 문, 오리, 통나무, 흔들다리와 안개를 차례로 만나요.'}`,
+    intro: t`오르막과 내리막이 이어져요. 내리막에서는 속도를 줄이세요.<br>${kinds.length === 1 ? tips[kinds[0]] : '농장 문, 오리, 통나무, 흔들다리와 안개를 차례로 만나요.'}`,
     forks: [], bogs: [], canals: bridge ? [[bridge.s - 9, bridge.s + 9]] : [],
     puddles: [], cargo: ['apple', 'pear', 'grape', 'tomato', 'pepper', 'radish'],
   });
@@ -278,3 +279,5 @@ function trail(title, goal, theme, intro, order, extra) {
 // 짐의 반지름. 큰 것과 작은 것 두 가지뿐이라 종류를 바꿔도 난이도는 같다
 export const CARGO_R = { squash: 0.31, cabbage: 0.31, tomato: 0.2, zucchini: 0.2, eggplant: 0.2, radish: 0.2, cucumber: 0.2, pea: 0.2, pepper: 0.2, grape: 0.2, apple: 0.2, pear: 0.2 };
 export const CARGO_NAME = { squash: '호박', cabbage: '배추', tomato: '토마토', zucchini: '애호박', eggplant: '가지', radish: '무', cucumber: '오이', pea: '콩깍지', pepper: '고추', grape: '샤인머스캣', apple: '사과', pear: '배' };
+for (const s of STAGES) for (const k of ['title', 'name', 'intro']) if (s[k]) s[k] = t(s[k]);
+for (const k in CARGO_NAME) CARGO_NAME[k] = t(CARGO_NAME[k]);

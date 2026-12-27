@@ -1,4 +1,5 @@
 // 움직이는 장애물 모양: 달팽이, 알밤, 눈덩이와 길가의 표지판. 자리는 track.js의 moverAt이 정한다
+import { t } from './lang.js';
 import * as THREE from 'three';
 import { chestnut, snowball } from './rollers.js';
 import { snail } from './snail.js';
@@ -50,7 +51,7 @@ export function sign(kind, name) {
   add(o, new THREE.BoxGeometry(1.42, 1.42, 0.1), wood, 0, 2.2 + up, 0); add(o, new THREE.PlaneGeometry(1.26, 1.26), lit(map), 0, 2.2 + up, 0.056);
   if (name) { // 그림 밑의 이름표
     const l = document.createElement('canvas'); l.width = 512; l.height = 128; const q = l.getContext('2d'); if (worn) { q.rotate(-Math.PI / 2); q.drawImage(worn.map.image, 0, 0, 170, 512, -128, 0, 128, 512); q.setTransform(1, 0, 0, 1, 0, 0); q.fillStyle = 'rgba(255,236,200,.62)'; } else q.fillStyle = '#ecd2a2'; q.fillRect(0, 0, 512, 128);
-    q.fillStyle = '#3a2210'; q.textAlign = 'center'; q.textBaseline = 'middle'; q.font = 'bold 78px sans-serif'; q.fillText(name, 256, 68, 480); const text = new THREE.CanvasTexture(l); text.colorSpace = THREE.SRGBColorSpace; text.anisotropy = 8;
+    q.fillStyle = '#3a2210'; q.textAlign = 'center'; q.textBaseline = 'middle'; q.font = 'bold 78px sans-serif'; q.fillText(t(name), 256, 68, 480); const text = new THREE.CanvasTexture(l); text.colorSpace = THREE.SRGBColorSpace; text.anisotropy = 8;
     add(o, new THREE.BoxGeometry(1.72, 0.46, 0.09), wood, 0, 1.24 + up, 0); add(o, new THREE.PlaneGeometry(1.64, 0.4), lit(text), 0, 1.24 + up, 0.05);
   }
   if (DEPTH.k) add(o, cushion(1.56, 0.26, 0.42, kind.length), pileMat, 0, 2.89 + up, 0.02);

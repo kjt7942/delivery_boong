@@ -1,4 +1,5 @@
 import '@fontsource/jua';
+import { t as tr } from './lang.js'; // 이 파일에서는 t가 시간이라 다른 이름으로 쓴다
 import * as THREE from 'three';
 import { HDRLoader } from 'three/addons/loaders/HDRLoader.js';
 import { createSim, autopilot, SIZE } from './sim.js';
@@ -185,7 +186,7 @@ addEventListener('keydown', e => {
   if (e.code === 'Enter' && !['BUTTON', 'A'].includes(document.activeElement?.tagName)) (!started ? $('open-map') : $('card').hidden ? null : document.querySelector('#card .btn:not([hidden])'))?.click();
 });
 addEventListener('keyup', e => keys.delete(e.code)); addEventListener('blur', () => keys.clear());
-const mute = () => { const m = audio.toggle(); $('mute').setAttribute('aria-pressed', m); $('mute').textContent = m ? '소리 켜기' : '소리 끄기'; };
+const mute = () => { const m = audio.toggle(); $('mute').setAttribute('aria-pressed', m); $('mute').textContent = tr(m ? '소리 켜기' : '소리 끄기'); };
 $('mute').onclick = mute;
 if (phone) document.body.classList.add('touch');
 const hold = (el, on, off) => { el.addEventListener('pointerdown', e => { el.setPointerCapture(e.pointerId); el.classList.add('on'); on(e); }); for (const t of ['pointerup', 'pointercancel', 'lostpointercapture']) el.addEventListener(t, () => { el.classList.remove('on'); off(); }); };
@@ -219,8 +220,8 @@ $('pedals').addEventListener('pointermove', e => { if (sliding) slide(e, gear); 
 const letGo = () => { letStick(); if (lever) shift(STOP); else pedal(''); };
 $('undo').onclick = () => { sim.recover(); rest(false); };
 // 조작 방식(조이스틱, 기어 레버)과 왼손, 오른손 바꾸기. 고른 것을 기억한다
-const HAND = 'kkulsong-hand', swapHands = right => { document.body.classList.toggle('swapped', right); $('hands').textContent = lever ? `핸들: ${right ? '오른쪽' : '왼쪽'}` : `조이스틱: ${right ? '오른손' : '왼손'}`; };
-const CTRL = 'kkulsong-control', setLever = on => { letGo(); lever = on; letGo(); document.body.classList.toggle('lever', on); $('ctrl').textContent = `조작: ${on ? '기어 레버' : '조이스틱'}`; swapHands(document.body.classList.contains('swapped')); };
+const HAND = 'kkulsong-hand', swapHands = right => { document.body.classList.toggle('swapped', right); $('hands').textContent = lever ? tr`핸들: ${right ? '오른쪽' : '왼쪽'}` : tr`조이스틱: ${right ? '오른손' : '왼손'}`; };
+const CTRL = 'kkulsong-control', setLever = on => { letGo(); lever = on; letGo(); document.body.classList.toggle('lever', on); $('ctrl').textContent = tr`조작: ${on ? '기어 레버' : '조이스틱'}`; swapHands(document.body.classList.contains('swapped')); };
 try { setLever(localStorage.getItem(CTRL) === 'lever'); swapHands(localStorage.getItem(HAND) === 'right'); } catch { /* 저장 불가면 기본 배치 */ }
 $('hands').onclick = () => { const right = !document.body.classList.contains('swapped'); swapHands(right); try { localStorage.setItem(HAND, right ? 'right' : 'left'); } catch { /* 저장 불가 */ } };
 $('ctrl').onclick = () => { setLever(!lever); try { localStorage.setItem(CTRL, lever ? 'lever' : 'stick'); } catch { /* 저장 불가 */ } };
@@ -254,6 +255,7 @@ const menu = createMenu({ save, stageNo, hdr, phone, start: goTo, home: leave, b
 const minimap = createMinimap($('minimap'));
 $('open-map').onclick = $('menu').onclick = $('card-map').onclick = () => openMenu('map');
 $('again').onclick = $('retry').onclick = restart; $('pause').onclick = () => rest(true); $('resume').onclick = () => rest(false); $('how').onclick = () => guide(true); $('guide-ok').onclick = () => guide(false); $('next').onclick = () => goTo(stageNo + 1);
+$('lang').onclick = () => { try { localStorage.setItem('kkulsong-lang', document.documentElement.lang === 'en' ? 'ko' : 'en'); } catch { /* 저장 불가 */ } location.search = ''; };
 $('full').hidden = !document.fullscreenEnabled; $('full').onclick = () => (document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen()).catch(() => {});
 // 새 코스로 넘어온 직후에는 소리가 막혀 있어서 첫 입력에 켠다
 for (const t of ['pointerdown', 'keydown']) addEventListener(t, () => { if (started && !paused) audio.start(); });
@@ -261,7 +263,7 @@ $('track').append(...STAGE.canals.map(c => { const i = el('i'); i.style.cssText 
 const result = () => { vegs('dots'); [...$('dots').children].forEach((d, i) => d.classList.toggle('lost', sim.cargo[i].state === 'lost')); };
 function showFail() {
   result(); $('stars').replaceChildren(...stars(0));
-  $('result').textContent = sim.kept() ? '시간이 다 됐어요' : '짐을 모두 흘렸어요'; $('pay').textContent = ''; $('time').textContent = '다시 도전해 보세요'; $('next').hidden = true; $('card').hidden = false; $('again').focus({ focusVisible: false });
+  $('result').textContent = tr(sim.kept() ? '시간이 다 됐어요' : '짐을 모두 흘렸어요'); $('pay').textContent = ''; $('time').textContent = tr('다시 도전해 보세요'); $('next').hidden = true; $('card').hidden = false; $('again').focus({ focusVisible: false });
 }
 
 const camPos = new THREE.Vector3(), camLook = new THREE.Vector3(), wantP = new THREE.Vector3(), wantL = new THREE.Vector3(), tmp = new THREE.Vector3();
@@ -302,12 +304,12 @@ function tickArrive(dt) {
   if (lit > 0 && Math.random() < 0.15) emit('steam', world.house.chimney(), 0, 0.7, 0, 0.3);
   if (at(6.3)) {
     const n = sim.kept(), all = sim.cargo.length; $('next').hidden = stageNo + 1 >= STAGES.length; result(); $('stars').replaceChildren(...stars(starsOf(n, all)));
-    $('result').textContent = n === all ? '하나도 흘리지 않았어요' : n ? `${n}개를 전했어요` : '짐칸이 비어 있네요';
+    $('result').textContent = n === all ? tr('하나도 흘리지 않았어요') : n ? tr`${n}개를 전했어요` : tr('짐칸이 비어 있네요');
     const pay = auto ? 0 : reward(stageNo, n, all);
     const best = !auto && record(save, stageNo, n, all, sim.time);
     save.money += pay; store(localStorage, save);
     $('pay').textContent = `+${won(pay)}`;
-    $('time').textContent = `${best ? '새 기록! ' : ''}${sim.time.toFixed(1)}초${sim.falls ? `, ${STAGE.frozen ? `얼음판에 ${sim.falls}번 떨어짐` : `물에 ${sim.falls}번 빠짐`}` : ''}`; $('card').hidden = false; if ($('next').hidden) $('again').focus({ focusVisible: false }); else document.activeElement?.blur(); // 다음 코스가 있으면 Enter가 그리로 간다(keydown 처리)
+    $('time').textContent = `${best ? tr('새 기록! ') : ''}${tr`${sim.time.toFixed(1)}초`}${sim.falls ? `, ${STAGE.frozen ? tr`얼음판에 ${sim.falls}번 떨어짐` : tr`물에 ${sim.falls}번 빠짐`}` : ''}`; $('card').hidden = false; if ($('next').hidden) $('again').focus({ focusVisible: false }); else document.activeElement?.blur(); // 다음 코스가 있으면 Enter가 그리로 간다(keydown 처리)
   }
 }
 
@@ -324,7 +326,7 @@ function tickHud(dt) {
   $('steam').querySelector('i').style.transform = `scaleX(${sim.steam / 100})`; $('steam').classList.toggle('low', sim.steam < 25);
   const go = clamp(-sim.z / GOAL_S, 0, 1) * 100; $('track').querySelector('.done').style.width = $('track').querySelector('b').style.left = `${go}%`;
   const left = Math.max(0, Math.ceil(STAGE.limit - sim.time));
-  $('clock').textContent = `${left}초`; $('clock').classList.toggle('low', left <= 15);
+  $('clock').textContent = tr`${left}초`; $('clock').classList.toggle('low', left <= 15);
   // 상황 안내는 한 줄만, 필요할 때만
   const idle = drive && Math.abs(sim.speed) < 0.5; hintT = idle ? hintT + dt : 0; const t = document.body.classList.contains('touch') && (lever ? 'lever' : 'stick');
   let h = '', next, warn = false;
@@ -345,6 +347,7 @@ function tickHud(dt) {
     else if ((sim.surface === 'mud' || sim.surface === 'bog') && !readInput().low) h = t === 'lever' ? '진흙길에서는 레버를 저속에 두세요' : t ? '진흙길에서는 저속 버튼을 누르고 있으세요' : '진흙길에서는 Shift를 눌러 저속 기어로 가세요';
     else if (hintT > 1 && !sim.filling) h = t === 'lever' ? '레버를 전진으로 올려 달리고, 핸들을 옆으로 밀어 방향을 바꾸세요' : t ? '조이스틱을 위로 밀어 달리고, 옆으로 기울여 방향을 바꾸세요' : 'W로 달리고, A와 D로 방향을 바꾸세요';
   }
+  h = tr(h);
   if ($('hint').textContent !== h && h) $('hint').textContent = h; if (h) $('hint').classList.toggle('warn', warn); $('hint').style.opacity = h ? 1 : 0;
   minimap.update(sim, drive);
 }

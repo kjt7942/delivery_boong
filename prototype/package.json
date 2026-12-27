@@ -6,7 +6,8 @@
   "scripts": {
     "dev": "vite",
     "build": "vite build",
-    "test": "node src/sim.test.js && node src/carol.test.js"
+    "build:itch": "vite build --base=./ --outDir dist-itch --emptyOutDir",
+    "test": "node src/lang.test.js && node src/sim.test.js && node src/carol.test.js"
   },
   "dependencies": {
     "@fontsource/jua": "^5.3.1",

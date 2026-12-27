@@ -8,7 +8,20 @@
 <link rel="icon" href="/icon-192.png">
 <link rel="apple-touch-icon" href="/icon-192.png">
 <link rel="manifest" href="/manifest.webmanifest">
+<script>
+  // 저장이 막힌 곳(다른 사이트 안에 끼워진 화면)에서는 창 이름에 적어 두어, 코스를 옮겨도 이번 판의 기록이 이어진다
+  try { localStorage.length; } catch { let m = {}; try { m = { ...JSON.parse(name) }; } catch { /* 처음 */ } Object.defineProperty(window, 'localStorage', { value: { getItem: k => m[k] ?? null, setItem: (k, v) => { m[k] = String(v); name = JSON.stringify(m); } } }); }
+  // 화면 언어: 주소의 ?lang=, 골라 둔 언어, 브라우저 언어 차례로 본다. 한국어가 아니면 영어
+  (() => {
+    let l = new URLSearchParams(location.search).get('lang');
+    try { if (l) localStorage.setItem('kkulsong-lang', l); else l = localStorage.getItem('kkulsong-lang'); } catch { /* 저장 불가 */ }
+    if (/^ko/i.test(l || navigator.language)) return;
+    document.documentElement.lang = 'en'; document.title = 'Farm Delivery Boong Boong';
+    const m = document.querySelector('link[rel=manifest]'); m.href = m.href.replace('manifest.', 'manifest.en.');
+  })();
+</script>
 <style>
+  :lang(en) .ko, :lang(ko) .en { display: none !important; }
   :root {
     --cream: #fffaec; --cream-2: #f6ecd0; --ink: #33402a; --soft: #6b7358;
     --leaf: #3d7a35; --leaf-deep: #2a5626; --honey: #ffc62e; --honey-deep: #d98e0a; --tomato: #e8502f; --sky: #4aa3cf;
@@ -46,6 +59,7 @@
   #title h1 span { display: block; } #title h1 b { display: inline-block; font-weight: 400; paint-order: stroke fill; -webkit-text-stroke: calc(var(--u) * .17) #244a1f; stroke-linejoin: round; text-shadow: 0 calc(var(--u) * .1) 0 #16300f, 0 calc(var(--u) * .16) calc(var(--u) * .2) #0c1a0880; }
   #title .top { font-size: calc(var(--u) * .92); color: var(--cream); } #title .top b { margin-right: .05em; } #title .top b:nth-child(odd) { rotate: -3deg; } #title .top b:nth-child(even) { rotate: 3deg; translate: 0 .04em; }
   #title .big { margin-top: .04em; font-size: calc(var(--u) * 1.95); color: var(--honey); } #title .big b { margin-right: .04em; -webkit-text-stroke-width: calc(var(--u) * .2); transform-origin: 50% 90%; animation: vroom .9s infinite cubic-bezier(.4,0,.6,1) alternate; } #title .big b + b { rotate: 5deg; animation-delay: -.45s; }
+  :lang(en) #title h1 { --u: min(6.2vw, 14.5vh); } :lang(en) #title .big { font-size: calc(var(--u) * 1.3); } /* 영어는 글자 수가 많아 줄인다 */
   @keyframes vroom { from { transform: scale(1.03,.97); } to { transform: translateY(-.045em) scale(.985,1.02); } }
   #title .btn { pointer-events: auto; min-width: min(380px, 100%); min-height: 92px; padding: 6px 56px 0; border-radius: 32px; font-size: 38px; box-shadow: 0 8px 0 var(--honey-deep), 0 16px 32px #14200e80; }
   #title .btn:active { transform: translateY(6px); box-shadow: 0 2px 0 var(--honey-deep), 0 4px 10px #14200e80; }
@@ -183,7 +197,7 @@
     #car-info { left: 18px; right: 18px; width: auto; bottom: calc(222px + env(safe-area-inset-bottom)); text-align: center; } #specs { margin-bottom: 14px; padding: 11px 14px; gap: 5px; text-align: left; }
     .arrow { top: 33%; } #garage .arrow { top: min(24%, 100% - 552px); } #next-car { right: 18px; }
     #ticket { grid-template-columns: minmax(0, 1fr); gap: 13px; padding: 20px; width: calc(100vw - 24px); bottom: max(12px, env(safe-area-inset-bottom)); } #start-course { min-height: 62px; } #facts { display: flex; flex-wrap: wrap; gap: 6px 22px; }
-    #title { justify-content: space-between; align-items: center; padding: max(9vh, var(--t)) 24px max(7vh, var(--b)); } #title h1 { --u: min(18.5vw, 11vh); text-align: center; } #title .btn { width: min(420px, 100%); min-height: 84px; font-size: 34px; }
+    #title { justify-content: space-between; align-items: center; padding: max(9vh, var(--t)) 24px max(7vh, var(--b)); } #title h1 { --u: min(18.5vw, 11vh); text-align: center; } :lang(en) #title h1 { --u: min(13.5vw, 8.5vh); } :lang(en) #title .big { font-size: calc(var(--u) * 1.85); line-height: .92; } :lang(en) #title .big b { display: block; } #title .btn { width: min(420px, 100%); min-height: 84px; font-size: 34px; }
     #steam { width: 124px; } #route { top: calc(var(--t) + 69px); width: calc(100vw - 124px - 62px); left: auto; right: var(--r); translate: 0 0; } #clock { margin-top: 10px; } #hint { bottom: calc(var(--b) + 226px); font-size: 17px; }
     #minimap { left: var(--l); right: auto; top: calc(var(--t) + 104px); width: 94px; height: 152px; }
     #card { place-content: end center; padding: 0 0 max(20px, var(--b)); }
@@ -216,9 +230,9 @@
 <canvas id="view" aria-label="농장배달 붕붕 게임 화면"></canvas>
 
 <div id="title">
-  <h1 aria-label="농장배달 붕붕"><span class="top" aria-hidden="true"><b>농</b><b>장</b><b>배</b><b>달</b></span><span class="big" aria-hidden="true"><b>붕</b><b>붕</b></span></h1>
+  <h1 aria-label="농장배달 붕붕"><span class="top" aria-hidden="true"><span class="ko"><b>농</b><b>장</b><b>배</b><b>달</b></span><span class="en"><b>Farm</b> <b>Delivery</b></span></span><span class="big" aria-hidden="true"><span class="ko"><b>붕</b><b>붕</b></span><span class="en"><b>Boong</b> <b>Boong</b></span></span></h1>
   <button id="open-map" class="btn go">시작하기</button>
-  <div class="extra"><button id="open-install" class="btn" hidden>앱 설치</button><button id="title-full" class="btn" hidden>전체 화면</button></div>
+  <div class="extra"><button id="lang" class="btn"><span class="ko" lang="en">English</span><span class="en" lang="ko">한국어</span></button><button id="open-install" class="btn" hidden>앱 설치</button><button id="title-full" class="btn" hidden>전체 화면</button></div>
 </div>
 
 <div id="install" class="sheet" role="dialog" aria-label="앱 설치" hidden><div><h2>앱으로 설치하기</h2><p id="install-how"></p><button id="install-go" class="btn go">설치하기</button><button id="install-close" class="btn">나중에</button></div></div>
@@ -250,7 +264,7 @@
 <div class="pad" id="steer"><div id="stick"><i></i></div><div id="wheel"><i></i></div></div>
 <div class="pad" id="pedals"><span id="stop"><svg class="i"><use href="#i-drop"/></svg>멈춤<br>물 보충</span><span id="low">저속<small>누르는 동안</small></span><div id="gear"><b>전진</b><b>저속</b><b>멈춤<small>물 보충</small></b><b>후진</b><i></i></div></div>
 
-<div id="rest" class="sheet" hidden><div><h2>잠깐 쉬는 중</h2><button id="resume" class="btn go">계속 달리기</button><div class="duo"><button id="undo" class="btn">길로 돌아가기</button><button id="retry" class="btn">처음부터</button><button id="menu" class="btn">농장 지도</button><button id="mute" class="btn" aria-pressed="false">소리 끄기</button><button id="how" class="btn">물 보충 방법</button><button id="full" class="btn">전체 화면</button><button id="ctrl" class="btn tap">조작: 조이스틱</button><button id="hands" class="btn tap">조이스틱: 왼손</button></div></div></div>
+<div id="rest" class="sheet" hidden><div><h2>잠깐 쉬는 중</h2><button id="resume" class="btn go">계속 달리기</button><div class="duo"><button id="undo" class="btn">길로 돌아가기</button><button id="retry" class="btn">처음부터</button><button id="menu" class="btn">농장 지도</button><button id="mute" class="btn" aria-pressed="false">소리 끄기</button><button id="how" class="btn">물 보충 방법</button><button id="full" class="btn">전체 화면</button><button id="ctrl" class="btn tap"></button><button id="hands" class="btn tap"></button></div></div></div>
 <div id="guide" class="sheet" role="dialog" aria-label="물 보충 방법" hidden><div><h2>물을 꼭 보충하세요!</h2><ol>
   <li><svg class="i"><use href="#i-drop"/></svg><span>붕붕이는 물을 끓여 달려요. 달릴수록 왼쪽 위 <b>물 게이지</b>가 줄어요.</span></li>
   <li><svg class="i"><use href="#i-mover"/></svg><span>물이 부족하면 <b>차가 느려져</b> 제한 시간 안에 도착하기 어려워요.</span></li>
@@ -258,15 +272,16 @@
   <li><svg class="i"><use href="#i-time"/></svg><span><span class="tap by-stick"><b>물방울 버튼(멈춤·물 보충)</b>을 가득 찰 때까지 꾹 누르세요.</span><span class="tap by-lever">레버를 <b>멈춤(물 보충)</b>에 두고 가득 찰 때까지 기다리세요.</span><span class="pc"><b>Space</b>를 가득 찰 때까지 꾹 누르세요.</span></span></li>
 </ol><p>맨땅에서도 채울 수 있지만 훨씬 느려요.</p><button id="guide-ok" class="btn go">알겠어요</button></div></div>
 <div id="card" class="sheet" hidden><div><div id="stars" class="stars"></div><h2 id="result"></h2><div id="dots"></div><p id="pay"></p><p id="time"></p><a id="next" class="btn go" hidden>다음 코스</a><div class="duo"><button id="again" class="btn">다시 하기</button><button id="card-map" class="btn">농장 지도</button></div></div></div>
-<div id="load"><img src="/logo/load-1x.png" srcset="/logo/load-1x.png 1x, /logo/load-2x.png 2x, /logo/load-3x.png 3x" width="132" height="132" alt=""><span>채소를 싣고 있어요</span></div>
+<div id="load"><img src="/logo/load-1x.png" srcset="/logo/load-1x.png 1x, /logo/load-2x.png 2x, /logo/load-3x.png 3x" width="132" height="132" alt=""><span class="ko">채소를 싣고 있어요</span><span class="en">Loading the veggies</span></div>
 <script>
   // 불러오다가 멈추면 이유를 보여 주고, 누르면 다시 시도한다
   (() => {
-    const fail = why => { if (document.body.classList.contains('ready')) return; const l = document.getElementById('load'); l.querySelector('span').textContent = `불러오지 못했어요. 눌러서 다시 시도 (${why})`; l.style.pointerEvents = 'auto'; l.onclick = () => location.reload(); };
-    addEventListener('error', e => fail(e.message || '오류'));
+    const en = document.documentElement.lang === 'en';
+    const fail = why => { if (document.body.classList.contains('ready')) return; const l = document.getElementById('load'); l.querySelector(en ? '.en' : '.ko').textContent = `${en ? 'Could not load. Tap to retry' : '불러오지 못했어요. 눌러서 다시 시도'} (${why})`; l.style.pointerEvents = 'auto'; l.onclick = () => location.reload(); };
+    addEventListener('error', e => fail(e.message || (en ? 'error' : '오류')));
     addEventListener('unhandledrejection', e => fail(e.reason?.message ?? e.reason));
-    document.addEventListener('webglcontextlost', () => fail('그래픽 메모리 부족'), true);
-    setTimeout(() => fail('시간 초과'), 45000);
+    document.addEventListener('webglcontextlost', () => fail(en ? 'out of graphics memory' : '그래픽 메모리 부족'), true);
+    setTimeout(() => fail(en ? 'timed out' : '시간 초과'), 45000);
   })();
 </script>
 <pre id="debug" hidden></pre>

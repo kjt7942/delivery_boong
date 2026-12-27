@@ -1,4 +1,5 @@
 // 구리 증기 보일러를 얹은 청록 트랙터. 앞이 -z, 원점은 바퀴가 닿는 바닥
+import { t as tr } from './lang.js';
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
@@ -19,7 +20,7 @@ export function pumpkinGeometry(r, ribs = 10, seg = 60, rings = 28) {
 function decal() {
   const c = document.createElement('canvas'); c.width = 512; c.height = 256;
   const g = c.getContext('2d'); g.fillStyle = '#f4e9cf'; g.textAlign = 'center';
-  g.font = '800 92px "Malgun Gothic","Apple SD Gothic Neo",sans-serif'; g.fillText('텃밭특급', 256, 200);
+  g.font = '800 92px "Malgun Gothic","Apple SD Gothic Neo",sans-serif'; g.fillText(tr('텃밭특급'), 256, 200, 500);
   g.beginPath(); g.ellipse(216, 66, 46, 22, -0.5, 0, 7); g.ellipse(296, 66, 46, 22, 0.5, 0, 7); g.fill(); g.fillRect(251, 70, 10, 44); // 떡잎 마크
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; return t;
 }
