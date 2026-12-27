@@ -15,7 +15,8 @@ export function fogBank(sky, theme, sunDir) {
     float bkN(vec3 x){ vec3 i=floor(x), q=fract(x); q=q*q*(3.-2.*q); return mix(mix(mix(bkH(i),bkH(i+vec3(1,0,0)),q.x),mix(bkH(i+vec3(0,1,0)),bkH(i+vec3(1,1,0)),q.x),q.y),mix(mix(bkH(i+vec3(0,0,1)),bkH(i+vec3(1,0,1)),q.x),mix(bkH(i+vec3(0,1,1)),bkH(i+vec3(1,1,1)),q.x),q.y),q.z); }
     float bkR(float x){ return x<0. ? 0. : x<10. ? x*x*.05 : x-5.; } // 가장자리 10칸에서 서서히 짙어지는 띠의 누적 두께
     vec4 fogBankOf(vec3 v){ // v: 눈에서 그 점까지. 돌려주는 값은 [빛깔, 가리는 정도]
-      float s0=-cameraPosition.z, ds=-v.z, L=length(v), clear=1., edge=abs(ds)>.02 ? ds : .02; vec3 rd=v/max(L,.001);
+      float s0=-cameraPosition.z, ds=-v.z, edge=abs(ds)>.02 ? ds : .02, lo=min(s0,s0+edge), hi=max(s0,s0+edge); if(!(${zones.map(([a, b]) => `lo<${f(b + 5)} && hi>${f(a - 5)}`).join(' || ')})) return vec4(0.); // 시선이 안개 띠에 닿지 않으면 셈할 것이 없다
+      float L=length(v), clear=1.; vec3 rd=v/max(L,.001);
       ${zones.map(([a, b]) => `{ float A=${f(a - 5)}, B=${f(b - 5)}, s1=s0+edge, dens=((bkR(s1-A)-bkR(s1-B))-(bkR(s0-A)-bkR(s0-B)))/edge;
         if(dens>.002){ float m=clamp((mix(clamp(s0,A,B+10.),clamp(s1,A,B+10.),.4)-s0)/edge,0.,1.); vec3 p=cameraPosition+v*m, w=p*vec3(.20,.42,.20)+vec3(uBank.x*.16,-uBank.x*.05,uBank.x*.09); float puff=bkN(w)*.65+bkN(w*2.3+7.)*.35;
           vec2 hi=max(vec2(p.y,cameraPosition.y+v.y)-uBank.y-1.6-3.2*puff,0.); float low=.6*exp(-hi.x*.34)+.4*exp(-hi.y*.34), tau=.112*L*dens*low*(.62+.76*puff); clear*=exp(-tau*tau); } }`).join('\n')}

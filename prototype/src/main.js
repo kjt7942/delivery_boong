@@ -32,6 +32,8 @@ if (import.meta.env.DEV) { save.free = true; save.cars = Object.keys(CARS); save
 const stageNo = clamp((parseInt(params.get('stage')) || nextStage(save, STAGES.length) + 1) - 1, 0, STAGES.length - 1); setStage(stageNo);
 const theme = THEMES[STAGE.mood ?? STAGE.theme] ?? THEMES.dawn, low = params.get('q') === 'low', auto = params.has('auto'), phone = matchMedia('(pointer: coarse)').matches;
 
+// 빛이 닿지 않는 화소(전조등 밖, 완전히 그늘진 곳)는 그 빛의 반사를 셈하지 않는다. 더해질 값이 0이라 그림은 같다
+THREE.ShaderChunk.lights_fragment_begin = THREE.ShaderChunk.lights_fragment_begin.replaceAll('RE_Direct( directLight,', 'if ( directLight.color != vec3( 0. ) ) RE_Direct( directLight,');
 const renderer = new THREE.WebGLRenderer({ canvas: $('view'), antialias: low, powerPreference: 'high-performance' });
 renderer.setPixelRatio(Math.min(devicePixelRatio, low ? 1 : 2));
 renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = theme.exposure;

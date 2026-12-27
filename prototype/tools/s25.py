@@ -36,6 +36,8 @@ def collect(points):  # {코스: [지점...]}
         b.close()
 REF = HERE / 's25.json'; WEIGHT = dict(hole=3.0, leaf=0.5, late=1.3, tris=0.4, samples=0.35); LIMIT = 8.75  # WEIGHT: 순서를 바꾸기 전과 후 두 판을 폰에서 잰 210곳에 맞춘 값
 BORROW = {36: (35, [40, 160, 440, 700, 1000])}  # 폰에서 재지 않은 코스: 재질이 비슷한 코스의 평균을 기준으로 빌린다. 실측이 있는 겨울 코스끼리 빌려 보니 어긋남 평균 1.0M, 열에 아홉은 1.6M 안
+# 기준을 잰 뒤에 없앤 헛계산(2026-12-27). 105곳을 견주면 빛 하나가 0.40±0.17M, 안개 띠가 0.74±0.22M이라 낮은 쪽으로 뺀다. 폰에서 기준표를 새로 재면(--fit) 이 줄을 0으로 되돌린다
+SAVED = lambda st: 0 if st in BORROW else 0.2 + 0.2 * (st in (3, 5, 11, 20, 26, 32)) + 0.5 * (st in (19, 26, 32))  # 집 등불(모든 코스) + 전조등 + 안개 띠
 guess = lambda f, ref: ref['M'] + sum(w * (f[k] - ref[k]) for k, w in WEIGHT.items())
 def main():
     ref = json.loads(REF.read_text('utf8')) if REF.exists() else {}
@@ -53,7 +55,7 @@ def main():
     for x in picks: int(x) in pts or print(x, '기준표에 없는 코스')
     bad = []
     for st, r, err in collect(pts):
-        m = {k: guess(f, ref[k]) for k, f in r.items()}; k = max(m, key=m.get); src = ref[k].get('src'); gap = 1.6 if src else 0.6; word = '안전' if m[k] <= LIMIT - gap else '아슬아슬' if m[k] <= LIMIT + gap else '위험'; word != '안전' and bad.append(st)
+        m = {k: guess(f, ref[k]) - SAVED(st) for k, f in r.items()}; k = max(m, key=m.get); src = ref[k].get('src'); gap = 1.6 if src else 0.6; word = '안전' if m[k] <= LIMIT - gap else '아슬아슬' if m[k] <= LIMIT + gap else '위험'; word != '안전' and bad.append(st)
         print(f"{st:>2}코스  {word:5} 가장 무거운 {k.split(':')[1]:>4} 지점 {m[k]:4.1f}M (기준 {ref[k]['M']:.1f}M)  뜨거운 폰 {min(60, 525 / m[k]):.0f}프레임", f'({src}코스 기준을 빌림)' if src else '', err or '', flush=True)
     print('살펴볼 코스:', bad or '없음')
 if __name__ == '__main__': main()
