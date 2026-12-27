@@ -396,8 +396,9 @@ if (import.meta.env.DEV) $('debug').hidden = false; // 개발 서버에서는 �
 const adapt = createAdapt(() => renderer.getPixelRatio(), r => { renderer.setPixelRatio(r); resize(); }, phone && !low ? PHONE : undefined);
 function frame(now) {
   requestAnimationFrame(frame); const raw = (now - last) / 1000; last = now;
-  if (!paused) { tick(Math.min(raw, 0.05)); draw(); } frames++; fpsT += raw;
+  frames++; fpsT += raw; // 해상도를 바꾸면 캔버스가 비워진다. 그린 뒤에 바꾸면 초록 배경이 비치므로 꼭 그리기 전에 바꾼다
   if (fpsT > 0.5) { game.fps = frames / fpsT; adapt(game.fps, document.hidden); if (!$('debug').hidden) $('debug').textContent = `${game.fps.toFixed(0)} fps\n${renderer.info.render.calls} calls\n${(renderer.info.render.triangles / 1000).toFixed(0)}k tris (그림자 포함)\ns ${(-sim.z).toFixed(1)}  v ${sim.speed.toFixed(1)}  ${sim.surface}`; frames = fpsT = 0; }
+  if (!paused) { tick(Math.min(raw, 0.05)); draw(); }
 }
 const game = window.__game = { scene, camera, sim, renderer, post, tick, draw, snap, start, menu, fps: 0 };
 if (still) sortCasters(scene);
