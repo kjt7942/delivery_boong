@@ -35,6 +35,7 @@ def collect(points):  # {코스: [지점...]}
             c.close(); yield st, {k: v for k, v in out.items() if k.split(':')[0] == str(st)}, err[:2]; err.clear()
         b.close()
 REF = HERE / 's25.json'; WEIGHT = dict(hole=3.0, leaf=0.5, late=1.3, tris=0.4, samples=0.35); LIMIT = 8.75  # WEIGHT: 순서를 바꾸기 전과 후 두 판을 폰에서 잰 210곳에 맞춘 값
+BORROW = {36: (35, [40, 160, 440, 700, 1000])}  # 폰에서 재지 않은 코스: 재질이 비슷한 코스의 평균을 기준으로 빌린다. 실측이 있는 겨울 코스끼리 빌려 보니 어긋남 평균 1.0M, 열에 아홉은 1.6M 안
 guess = lambda f, ref: ref['M'] + sum(w * (f[k] - ref[k]) for k, w in WEIGHT.items())
 def main():
     ref = json.loads(REF.read_text('utf8')) if REF.exists() else {}
@@ -45,12 +46,14 @@ def main():
             for k, f in r.items(): ref[k] = dict(M=round(phone[k]['M'] - (phone[k]['mhz'] - 525) * 0.0041, 2), **{q: round(f[q], 3) for q in WEIGHT})  # 칩이 빠를수록 기억 장치를 기다리는 사이클이 는다. 525MHz일 때로 맞춘다
             print(st, '기준을 적음', err or '', flush=True)
         REF.write_text('{\n' + ',\n'.join(f'{json.dumps(k)}: {json.dumps(ref[k])}' for k in sorted(ref, key=lambda k: [int(x) for x in k.split(':')])) + '\n}\n', 'utf8'); return
+    for st, (src, spots) in BORROW.items():
+        if not any(k.startswith(f'{st}:') for k in ref): near = [v for k, v in ref.items() if k.startswith(f'{src}:')]; ref.update({f'{st}:{s}': dict({q: sum(v[q] for v in near) / len(near) for q in ['M', *WEIGHT]}, src=src) for s in spots})
     pts = {}
     for k in ref: st, s = map(int, k.split(':')); (not picks or str(st) in picks) and pts.setdefault(st, []).append(s)
     for x in picks: int(x) in pts or print(x, '기준표에 없는 코스')
     bad = []
     for st, r, err in collect(pts):
-        m = {k: guess(f, ref[k]) for k, f in r.items()}; k = max(m, key=m.get); word = '안전' if m[k] <= LIMIT - 0.6 else '아슬아슬' if m[k] <= LIMIT + 0.6 else '위험'; word != '안전' and bad.append(st)
-        print(f"{st:>2}코스  {word:5} 가장 무거운 {k.split(':')[1]:>4} 지점 {m[k]:4.1f}M (기준 {ref[k]['M']:.1f}M)  뜨거운 폰 {min(60, 525 / m[k]):.0f}프레임", err or '', flush=True)
-    print('폰으로 볼 코스:', bad or '없음')
+        m = {k: guess(f, ref[k]) for k, f in r.items()}; k = max(m, key=m.get); src = ref[k].get('src'); gap = 1.6 if src else 0.6; word = '안전' if m[k] <= LIMIT - gap else '아슬아슬' if m[k] <= LIMIT + gap else '위험'; word != '안전' and bad.append(st)
+        print(f"{st:>2}코스  {word:5} 가장 무거운 {k.split(':')[1]:>4} 지점 {m[k]:4.1f}M (기준 {ref[k]['M']:.1f}M)  뜨거운 폰 {min(60, 525 / m[k]):.0f}프레임", f'({src}코스 기준을 빌림)' if src else '', err or '', flush=True)
+    print('살펴볼 코스:', bad or '없음')
 if __name__ == '__main__': main()

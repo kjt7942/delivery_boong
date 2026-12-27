@@ -121,13 +121,28 @@ function tree(scene, cluster, side, crops) {
     const a = i * 2.4, l = 0.57 + 0.4 * noise(i, s);
     limb([0, 0.55, 0], [l * cos(a), -0.08, l * sin(a)], 0.15, 0.018, 5, 7);
   }
-  // 꼭지가 떨어질 좌표에 닿는 가는 가지. 잎이 많은 가지는 길 가장자리 위에 둔다
-  for (const o of cluster) {
-    const p = dropAt(o, 0);
-    const tip = [p.x - x, ground(p.x, p.z) - y + DROP_H + 0.65, p.z - z];
-    const branch = limb(fork, [tip[0] * 0.66, tip[1] + 0.85, tip[2] * 0.73], 0.13, 0.035, 12, 9);
-    limb(branch.getPoint(1).toArray(), tip, 0.035, 0.011, 6, 6);
-  }
+  // 잔가지 하나와 거기 달린 잎. bears(j): 그 잎자리에 감도 달리는지
+  const spray = (at, b, i, k, l, rise, bears) => {
+    const twig = limb(at.toArray(), [at.x + cos(b) * l, at.y + rise, at.z + sin(b) * l], 0.062, 0.011, 5, 6);
+    for (let j = 0; j < 8; j++) {
+      const r = twig.getPoint(0.26 + 0.102 * j), len = 0.48 + 0.40 * noise(k * 4 + j, i);
+      leaves.push(pose(r.x, r.y, r.z, -0.35 + 1.18 * noise(i + j, k), b + (j % 2 ? -0.9 : 0.9), 0.47 * sin(i + j), len).clone());
+      if (bears(j)) {
+        limb(r.toArray(), [r.x, r.y - 0.13, r.z], 0.023, 0.014, 2, 5);
+        fruits.push(pose(r.x, r.y - 0.33, r.z, 0.13 * sin(i), k, -0.18, 0.23 + 0.11 * noise(i, k)).clone());
+      }
+    }
+  };
+  // 떨어질 홍시가 달린 가지: 길 위로 휘어 오르다가 감 무게로 처진다. 길 위에는 잎만 달아 떨어질 감과 헷갈리지 않게 한다
+  cluster.forEach((o, c) => {
+    const p = dropAt(o, 0), tip = [p.x - x, ground(p.x, p.z) - y + DROP_H + 0.65, p.z - z], out = Math.atan2(tip[2], tip[0]);
+    const bough = limb(fork, [tip[0] * 0.7, tip[1] + 0.95, tip[2] * 0.75], 0.17, 0.06, 12, 9), droop = limb(bough.getPoint(1).toArray(), tip, 0.06, 0.02, 7, 6);
+    for (let k = 0; k < 8; k++) {
+      const at = k < 5 ? bough.getPoint(0.36 + 0.15 * k) : droop.getPoint(0.25 + 0.3 * (k - 5)), b = out + (k % 2 ? -1 : 1) * (0.6 + 0.4 * noise(c + 11, k));
+      spray(at, b, c + 11, k, k < 5 ? 1.25 : 0.85, 0.12 + 0.3 * noise(k, c + s), j => k < 2 && j % 4 === 1);
+    }
+    for (let j = 0; j < 5; j++) leaves.push(pose(...tip, 0.1 + 0.5 * noise(j, c), out + j * 1.26, 0.3 * sin(j * 3), 0.5 + 0.25 * noise(c, j)).clone()); // 꼭지 둘레 잎
+  });
 
   for (let i = 0; i < 9; i++) {
     const a = i * 2.4, l = 1.5 + noise(i, s) * 2.2;
@@ -136,16 +151,7 @@ function tree(scene, cluster, side, crops) {
     for (let k = 0; k < 5; k++) {
       const at = branch.getPoint(0.43 + 0.125 * k);
       const b = a + (k % 2 ? -1 : 1) * (0.65 + 0.38 * noise(i, k));
-      const tip = [at.x + cos(b) * 1.38, at.y + 0.42 + 0.35 * noise(k, i), at.z + sin(b) * 1.38];
-      const twig = limb(at.toArray(), tip, 0.062, 0.011, 5, 6);
-      for (let j = 0; j < 8; j++) {
-        const r = twig.getPoint(0.26 + 0.102 * j), len = 0.48 + 0.40 * noise(k * 4 + j, i);
-        leaves.push(pose(r.x, r.y, r.z, -0.35 + 1.18 * noise(i + j, k), b + (j % 2 ? -0.9 : 0.9), 0.47 * sin(i + j), len).clone());
-        if (crops ? (j * 3 + i + k) % 7 === 0 : j === 3 && (i + k) % 2 === 0) { // 잎이 진 가지마다 감이 주렁주렁
-          limb(r.toArray(), [r.x, r.y - 0.13, r.z], 0.023, 0.014, 2, 5);
-          fruits.push(pose(r.x, r.y - 0.33, r.z, 0.13 * sin(i), k, -0.18, 0.23 + 0.11 * noise(i, k)).clone());
-        }
-      }
+      spray(at, b, i, k, 1.38, 0.42 + 0.35 * noise(k, i), j => crops ? (j * 3 + i + k) % 7 === 0 : j === 3 && (i + k) % 2 === 0); // 가지마다 감이 주렁주렁
     }
   }
   if (crops) { // 나무 밑에 떨어진 감잎과 감
