@@ -1,4 +1,4 @@
-import { GEARS, notch, stickInput, wheelInput } from './stick.js';
+import { GEARS, coast, notch, stickInput, wheelInput } from './stick.js';
 import { CARGO_R, CARGO_NAME, STAGES } from './stages.js';
 import assert from 'node:assert';
 import { downhillHint, waterSpotHint, lowWaterHint, stageHint, plotHint } from './hints.js';
@@ -123,9 +123,12 @@ if (want('rough')) { const NAMES = Object.keys(CARGO_R), used = new Set(); let s
   assert.equal(used.size, 12); assert(fast > slow + 2, `요철 효과 없음 ${slow} ${fast}`); }
 // 제한 시간이 지나거나 짐을 모두 흘리면 실패하고, reset하면 처음부터 다시 한다
 // 조이스틱: 가운데는 중립, 옆으로 끝까지 꺾어도 전진하고, 아래로 확실히 당겨야 후진한다
-for (const [x, y, steer, go] of [[3, -5, 0, 0], [0, -40, 0, 1], [6, -40, 0, 1], [56, 0, 1, 1], [-50, 15, -1, 1], [0, 20, 0, 0], [5, 45, 0, -1]]) assert.deepEqual([stickInput(x, y).steer + 0, stickInput(x, y).go], [steer, go]);
+for (const [x, y, steer, go] of [[3, -5, 0, 0], [0, -40, 0, 1], [6, -40, 0, 1], [64, 0, 1, 1], [-68, 15, -1, 1], [0, 20, 0, 0], [5, 45, 0, -1]]) assert.deepEqual([stickInput(x, y).steer + 0, stickInput(x, y).go], [steer, go]);
 // 기어 조작: 핸들은 살짝 밀면 조이스틱의 절반도 안 꺾이고 끝까지 밀면 다 꺾인다. 레버는 경계에서 떨지 않는다
-assert.equal(wheelInput(3) + 0, 0); assert(wheelInput(20) > 0 && wheelInput(20) < stickInput(20, 0).steer / 2); assert.deepEqual([wheelInput(60), wheelInput(-90)], [1, -1]);
+assert.equal(wheelInput(3) + 0, 0); assert(wheelInput(20) > 0 && wheelInput(20) < 0.2); assert(stickInput(20, 0).steer > 0.05 && stickInput(20, 0).steer < 0.15 && stickInput(40, 0).steer < 0.5); // 조금 밀면 살짝만 꺾인다
+// 레버에서 손을 떼면 동력도 제동도 없이 구르고, 멈춤은 남는다
+assert.deepEqual([0, 1, 2, 3].map(i => [coast(i).go, coast(i).brake]), [[0, false], [0, false], [0, true], [0, false]]);
+ assert.deepEqual([wheelInput(60), wheelInput(-90)], [1, -1]);
 assert.deepEqual([0.1, 0.4, 0.6, 0.9, -1, 2].map(f => notch(f)), [0, 1, 2, 3, 0, 3]); assert.deepEqual([notch(0.27, 0), notch(0.3, 0)], [0, 1]); assert.deepEqual(GEARS.map(g => [g.go, g.low, g.brake]), [[1, false, false], [1, true, false], [0, false, true], [-1, false, false]]);
 setStage(0); const late = createSim(); late.time = STAGE.limit; late.step({ throttle: 0, steer: 0 }, DT); assert.equal(late.phase, 'fail');
 late.reset(); assert.equal(late.phase, 'drive'); late.cargo.forEach(c => { c.state = 'lost'; }); late.step({ throttle: 0, steer: 0 }, DT); assert.equal(late.phase, 'fail');

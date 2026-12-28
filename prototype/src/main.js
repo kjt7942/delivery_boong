@@ -26,7 +26,7 @@ import { createMinimap } from './minimap.js';
 import { BOLT, createStorm } from './storm.js';
 import { fogBank } from './fogbank.js';
 import { preload, uploadTextures } from './tex.js';
-import { GEARS, REACH, STOP, WHEEL, notch, stickInput, wheelInput } from './stick.js';
+import { GEARS, REACH, STOP, WHEEL, coast, notch, stickInput, wheelInput } from './stick.js';
 
 const params = new URLSearchParams(location.search), BASE = import.meta.env.BASE_URL;
 const save = load(localStorage);
@@ -204,7 +204,7 @@ const push = e => {
   if (r > REACH) { from.x += dx * (1 - REACH / r); from.y += dy * (1 - REACH / r); dx *= REACH / r; dy *= REACH / r; } // 멀리 끌면 받침이 따라와 되돌리기 쉽다
   const rest = $('steer').getBoundingClientRect(), half = base.offsetWidth / 2;
   Object.assign(base.style, { left: `${from.x - rest.left - half}px`, top: `${from.y - rest.top - half}px`, right: 'auto', bottom: 'auto' });
-  knob.style.transform = `translate(${dx}px, ${dy}px)`; Object.assign(touch, stickInput(dx, dy));
+  knob.style.transform = `translate(${dx * 0.78}px, ${dy * 0.78}px)`; /* 손잡이가 받침을 너무 벗어나 보이지 않게 */ Object.assign(touch, stickInput(dx, dy));
 };
 const letStick = () => { from = null; touch.steer = 0; if (!lever) touch.go = 0; base.removeAttribute('style'); knob.style.transform = $('wheel').firstElementChild.style.transform = ''; };
 hold($('steer'), e => { from = { x: e.clientX, y: e.clientY }; push(e); }, letStick);
@@ -213,11 +213,11 @@ $('steer').addEventListener('pointermove', e => { if (from) push(e); });
 const far = (id, e) => { const q = $(id).getBoundingClientRect(); return Math.hypot(e.clientX - q.left - q.width / 2, e.clientY - q.top - q.height / 2) - q.width / 2; };
 const pedal = id => { if (id && !touch[id === 'stop' ? 'brake' : 'low']) haptic(); touch.brake = id === 'stop'; touch.low = id === 'low'; for (const k of ['stop', 'low']) $(k).classList.toggle('on', k === id); };
 const press = e => pedal(far('stop', e) < far('low', e) ? 'stop' : 'low');
-// 기어 레버: 칸을 누르거나 밀어서 옮기고, 손을 떼도 그 칸에 남는다
+// 기어 레버: 칸을 누르거나 밀어서 옮긴다. 잡고 있는 동안만 힘을 내고, 손을 떼면 그 칸에 흐리게 남아 무동력으로 굴러간다
 let gear = STOP, sliding = false;
-const shift = i => { gear = i; Object.assign(touch, GEARS[i]); $('gear').style.setProperty('--n', i); [...$('gear').children].forEach((k, n) => k.classList.toggle('on', n === i)); };
+const shift = i => { gear = i; Object.assign(touch, GEARS[i]); $('gear').classList.remove('coast'); $('gear').style.setProperty('--n', i); [...$('gear').children].forEach((k, n) => k.classList.toggle('on', n === i)); };
 const slide = (e, cur) => { const q = $('gear').getBoundingClientRect(), i = notch((e.clientY - q.top) / q.height, cur); if (i !== gear) { haptic(); shift(i); } };
-hold($('pedals'), e => { if (!lever) return press(e); sliding = e.clientY > $('gear').getBoundingClientRect().top - 16; if (sliding) slide(e); }, () => { sliding = false; if (!lever) pedal(''); });
+hold($('pedals'), e => { if (!lever) return press(e); sliding = e.clientY > $('gear').getBoundingClientRect().top - 16; if (sliding) { shift(gear); slide(e); } }, () => { sliding = false; if (!lever) return pedal(''); Object.assign(touch, coast(gear)); $('gear').classList.toggle('coast', gear !== STOP); });
 $('pedals').addEventListener('pointermove', e => { if (sliding) slide(e, gear); else if (!lever && (touch.low || touch.brake)) press(e); });
 const letGo = () => { letStick(); if (lever) shift(STOP); else pedal(''); };
 $('undo').onclick = () => { sim.recover(); rest(false); };
@@ -338,7 +338,7 @@ function tickHud(dt) {
     else if (next = downhillHint(sim, t)) { h = next; warn = true; }
     else if (next = waterSpotHint(sim, t, stageNo < 3)) h = next;
     else if (next = stageHint(sim, save)) h = next;
-    else if (STAGE.climbSlip && -sim.z > STAGE.climb[0] - 9 && -sim.z < STAGE.climb[1] && !readInput().low) h = t === 'lever' ? '진흙 언덕이에요. 레버를 저속에 두고 오르세요' : t ? '진흙 언덕이에요. 저속 버튼을 누른 채 오르세요' : '진흙 언덕이에요. Shift를 누른 채 저속 기어로 오르세요';
+    else if (STAGE.climbSlip && -sim.z > STAGE.climb[0] - 9 && -sim.z < STAGE.climb[1] && !readInput().low) h = t === 'lever' ? '진흙 언덕이에요. 레버를 저속에서 잡고 오르세요' : t ? '진흙 언덕이에요. 저속 버튼을 누른 채 오르세요' : '진흙 언덕이에요. Shift를 누른 채 저속 기어로 오르세요';
     else if (next = STAGE.movers?.find(o => o.kind !== 'crop' && o.kind !== 'persimmon' && !(o.kind === 'rock' && Math.abs(bypassDist(sim.x, -sim.z)) < 4) && o.s + sim.z > 1 && o.s + sim.z < 13)) h = { rock: '돌멩이가 길을 막았어요. 빈 쪽으로 피해 가세요', snail: '달팽이가 건너요. 비켜 가세요', chestnut: '알밤이 굴러와요. 틈을 노리세요', snowball: '눈덩이가 언덕을 오가요. 지나간 뒤에 가세요', squirrel: '다람쥐가 도토리를 굴려요. 빈 쪽으로 가세요', acorn: '도토리가 굴러와요. 틈을 노리세요' }[next.kind];
     else if (next = lowWaterHint(sim, t)) h = next;
     else if ((STAGE.frozen ? [...STAGE.ice, STAGE.pond] : STAGE.ice)?.some(q => q[0] + sim.z < 12 && q[3] + sim.z > 0)) h = '빙판이에요. 살살 달리세요';
@@ -346,8 +346,8 @@ function tickHud(dt) {
     else if (Math.abs(sim.gust) > 2) h = '옆바람이 세요. 가운데를 지키세요';
     else if (sim.falls === 0 && Math.abs(sim.speed) > 4.5 && STAGE.canals.some(c => !c.levee && !c.jump && c.a + sim.z > 1 && c.a + sim.z < 14)) h = '널다리예요. 속도를 줄이세요';
     else if (next = STAGE.forks?.find(q => q.a + sim.z > 0 && q.a + sim.z < 14)) h = next.water > 0 ? '갈림길! 오른쪽은 물웅덩이, 왼쪽은 진흙길' : '갈림길! 왼쪽은 물웅덩이, 오른쪽은 진흙길';
-    else if ((sim.surface === 'mud' || sim.surface === 'bog') && !readInput().low) h = t === 'lever' ? '진흙길에서는 레버를 저속에 두세요' : t ? '진흙길에서는 저속 버튼을 누르고 있으세요' : '진흙길에서는 Shift를 눌러 저속 기어로 가세요';
-    else if (hintT > 1 && !sim.filling) h = t === 'lever' ? '레버를 전진으로 올려 달리고, 핸들을 옆으로 밀어 방향을 바꾸세요' : t ? '조이스틱을 위로 밀어 달리고, 옆으로 기울여 방향을 바꾸세요' : 'W로 달리고, A와 D로 방향을 바꾸세요';
+    else if ((sim.surface === 'mud' || sim.surface === 'bog') && !readInput().low) h = t === 'lever' ? '진흙길에서는 레버를 저속에서 잡고 있으세요' : t ? '진흙길에서는 저속 버튼을 누르고 있으세요' : '진흙길에서는 Shift를 눌러 저속 기어로 가세요';
+    else if (hintT > 1 && !sim.filling) h = t === 'lever' ? '레버를 전진에서 잡고 달리고, 핸들을 옆으로 밀어 방향을 바꾸세요' : t ? '조이스틱을 위로 밀어 달리고, 옆으로 기울여 방향을 바꾸세요' : 'W로 달리고, A와 D로 방향을 바꾸세요';
   }
   h = tr(h);
   if ($('hint').textContent !== h && h) $('hint').textContent = h; if (h) $('hint').classList.toggle('warn', warn); $('hint').style.opacity = h ? 1 : 0;

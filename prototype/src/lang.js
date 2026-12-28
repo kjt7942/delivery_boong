@@ -111,12 +111,12 @@ export const DICT = {
   '오르막이에요. 저속 기어로 올라가세요': 'Uphill. Climb in low gear', '높은 논둑길이에요. 떨어지지 않게 가운데로 가세요': 'High ridge. Stay in the middle so you do not fall', '좁은 논둑길이에요. 굽은 길을 따라 천천히 가세요': 'Narrow ridge. Follow the bends slowly',
   '흔들다리에서는 가운데로 천천히 가세요': 'Rope bridge. Stay slow and centered', '깊은 눈더미예요. 저속 기어로 헤쳐 가세요': 'Deep snowdrift. Push through in low gear', '눈보라 때문에 앞이 안 보여요. 길 가운데를 따라 천천히 가세요': 'The blizzard hides the road. Stay slow and centered', '안개 속에서는 속도를 줄이고 길 가운데를 따라가세요': 'Fog. Slow down and stay in the middle of the road',
   '얼음판에 떨어졌어요. 앞에서 다시 출발해요': 'You fell onto the ice. Back on the road we go', '물에 빠졌어요. 앞에서 다시 출발해요': 'You fell in the water. Back on the road we go',
-  '진흙 언덕이에요. 레버를 저속에 두고 오르세요': 'Muddy hill. Climb with the lever on Low', '진흙 언덕이에요. 저속 버튼을 누른 채 오르세요': 'Muddy hill. Hold the Low button to climb', '진흙 언덕이에요. Shift를 누른 채 저속 기어로 오르세요': 'Muddy hill. Hold Shift to climb in low gear',
+  '진흙 언덕이에요. 레버를 저속에서 잡고 오르세요': 'Muddy hill. Hold the lever on Low to climb', '진흙 언덕이에요. 저속 버튼을 누른 채 오르세요': 'Muddy hill. Hold the Low button to climb', '진흙 언덕이에요. Shift를 누른 채 저속 기어로 오르세요': 'Muddy hill. Hold Shift to climb in low gear',
   '돌멩이가 길을 막았어요. 빈 쪽으로 피해 가세요': 'Rocks on the road. Pass on the open side', '달팽이가 건너요. 비켜 가세요': 'Snail crossing. Steer around it', '알밤이 굴러와요. 틈을 노리세요': 'Rolling chestnuts. Wait for a gap', '눈덩이가 언덕을 오가요. 지나간 뒤에 가세요': 'Snowballs on the hill. Go after they pass', '다람쥐가 도토리를 굴려요. 빈 쪽으로 가세요': 'Squirrels rolling acorns. Take the open side', '도토리가 굴러와요. 틈을 노리세요': 'Rolling acorns. Wait for a gap',
   '빙판이에요. 살살 달리세요': 'Ice! Drive gently', '울퉁불퉁한 길이에요. 천천히 가야 짐이 안 튀어요': 'Bumpy road. Go slowly or the cargo will bounce out', '옆바람이 세요. 가운데를 지키세요': 'Strong crosswind. Hold the middle', '널다리예요. 속도를 줄이세요': 'Plank bridge. Slow down',
   '갈림길! 오른쪽은 물웅덩이, 왼쪽은 진흙길': 'Fork! Right: puddle. Left: mud', '갈림길! 왼쪽은 물웅덩이, 오른쪽은 진흙길': 'Fork! Left: puddle. Right: mud',
-  '진흙길에서는 레버를 저속에 두세요': 'Mud. Set the lever to Low', '진흙길에서는 저속 버튼을 누르고 있으세요': 'Mud. Hold the Low button', '진흙길에서는 Shift를 눌러 저속 기어로 가세요': 'Mud. Hold Shift for low gear',
-  '레버를 전진으로 올려 달리고, 핸들을 옆으로 밀어 방향을 바꾸세요': 'Push the lever up to Go and slide the wheel to steer', '조이스틱을 위로 밀어 달리고, 옆으로 기울여 방향을 바꾸세요': 'Push the joystick up to drive and tilt it to steer', 'W로 달리고, A와 D로 방향을 바꾸세요': 'W to drive, A and D to steer',
+  '진흙길에서는 레버를 저속에서 잡고 있으세요': 'Mud. Hold the lever on Low', '진흙길에서는 저속 버튼을 누르고 있으세요': 'Mud. Hold the Low button', '진흙길에서는 Shift를 눌러 저속 기어로 가세요': 'Mud. Hold Shift for low gear',
+  '레버를 전진에서 잡고 달리고, 핸들을 옆으로 밀어 방향을 바꾸세요': 'Hold the lever on Go and slide the wheel to steer', '조이스틱을 위로 밀어 달리고, 옆으로 기울여 방향을 바꾸세요': 'Push the joystick up to drive and tilt it to steer', 'W로 달리고, A와 D로 방향을 바꾸세요': 'W to drive, A and D to steer',
 };
 
 if (EN) { // index.html에 적힌 글자와 읽어 주는 이름표를 옮긴다

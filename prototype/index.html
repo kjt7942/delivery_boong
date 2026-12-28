@@ -156,6 +156,7 @@
   #gear { --g: min(60px, (100dvh - 146px) / 4); --n: 2; right: calc(var(--r) + 6px); bottom: calc(var(--b) + 10px); width: 136px; height: calc(var(--g) * 4 + 10px); border-radius: 30px; } .swapped #gear { right: auto; left: calc(var(--l) + 6px); }
   #gear::before { content: ''; position: absolute; right: 28px; top: 28px; bottom: 28px; width: 10px; border-radius: 5px; background: #0d160acc; box-shadow: 0 0 0 2px #ffffff40; } .swapped #gear::before { right: auto; left: 28px; }
   #gear b { display: grid; place-content: center; width: 50px; height: var(--g); margin: 0 auto 0 12px; position: relative; top: 2px; font-weight: 400; font-size: 19px; line-height: 1.1; text-align: center; color: #ffffffb8; } .swapped #gear b { margin: 0 12px 0 auto; } #gear b.on { color: var(--honey); } #gear small { font-size: 11.5px; white-space: nowrap; }
+  #gear.coast i { opacity: .45; } #gear.coast b.on { color: #ffffffb8; }
   #gear i { position: absolute; right: 5px; top: calc(var(--g) * var(--n) + 4px); width: calc(var(--g) - 4px); height: calc(var(--g) - 4px); border-radius: 50%; background: radial-gradient(circle at 38% 30%, #ffe28a, var(--honey) 55%, var(--honey-deep)); border: 3px solid var(--cream); box-shadow: 0 5px 12px #0008; transition: top .12s; } .swapped #gear i { right: auto; left: 5px; }
   .swapped #low { right: auto; left: calc(var(--l) + 6px); } .swapped #stop { right: auto; left: calc(var(--l) + 62px); }
 
