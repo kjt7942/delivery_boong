@@ -25,7 +25,7 @@ export function pumpkinGeometry(r, ribs = 10, seg = 60, rings = 28) {
 }
 
 // 꿀송이농장 로고 원본 (docs/꿀송이로고모음에서 잘라 옴)
-const [OLD, NEW, WIDE, OLD_WIDE] = await Promise.all(['old', 'new', 'wide', 'old-wide'].map(async n => { const im = new Image(); im.src = `${import.meta.env.BASE_URL}logo/${n}.png`; await im.decode(); return im; }));
+const [OLD, NEW, WIDE, OLD_WIDE] = await Promise.all(['old', 'new', 'wide', 'old-wide'].map(async n => { const im = new Image(); im.src = `${import.meta.env.BASE_URL}logo/${n}.webp`; await im.decode(); return im; }));
 function decal(w, h, draw) {
   const c = document.createElement('canvas'); c.width = w; c.height = h; draw(c.getContext('2d'));
   const map = new THREE.CanvasTexture(c); map.colorSpace = THREE.SRGBColorSpace; map.anisotropy = 8;

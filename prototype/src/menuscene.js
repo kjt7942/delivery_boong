@@ -7,6 +7,7 @@ import { fieldFigures } from './mapfigures.js';
 import { weatherCutouts, frost, reflection } from './mapcraft.js';
 import { mapBatches } from './mapdetail.js';
 import * as THREE from 'three';
+import { tex } from './tex.js';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { mergeGeometries, mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
 import { buildPickup, pumpkinGeometry } from './pickup.js';
@@ -121,7 +122,7 @@ export function createMenuScene(hdr, save, phone) {
     const jar = new THREE.LatheGeometry([[0.001, 0], [0.2, 0], [0.24, 0.05], [0.25, 0.3], [0.2, 0.42], [0.18, 0.45]].map(p => new THREE.Vector2(...p)), 24), baleG = new RoundedBoxGeometry(1.5, 0.8, 0.9, 4, 0.12), bp = baleG.attributes.position;
     for (let i = 0; i < bp.count; i++) { const k = 1 + 0.05 * (noise(bp.getX(i) * 9 + 3, bp.getY(i) * 14 + bp.getZ(i) * 9) - 0.5); bp.setXYZ(i, bp.getX(i) * k, bp.getY(i) * k, bp.getZ(i) * k); } baleG.computeVertexNormals();
     const banner = paper(768, 384, (g, w, h) => { g.fillStyle = '#fff6e0'; g.fillRect(0, 0, w, h); g.strokeStyle = '#3f6b34'; g.lineWidth = 8; g.setLineDash([26, 16]); g.strokeRect(22, 22, w - 44, h - 44); });
-    const im = new Image(); im.onload = () => { banner.image.getContext('2d').drawImage(im, 84, 92, 600, 200); banner.needsUpdate = true; }; im.src = `${BASE}logo/wide.png`;
+    const im = new Image(); im.onload = () => { banner.image.getContext('2d').drawImage(im, 84, 92, 600, 200); banner.needsUpdate = true; }; im.src = `${BASE}logo/wide.webp`;
     const cloth = std(0xffffff, { map: banner, side: THREE.DoubleSide, roughness: 0.95 });
     ids.forEach((id, i) => {
       const x = bayX(i);
@@ -255,10 +256,8 @@ export function createMenuScene(hdr, save, phone) {
   let smokeMesh, flyMesh;
 
   {
-    const tl = new THREE.TextureLoader();
-    const loadT = (f, srgb = false) => { const t = tl.load(`${BASE}tex/${f}`); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 8; if (srgb) t.colorSpace = THREE.SRGBColorSpace; return t; };
-    const tGrass = loadT('forest_ground_04_Diffuse.webp', true), nGrass = loadT('forest_ground_04_nor_gl.webp');
-    const tMud = loadT('forest_ground_06_Diffuse.webp', true), tRock = loadT('mossy_rock_Diffuse.webp', true), nRock = loadT('mossy_rock_nor_gl.webp');
+    const tGrass = tex('forest_ground_04_Diffuse.webp', true), nGrass = tex('forest_ground_04_nor_gl.webp');
+    const tMud = tex('forest_ground_06_Diffuse.webp', true), tRock = tex('mossy_rock_Diffuse.webp', true), nRock = tex('mossy_rock_nor_gl.webp');
 
     // 1. 지형 격자를 한 번만 계산해 가로 조각으로 나눠 화면 밖 조각을 통째로 가린다
     const x0 = -48, x1 = (N - 1) * GAP + 48, z0 = -65, z1 = 45;
@@ -508,7 +507,7 @@ export function createMenuScene(hdr, save, phone) {
       }
     }
     const plant = (sway, file) => plantMat({
-      ...(file && { map: loadT(file + '.webp', true), normalMap: loadT(file + '_n.webp') }),
+      ...(file && { map: tex(file + '.webp', true), normalMap: tex(file + '_n.webp') }),
       sway, uTime: uMapTime, light: 'reflectedLight.directDiffuse += diffuseColor.rgb * directLight.color * max(0., dot(-geometryNormal, directLight.direction)) * .14',
     });
     if (fineMap) {
@@ -779,7 +778,7 @@ export function createMenuScene(hdr, save, phone) {
       };
     }
     const rindMat = fineMap ? new THREE.MeshPhysicalMaterial({
-      map: loadT('rind.webp', true), normalMap: loadT('rind_n.webp'), vertexColors: true,
+      map: tex('rind.webp', true), normalMap: tex('rind_n.webp'), vertexColors: true,
       roughness: 0.61, clearcoat: 0.14, clearcoatRoughness: 0.48,
     }) : new THREE.MeshPhysicalMaterial({ color: 0xffffff, roughness: 0.38, clearcoat: 0.48, clearcoatRoughness: 0.32 });
     const litWarm = new THREE.MeshStandardMaterial({ color: 0x5c3b12, emissive: 0xffb246, emissiveIntensity: 2.6 });

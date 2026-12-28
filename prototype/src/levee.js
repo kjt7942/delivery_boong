@@ -11,7 +11,8 @@ import { birdTape, scarecrows } from './scarecrow.js';
 import { snowmen } from './snowman.js';
 import { strawField } from './straw.js';
 import { RAMP, STAGE, base, canalWater, deck, ground, height, leveeOff, noise, pathDx, pathX, pathYaw } from './track.js';
-import { deckWood, instanced, plant, quality, tex, treadable, turf } from './world.js';
+import { deckWood, instanced, plant, quality, treadable, turf } from './world.js';
+import { tex } from './tex.js';
 
 const M = new THREE.Matrix4(), Q = new THREE.Quaternion(), E = new THREE.Euler(), P = new THREE.Vector3(), S = new THREE.Vector3();
 const mat4 = (x, y, z, rx, ry, rz, sx, sy = sx, sz = sx) => M.compose(P.set(x, y, z), Q.setFromEuler(E.set(rx, ry, rz, 'YXZ')), S.set(sx, sy, sz)).clone();

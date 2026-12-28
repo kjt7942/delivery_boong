@@ -6,6 +6,7 @@ import { leanShadows, mergeParts, tight } from './merge.js';
 import { FBXLoader } from 'three/addons/loaders/FBXLoader.js';
 import { mergeGeometries, mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
 import { base, ground, deck, blendAt, pathX, pathDx, pathYaw, pathDist, iceAt, partsAt, gateOpen, bridgeSway, fogAt, height, canalWater, HOUSE, GOAL_S, STAGE, WATER_Y, puddleY, pools, forkK, LANE, bypassDist, fieldK, noise, ss, surfaceAt, laneScale, laneX } from './track.js';
+import { tex } from './tex.js';
 import { createWater } from './water.js';
 import { kakiFruit } from './kaki.js';
 import { grassTufts, wildflowers, ferns, CLOSE, plantMat, cabbageLeaves, deadLeaves, leeks, twigs, NEAR } from './plants.js';
@@ -41,13 +42,6 @@ const M = new THREE.Matrix4(), Q = new THREE.Quaternion(), E = new THREE.Euler()
 const mat4 = (x, y, z, rx, ry, rz, sx, sy = sx, sz = sx) =>
   M.compose(P.set(x, y, z), Q.setFromEuler(E.set(rx, ry, rz, 'YXZ')), S.set(sx, sy, sz)).clone();
 
-const tl = new THREE.TextureLoader();
-export function tex(name, srgb) {
-  const t = tl.load(`${import.meta.env.BASE_URL}tex/${name}`);
-  t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 8;
-  if (srgb) t.colorSpace = THREE.SRGBColorSpace;
-  return t;
-}
 const culls = [], GRASS = { value: 48 }; // 풀이 보이는 거리. 끝에서는 작아지며 사라진다
 const FAR_LOD = 30; // 1칸은 약 4cm. 이만큼(120cm) 멀면 초점이 충분히 풀려 가벼운 모양으로 바꾼다
 const CHUNK = 48; // 코스 방향(z) 구간 길이. 구간별 메시라 화면·그림자·반사 밖은 그리지 않는다
@@ -597,12 +591,15 @@ const meltAt = (x, z, g) => pools().reduce((k, p) => Math.abs(-z - p.s) < 7 ? Ma
 function terrain(scene) {
   const hot = SNOW && STAGE.frozen && pools().length;
   const geo = new THREE.PlaneGeometry(76, GOAL_S + 62, 150, Math.round((GOAL_S + 62) * 2.1)).rotateX(-Math.PI / 2);
-  const p = geo.attributes.position, uv = geo.attributes.uv, blend = new Float32Array(p.count * 4), ice = new Float32Array(p.count), lane = THRU && new Float32Array(p.count * 2);
+  const p = geo.attributes.position, uv = geo.attributes.uv, blend = new Float32Array(p.count * 4), ice = new Float32Array(p.count), lane = THRU && new Float32Array(p.count * 2), fore = [], back = []; // fore, back: 앞뒤 0.9 자리의 땅 높이. 한 줄씩 구해야 track.js가 기억한 값을 쓴다
+  const wide = w => (DEPTH.k ? Math.sign(w) * (Math.abs(w) / 38) ** 1.35 * 38 : w);
   for (let i = 0; i < p.count; i++) {
-    const z = p.getZ(i) - (GOAL_S + 6) / 2, w = p.getX(i), x = (DEPTH.k ? Math.sign(w) * (Math.abs(w) / 38) ** 1.35 * 38 : w) + pathX(-z) * 0.9; // 눈이 두터우면 길섶을 촘촘히 나눈다
-    const g = ground(x, z), deep = deepAt(x, z, g); p.setXYZ(i, x, g + deep, z); uv.setXY(i, x * 0.13, z * 0.13);
+    const z = p.getZ(i) - (GOAL_S + 6) / 2, mid = pathX(-z) * 0.9, x = wide(p.getX(i)) + mid; // 눈이 두터우면 길섶을 촘촘히 나눈다
+    const g = ground(x, z), deep = deepAt(x, z, g), col = i % 151;
+    if (WET && !STAGE.ice && !col) for (const [row, dz] of [[fore, 0.9], [back, -0.9]]) for (let k = 0; k < 151; k++) row[k] = ground(wide(p.getX(i + k)) + mid, z + dz);
+    p.setXYZ(i, x, g + deep, z); uv.setXY(i, x * 0.13, z * 0.13);
     if (THRU && STAGE.forks) { const k = forkK(-z), d = pathDist(x, -z); if (k > 0) uv.setX(i, (x + Math.sign(d) * 2 * k * k * ss(0.7 * k, 1.8 * k + 0.01, Math.abs(d))) * 0.13); } // 둔덕 옆면은 비탈 길이만큼 결을 펴서 늘어지지 않게 한다
-    const melt = hot ? meltAt(x, z, g) : 0; blend.set(blendAt(x, z), i * 4); if (lane) lane.set([laneX(x, -z), -z], i * 2); if (STAGE.ice) ice[i] = iceAt(x, -z) * (1 - Math.min(1, deep * 9)); else if (WET && Math.abs(x - pathX(-z)) < 12) ice[i] = (ground(x + 0.9, z) + ground(x - 0.9, z) + ground(x, z + 0.9) + ground(x, z - 0.9)) / 4 - ground(x, z); if (melt) ice[i] = -melt; // 둘레보다 낮은 만큼 빗물이 고인다
+    const melt = hot ? meltAt(x, z, g) : 0; blend.set(blendAt(x, z, g), i * 4); if (lane) lane.set([laneX(x, -z), -z], i * 2); if (STAGE.ice) ice[i] = iceAt(x, -z) * (1 - Math.min(1, deep * 9)); else if (WET && Math.abs(x - pathX(-z)) < 12) ice[i] = (ground(x + 0.9, z) + ground(x - 0.9, z) + fore[col] + back[col]) / 4 - g; if (melt) ice[i] = -melt; // 둘레보다 낮은 만큼 빗물이 고인다
   }
   geo.setAttribute('blend', new THREE.BufferAttribute(blend, 4)); geo.setAttribute('ice', new THREE.BufferAttribute(ice, 1));
   if (lane) { geo.setAttribute('lane', new THREE.BufferAttribute(lane, 2)); tracks = trackMap(!FINE); }
@@ -849,7 +846,7 @@ async function scans(scene, sun) {
   const shade = scatter(60, 5.5, 17, -10, GOAL_S + 22, 11).filter(open(9));
   if (THRU) plant(scene, Object.assign(AUTUMN || SNOW ? wither(ferns(FINE), 0.8 * (AUTUMN || SNOW * 1.2)) : ferns(FINE), { lod: FINE && (AUTUMN || SNOW ? wither(ferns(false), 0.8 * (AUTUMN || SNOW * 1.2)) : ferns(false)) }), shade.map(q => mat4(q.x, q.y - 0.05, q.z, 0, rnd() * 6.3, 0, range(3.2, 6))), 0.02, { small: false });
   else place(fern, 'fern_02_Leaf.png', shade, [3, 6], 0xd8e8b0);
-  place(cel, 'celandine_01_Leaf.png', scatter(210, 3.2, 10, -10, GOAL_S + 18, 8).filter(open(6.2)).filter(q => deepAt(q.x, q.z) < 0.15), [1, 2.3], 0xe6f0c8);
+  place(cel, 'celandine_01_Leaf.webp', scatter(210, 3.2, 10, -10, GOAL_S + 18, 8).filter(open(6.2)).filter(q => deepAt(q.x, q.z) < 0.15), [1, 2.3], 0xe6f0c8);
 }
 
 // 도착지. 1단계는 장독대 항아리 집, 2단계는 호박 집

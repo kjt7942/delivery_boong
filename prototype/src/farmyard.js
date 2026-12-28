@@ -22,7 +22,7 @@ export const farmWood = () => mats().wood, farmPaint = () => mats().red;
 function nameBoard() {
   const c = document.createElement('canvas'); c.width = 1024; c.height = 256; const g = c.getContext('2d'), map = new THREE.CanvasTexture(c), back = planks(1, 0xeed9b0, null, 3).map.image, im = new Image(); map.colorSpace = THREE.SRGBColorSpace; map.anisotropy = 8;
   g.save(); g.rotate(-PI / 2); g.drawImage(back, -256, 0, 256, 1024); g.restore(); g.fillStyle = 'rgba(238,217,176,.6)'; g.fillRect(0, 0, 1024, 256); g.strokeStyle = 'rgba(70,40,18,.75)'; g.lineWidth = 12; g.strokeRect(18, 18, 988, 220);
-  im.onload = () => { const k = min(940 / im.width, 206 / im.height); g.drawImage(im, 512 - im.width * k / 2, 128 - im.height * k / 2, im.width * k, im.height * k); map.needsUpdate = true; }; im.src = `${import.meta.env.BASE_URL}logo/old-wide.png`;
+  im.onload = () => { const k = min(940 / im.width, 206 / im.height); g.drawImage(im, 512 - im.width * k / 2, 128 - im.height * k / 2, im.width * k, im.height * k); map.needsUpdate = true; }; im.src = `${import.meta.env.BASE_URL}logo/old-wide.webp`;
   return new THREE.MeshStandardMaterial({ map, roughness: 0.8, emissive: 0xffffff, emissiveMap: map, emissiveIntensity: 0.2 });
 }
 

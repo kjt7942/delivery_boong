@@ -25,12 +25,13 @@ import { createMenu, $, el, won, stars } from './menu.js';
 import { createMinimap } from './minimap.js';
 import { BOLT, createStorm } from './storm.js';
 import { fogBank } from './fogbank.js';
+import { preload, uploadTextures } from './tex.js';
 import { GEARS, REACH, STOP, WHEEL, notch, stickInput, wheelInput } from './stick.js';
 
 const params = new URLSearchParams(location.search), BASE = import.meta.env.BASE_URL;
 const save = load(localStorage);
 if (import.meta.env.DEV) { save.free = true; save.cars = Object.keys(CARS); save.money = Math.max(save.money, 99999); } // 개발 서버에서만 모든 차와 코스를 연다. 배포판에는 들어가지 않는다
-const stageNo = clamp((parseInt(params.get('stage')) || nextStage(save, STAGES.length) + 1) - 1, 0, STAGES.length - 1); setStage(stageNo);
+const stageNo = clamp((parseInt(params.get('stage')) || nextStage(save, STAGES.length) + 1) - 1, 0, STAGES.length - 1); setStage(stageNo); preload(stageNo);
 const theme = THEMES[STAGE.mood ?? STAGE.theme] ?? THEMES.dawn, low = params.get('q') === 'low', auto = params.has('auto'), phone = matchMedia('(pointer: coarse)').matches;
 
 // 빛이 닿지 않는 화소(전조등 밖, 완전히 그늘진 곳)는 그 빛의 반사를 셈하지 않는다. 더해질 값이 0이라 그림은 같다
@@ -111,12 +112,13 @@ const shaft = theme.dark && lightShaft(); if (shaft) scene.add(shaft);
 const AHEAD = new THREE.Vector3(0, 0, -1), aimBeam = () => { if (!beam) return; const fx = -Math.sin(sim.yaw), fz = -Math.cos(sim.yaw); beam.position.set(sim.x + fx * 1.15 * SIZE, sim.y + 0.62 * SIZE, sim.z + fz * 1.15 * SIZE); beam.target.position.set(sim.x + fx * 9, sim.y - 0.6, sim.z + fz * 9);
   if (theme.dark) { beam.position.y += 0.35; const far = -sim.z + 14; beam.target.position.set(sim.x + fx * 16, clamp(height(pathX(far), -far) + 0.5, sim.y - 5, sim.y + 5), sim.z + fz * 16); /* 언덕에서는 길을 따라 위아래로 비춘다 */ shaft.position.set(sim.x + fx * 1.05 * SIZE, sim.y + 0.62 * SIZE, sim.z + fz * 1.05 * SIZE);  headlight.at.value.copy(beam.position); headlight.aim.value.copy(beam.target.position).sub(beam.position).normalize(); shaft.quaternion.setFromUnitVectors(AHEAD, headlight.aim.value); } };
 
-const hdr = await new HDRLoader().loadAsync(BASE + 'tex/env.hdr');
-hdr.mapping = THREE.EquirectangularReflectionMapping; scene.environment = hdr; scene.environmentIntensity = theme.env;
+let gotSky; const skyCame = new Promise(r => { gotSky = r; }), hdr = new HDRLoader().load(BASE + 'tex/env-512.hdr', r => { r.mapping = THREE.EquirectangularReflectionMapping; gotSky(); }, undefined, gotSky);
+hdr.image = { data: null, width: 0, height: 0 }; hdr.mapping = THREE.EquirectangularReflectionMapping; /* 받는 동안에도 세상을 만든다. 다 오기 전에는 three가 빈 하늘로 둔다 */ scene.environment = hdr; scene.environmentIntensity = theme.env;
 if ((theme.rain || theme.dew || theme.snow || theme.heap) && theme.thru) { // 젖은 땅과 차에 노을 사진 대신 이 코스의 흐린 하늘이 비치게 한다
   const dome = new THREE.Scene(), soil = new THREE.Mesh(new THREE.CircleGeometry(200, 24).rotateX(-Math.PI / 2).translate(0, -9, 0), new THREE.MeshBasicMaterial({ color: theme.hemi[1] })), pm = new THREE.PMREMGenerator(renderer);
   dome.add(sky, soil); scene.environment = pm.fromScene(dome, 0.02, 0.1, 400).texture; pm.dispose(); scene.add(sky);
 }
+await new Promise(r => { setTimeout(r); }); // 그림 요청은 이 틈에 나간다. 없으면 세상을 다 만들 때까지 밀린다
 const world = await buildWorld(scene, camera, sunDir, theme, low, phone), sim = createSim(specOf(save)), audio = createAudio();
 const ready = new Set(scene.children), tickMovers = buildMovers(scene, world.crops), tickPaddies = buildPaddies(scene, phone, theme);
 if (theme.snow) for (const o of scene.children) if (!ready.has(o)) snowCover(o); // 나중에 놓은 표지판, 채소, 논둑에도 눈이 쌓인다
@@ -405,5 +407,8 @@ function frame(now) {
 }
 const game = window.__game = { scene, camera, sim, renderer, post, tick, draw, snap, start, menu, fps: 0 };
 if (still) sortCasters(scene);
-snap(); if (renderer.extensions.has('KHR_parallel_shader_compile')) { renderer.setRenderTarget(post ? post.light.target : null); await renderer.compileAsync(scene, camera); renderer.setRenderTarget(null); } // 셰이더 수십 개를 한꺼번에 준비한다. 하나씩 하면 첫 화면이 10초 넘게 멈춘다
+if (scene.environment === hdr) await skyCame; // 흐린 하늘을 쓰는 코스는 노을 사진을 기다리지 않는다
+snap(); let shaders; if (renderer.extensions.has('KHR_parallel_shader_compile')) { renderer.setRenderTarget(post ? post.light.target : null); shaders = renderer.compileAsync(scene, camera); renderer.setRenderTarget(null); } // 셰이더 수십 개를 한꺼번에 준비한다. 하나씩 하면 첫 화면이 10초 넘게 멈춘다
+await uploadTextures(renderer); await shaders; // 셰이더가 준비되는 동안 그림을 올린다
+draw(); // 첫 장면을 가려진 채로 한 번 그려 남은 준비를 끝낸다
 document.body.classList.add('ready'); vegs('cargo'); if (auto || params.has('go')) start(); else if (params.has('courses')) openMenu('map'); requestAnimationFrame(frame);

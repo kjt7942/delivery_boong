@@ -2,6 +2,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { snowball } from './rollers.js';
+import { tex } from './tex.js';
 import { dye } from './snail.js';
 import { beeBody, beeWings, buildHives } from './bees.js';
 import { finePaddies, fineRamps } from './levee.js';
@@ -11,7 +12,6 @@ const M = new THREE.Matrix4(), Q = new THREE.Quaternion(), E = new THREE.Euler()
 const mat4 = (x, y, z, rx, ry, rz, sx, sy = sx, sz = sx) => M.compose(P.set(x, y, z), Q.setFromEuler(E.set(rx, ry, rz, 'YXZ')), S.set(sx, sy, sz)).clone();
 const at = (s, side) => { const n = Math.hypot(1, pathDx(s)); return [pathX(s) + side / n, -s + side * pathDx(s) / n]; };
 const std = (o = {}) => new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.7, ...o });
-const tl = new THREE.TextureLoader(), tex = (name, srgb) => { const t = tl.load(`${import.meta.env.BASE_URL}tex/${name}`); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 8; if (srgb) t.colorSpace = THREE.SRGBColorSpace; return t; };
 function many(scene, geo, mat, list, tint) {
   if (!list.length) return null;
   const m = new THREE.InstancedMesh(geo, mat, list.length), c = new THREE.Color();
