@@ -96,6 +96,19 @@ export function breezeMat(sunDir, sway = 0.035, o = {}) {
   return m;
 }
 
+// 지도의 눈: 송이마다 따로 살랑이며 떨어진다. 구름 밑에서 커지고 바닥에서 작아져 되돌아가는 순간이 보이지 않는다
+const SNOW_H = 6.8;
+export function fallingSnow(m) {
+  m.onBeforeCompile = sh => {
+    sh.uniforms.uTime = uMapTime;
+    sh.vertexShader = 'attribute vec3 flake; uniform float uTime;\n' + sh.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>
+      { float seed = fract(flake.x * 7.31 + flake.z * 3.17), down = mod(uTime * 1.2 - flake.y, ${SNOW_H.toFixed(1)});
+        transformed = (transformed - flake) * smoothstep(0., .7, down) * smoothstep(${SNOW_H.toFixed(1)}, ${(SNOW_H - 0.7).toFixed(1)}, down)
+          + vec3(flake.x + .16 * sin(uTime * (.9 + .6 * seed) + seed * 40.), -down + .22 * sin(uTime * (.7 + .5 * seed) + seed * 90.), flake.z + .1 * sin(uTime * .8 + seed * 70.)); }`);
+  };
+  return m;
+}
+
 // 농장 지도 지형: 잔디·흙길(바퀴 자국)·밭 이랑·모래 물가·눈 덮임·구름 그림자를 픽셀 단위로 합성한다
 // surf 속성: x=길 중심도(0..1), y=밭(0..1), z=물가 모래(0..1), w=부호 있는 날씨(+눈 0..1, -젖은 길 0..-1)
 export function createLandMaterial(tGrass, nGrass, tMud, tRock, fine) {
@@ -646,9 +659,10 @@ export function buildPropGeometries(small) {
 
   // 눈송이: 네모난 점(Points) 대신 동글동글한 입체 눈송이 묶음
   const flakes = [];
-  for (let k = 0; k < (small ? 26 : 38); k++) {
-    const x = (rr() * 2 - 1) * 2.35, y = -rr() * 5.2, z = (rr() * 2 - 1) * 1.15, r = 0.09 + rr() * 0.08;
-    flakes.push(new THREE.IcosahedronGeometry(r, 1).translate(x, y, z));
+  for (let k = 0; k < (small ? 52 : 76); k++) {
+    const x = (k * 0.618034 % 1 * 2 - 1) * 2.35, y = -(k + rr()) / (small ? 52 : 76) * SNOW_H, z = (rr() * 2 - 1) * 1.15, r = 0.09 + rr() * 0.08;
+    const g = new THREE.IcosahedronGeometry(r, 1).translate(x, y, z), n = g.attributes.position.count;
+    g.setAttribute('flake', new THREE.BufferAttribute(new Float32Array(n * 3).map((_, i) => [x, y, z][i % 3]), 3)); flakes.push(g);
   }
   const snowCurtain = mergeGeometries(flakes);
 

@@ -43,9 +43,9 @@ const mat4 = (x, y, z, rx, ry, rz, sx, sy = sx, sz = sx) =>
   M.compose(P.set(x, y, z), Q.setFromEuler(E.set(rx, ry, rz, 'YXZ')), S.set(sx, sy, sz)).clone();
 
 const culls = [], GRASS = { value: 48 }; // 풀이 보이는 거리. 끝에서는 작아지며 사라진다
-const FAR_LOD = 30; // 1칸은 약 4cm. 이만큼(120cm) 멀면 초점이 충분히 풀려 가벼운 모양으로 바꾼다
+let FAR_LOD = 30; // 1칸은 약 4cm. 이만큼(120cm) 멀면 초점이 충분히 풀려 가벼운 모양으로 바꾼다. PC는 buildWorld에서 늘린다
 const CHUNK = 48; // 코스 방향(z) 구간 길이. 구간별 메시라 화면·그림자·반사 밖은 그리지 않는다
-export function instanced(scene, geo, mat, mats, { cast = true, receive = true, tint, lod, small = false, mirror = !small, crisp = FAR_LOD, far = small ? 72 : 170 } = {}) {
+export function instanced(scene, geo, mat, mats, { cast = true, receive = true, tint, lod, small = false, mirror = !small, crisp = FAR_LOD, far = small ? Math.max(72, GRASS.value) : 170 } = {}) {
   const chunks = new Map(), c = new THREE.Color(); geo = tight(geo);
   // 삼각형이 적은 묶음은 나눠 봐야 드로콜만 늘어서 통째로 둔다
   const size = (geo.index?.count ?? geo.attributes.position.count) / 3 * mats.length > 20000 ? (small ? CHUNK / 2 : CHUNK) : Infinity;
@@ -133,7 +133,7 @@ function scatter(n, min, max, s0 = -14, s1 = GOAL_S + 26, clear = 9.5) {
 
 export async function buildWorld(scene, camera, sun, theme, low, touch) {
   THRU = theme.thru ?? 0; NIGHT = THRU > 0 && !!(theme.star || theme.dark); RAIN = THRU > 0 && !!theme.rain; WET = RAIN || THRU > 0 && !!theme.dew; GALE = theme.gale ?? 0; AUTUMN = THRU > 0 && theme.autumn ? theme.dry ?? 1 : 0; SNOW = THRU > 0 && !!theme.snow; DEPTH.k = SNOW ? theme.deep ?? 0 : 0; MAPLE = !!theme.maple; KAKI = !!theme.kaki; REAP = !!theme.reap; SOAK = !!theme.bow; IVY = !!theme.ivy; FINE = !low && !touch;
-  if (low || touch) GRASS.value = low ? 26 : 34; CLOSE.z = touch ? 11 : 0;
+  if (low || touch) GRASS.value = low ? 26 : 34; else { GRASS.value = 120; FAR_LOD = 48; } /* PC: 풀이 자라나고 모양이 바뀌는 곳을 멀리 밀어 눈에 띄지 않게 한다 */ CLOSE.z = touch ? 11 : 0;
   terrain(scene);
   const water = createWater(scene, camera, uTime, sun, theme, low, touch, SNOW && { ...tracks, treadable, glsl: `vec2 tk = vec2(vLane.x/${LANE_W.toFixed(1)}+.5, (vLane.y-(${LANE_S0.toFixed(1)}))/${LANE_L.toFixed(1)}); float print = abs(tk.x-.5) < .495 && tk.y > .002 ? smoothstep(.03,.18,.5-texture2D(tTrack,tk).r)*smoothstep(24.,9.,dc) : 0.;` }), [p0, , , p1] = STAGE.pond, mid = (p0 + p1) / 2;
   water.add(pathX(mid), -mid, WATER_Y, 26, p1 - p0 + 10);

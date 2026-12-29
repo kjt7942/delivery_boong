@@ -14,7 +14,7 @@ import { buildPickup, pumpkinGeometry } from './pickup.js';
 import { buildMover } from './movers.js';
 import { cupGeometry, cupMat, nutGeometry, nutMat } from './squirrel.js';
 import {
-  uMapTime, organic, stoneGeometry, createRockMaterial, breezeMat,
+  uMapTime, fallingSnow, organic, stoneGeometry, createRockMaterial, breezeMat,
   createLandMaterial, createWaterMaterial, buildCropGeometries,
   buildFoliageGeometries, buildPropGeometries,
 } from './mapdecor.js';
@@ -805,7 +805,7 @@ export function createMenuScene(hdr, save, phone) {
       m.color.set(m === sunHi ? 0xfffbe6 : 0xffb275);
     }
     const rainDropM = new THREE.MeshStandardMaterial({ color: 0xcfeeff, emissive: 0x8ccdff, emissiveIntensity: 0.35, transparent: true, opacity: 0.82, roughness: 0.2 });
-    const snowFlakeM = glow(0xffffff, 0.45);
+    const snowFlakeM = fallingSnow(glow(0xffffff, 0.45));
     const cloudShadowG = new THREE.CircleGeometry(4.2, 20).rotateX(-Math.PI / 2);
     const cloudShadowM = new THREE.MeshBasicMaterial({ color: 0x263445, transparent: true, opacity: 0.16, depthWrite: false });
 
@@ -907,9 +907,7 @@ export function createMenuScene(hdr, save, phone) {
         }
       } else if (THEMES[s.theme]?.snow) {
         put(skyG, propG.cloudIcon, paperMat(0xeef4fb)).castShadow = false;
-        for (const off of [0, 1.4]) {
-          const f = new THREE.Mesh(propG.snowCurtain, snowFlakeM); f.position.y = -0.6 - off; skyG.add(f); fall.push({ m: f, base: -0.6 - off, span: 1.4, speed: 1.8 });
-        }
+        const f = new THREE.Mesh(propG.snowCurtain, snowFlakeM); f.position.y = -0.6; skyG.add(f);
         const sh = put(map, cloudShadowG, cloudShadowM, h.x + 3.4, h.y + 0.08, h.z + 0.4); sh.castShadow = sh.receiveShadow = false;
       } else {
         const low = s.theme === 'dusk' || s.theme === 'autumn';
