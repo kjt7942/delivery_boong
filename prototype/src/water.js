@@ -135,5 +135,10 @@ export function createWater(scene, camera, uTime, sunDir, theme, low, touch, cle
         .replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\n reflectedLight.directSpecular *= .16;'); };
     const m = new THREE.Mesh(geo, mat); m.receiveShadow = true; m.userData.s = (a + b) / 2; scene.add(m); pools.push(m);
   };
-  return { add, mire, tick(s) { if (low) nm.offset.set(uTime.value * 0.012, uTime.value * 0.02); for (const m of pools) { const d = m.userData.s - s; m.visible = d > -18 && d < 150; m.userData.near = d < 52; } } };
+  // 불러오는 동안 반사를 한 번 그려 둔다. 달리다가 첫 웅덩이가 보일 때 준비하면 휴대폰이 0.1초 멈춘다
+  const warm = draw => {
+    const m = pools.find(q => q.getReflectionCamera); if (!m) return; const { x, y, z } = m.position, p = camera.position.clone(), q = camera.quaternion.clone();
+    camera.position.set(x, y + 3, z + 30); camera.lookAt(x, y + 1, z - 30); camera.updateMatrixWorld(); draw(); camera.position.copy(p); camera.quaternion.copy(q); camera.updateMatrixWorld();
+  };
+  return { add, mire, warm, tick(s) { if (low) nm.offset.set(uTime.value * 0.012, uTime.value * 0.02); for (const m of pools) { const d = m.userData.s - s; m.visible = d > -18 && d < 150; m.userData.near = d < 52; } } };
 }

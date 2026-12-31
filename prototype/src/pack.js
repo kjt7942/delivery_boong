@@ -3,7 +3,8 @@
 import * as THREE from 'three';
 
 // 그리는 순서: 막힌 것을 가까운 것부터, 땅, 얇은 잎, 구멍 뚫린 잎 차례다. 구멍 뚫린 것을 먼저 그리면 휴대폰 그래픽칩이 가려진 곳을 건너뛰지 못한다. 화면은 같고 휴대폰의 일이 5분의 1쯤 줄어든다. PC는 재질을 자주 바꾸는 값이 더 커서 쓰지 않는다
-const layer = r => r.material.alphaTest > 0 ? 3 : r.material.side === THREE.DoubleSide ? 2 : r.geometry.attributes.blend ? 1 : 0;
+// 하늘(안쪽 면만 그리고 깊이를 남기지 않는 것)은 맨 뒤에 그려 가려진 곳의 구름을 셈하지 않는다
+const layer = r => r.material.side === THREE.BackSide && !r.material.depthWrite ? 4 : r.material.alphaTest > 0 ? 3 : r.material.side === THREE.DoubleSide ? 2 : r.geometry.attributes.blend ? 1 : 0;
 export const drawOrder = (a, b) => a.groupOrder - b.groupOrder || a.renderOrder - b.renderOrder || layer(a) - layer(b) || a.z - b.z || a.id - b.id;
 
 export function packer(camera) {

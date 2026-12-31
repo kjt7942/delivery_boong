@@ -122,7 +122,7 @@ if ((theme.rain || theme.dew || theme.snow || theme.heap) && theme.thru) { // �
   dome.add(sky, soil); scene.environment = pm.fromScene(dome, 0.02, 0.1, 400).texture; pm.dispose(); scene.add(sky);
 }
 await new Promise(r => { setTimeout(r); }); // 그림 요청은 이 틈에 나간다. 없으면 세상을 다 만들 때까지 밀린다
-const world = await buildWorld(scene, camera, sunDir, theme, low, phone, hd, stageNo === 0 && params.get('trim') !== '0'), sim = createSim(specOf(save)), audio = createAudio();
+const world = await buildWorld(scene, camera, sunDir, theme, low, phone, hd, params.get('trim') !== '0'), sim = createSim(specOf(save)), audio = createAudio();
 const ready = new Set(scene.children), tickMovers = buildMovers(scene, world.crops), tickPaddies = buildPaddies(scene, phone, theme);
 if (theme.snow) for (const o of scene.children) if (!ready.has(o)) snowCover(o); // 나중에 놓은 표지판, 채소, 논둑에도 눈이 쌓인다
 const toy = !!theme.soft && !low; // 1코스: 차를 손때 묻은 장난감처럼 칠한다
@@ -413,5 +413,5 @@ if (still) sortCasters(scene);
 if (scene.environment === hdr) await skyCame; // 흐린 하늘을 쓰는 코스는 노을 사진을 기다리지 않는다
 snap(); let shaders; if (renderer.extensions.has('KHR_parallel_shader_compile')) { renderer.setRenderTarget(post ? post.light.target : null); shaders = renderer.compileAsync(scene, camera); renderer.setRenderTarget(null); } // 셰이더 수십 개를 한꺼번에 준비한다. 하나씩 하면 첫 화면이 10초 넘게 멈춘다
 await uploadTextures(renderer); await shaders; // 셰이더가 준비되는 동안 그림을 올린다
-draw(); // 첫 장면을 가려진 채로 한 번 그려 남은 준비를 끝낸다
+world.water.warm(draw); draw(); // 첫 장면을 가려진 채로 한 번 그려 남은 준비를 끝낸다
 document.body.classList.add('ready'); vegs('cargo'); if (auto || params.has('go')) start(); else if (params.has('courses')) openMenu('map'); requestAnimationFrame(frame);
