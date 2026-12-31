@@ -18,7 +18,7 @@ import { createPost } from './post.js';
 import { lightShaft } from './shaft.js';
 import { drawOrder } from './pack.js';
 import { createAudio } from './audio.js';
-import { createAdapt, gpuName, PHONE, weakGpu } from './adapt.js';
+import { createAdapt, gpuName, LAPTOP, PHONE, pickTier, stepDown } from './adapt.js';
 import { CARS, load, nextStage, store, specOf, lookOf, reward, record, starsOf } from './garage.js';
 import { stageHint, downhillHint, rushHint, waterSpotHint, lowWaterHint } from './hints.js';
 import { createMenu, $, el, won, stars } from './menu.js';
@@ -34,22 +34,22 @@ const save = load(localStorage);
 if (import.meta.env.DEV) { save.free = true; save.cars = Object.keys(CARS); save.money = Math.max(save.money, 99999); } // 개발 서버에서만 모든 차와 코스를 연다. 배포판에는 들어가지 않는다
 const stageNo = clamp((parseInt(params.get('stage')) || nextStage(save, STAGES.length) + 1) - 1, 0, STAGES.length - 1); setStage(stageNo); preload(stageNo);
 const theme = THEMES[STAGE.mood ?? STAGE.theme] ?? THEMES.dawn, auto = params.has('auto'), phone = matchMedia('(pointer: coarse)').matches, q = params.get('q');
-const low = q === 'low' || (phone && q !== 'high' && (localStorage.getItem('kkulsong-light') === '1' || weakGpu(gpuName()))); // 느린 휴대폰은 가벼운 화질로 연다. ?q=high면 늘 보통 화질
+const tier = pickTier(q, phone, gpuName, localStorage), low = tier === 'low', lite = tier !== 'high'; // 화질 세 단계(adapt.js). ?q=high, mid, low로 직접 고른다. phone은 조작 방식, lite는 화질이다
 const hd = stageNo === 0 && !low ? new Set((params.get('look') ?? '').split(/[ ,]+/)) : null; if (hd && !hd.has('plain')) { hd.add('ground'); preloadHd(); } // 1코스: 스캔한 흙길과 돌(ground)이 기본이고 ?look=plain이면 예전 흙길. water는 맑은 물과 햇빛 그물 시험판
 
 // 빛이 닿지 않는 화소(전조등 밖, 완전히 그늘진 곳)는 그 빛의 반사를 셈하지 않는다. 더해질 값이 0이라 그림은 같다
 THREE.ShaderChunk.lights_fragment_begin = THREE.ShaderChunk.lights_fragment_begin.replaceAll('RE_Direct( directLight,', 'if ( directLight.color != vec3( 0. ) ) RE_Direct( directLight,');
 const renderer = new THREE.WebGLRenderer({ canvas: $('view'), antialias: low, powerPreference: 'high-performance' });
-renderer.setPixelRatio(Math.min(devicePixelRatio, low ? 1 : 2));
+renderer.setPixelRatio(Math.min(devicePixelRatio, low || (lite && !phone) ? 1 : 2));
 renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = theme.exposure;
-renderer.shadowMap.enabled = true; if (phone) renderer.setOpaqueSort(drawOrder); renderer.info.autoReset = false;
+renderer.shadowMap.enabled = true; if (lite) renderer.setOpaqueSort(drawOrder); renderer.info.autoReset = false;
 
 const FOG = theme.fog, scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(42, 1, 0.2, 260);
 camera.layers.enable(1);
 scene.fog = new THREE.FogExp2(FOG, theme.fogD);
 const sunDir = new THREE.Vector3(...theme.dir).normalize();
 const sun = new THREE.DirectionalLight(theme.sun, theme.sunI); sun.castShadow = !theme.dark;
-const SH = low ? 1024 : phone ? 2048 : 4096, SW = low || phone ? 25 : 30; sun.shadow.mapSize.set(SH, SH); sun.shadow.bias = -0.0006; sun.shadow.normalBias = 0.05; sun.shadow.radius = 3;
+const SH = low ? 1024 : lite ? 2048 : 4096, SW = lite ? 25 : 30; sun.shadow.mapSize.set(SH, SH); sun.shadow.bias = -0.0006; sun.shadow.normalBias = 0.05; sun.shadow.radius = 3;
 Object.assign(sun.shadow.camera, { left: -SW, right: SW, top: SW, bottom: -SW, near: 1, far: 140 });
 const hemi = new THREE.HemisphereLight(...theme.hemi); scene.add(sun, sun.target, hemi);
 // 하늘: 해나 달, 흐르는 구름, 별, 안개 너머 먼 언덕 세 겹
@@ -109,7 +109,7 @@ const sky = new THREE.Mesh(new THREE.SphereGeometry(220, 32, 20), new THREE.Shad
 scene.add(sky); fogBank(sky, theme, sunDir);
 // 밤 코스의 전조등. 그림자는 없다
 const beam = theme.beam && (!low || theme.dark) ? theme.dark ? new THREE.SpotLight(0xffdcae, theme.beam, 48, 0.50, 0.9, 0.95) : new THREE.SpotLight(0xffd6a0, theme.beam, 26, 0.52, 0.85, 1.25) : null; if (beam) scene.add(beam, beam.target);
-if (theme.dark && !low && !phone) { beam.castShadow = true; beam.shadow.mapSize.set(2048, 2048); beam.shadow.bias = -0.0015; beam.shadow.normalBias = 0.06; beam.shadow.radius = 3; beam.shadow.camera.near = 0.6; } // 길섶의 덤불과 눈사람 그림자가 길게 눕는다
+if (theme.dark && !lite) { beam.castShadow = true; beam.shadow.mapSize.set(2048, 2048); beam.shadow.bias = -0.0015; beam.shadow.normalBias = 0.06; beam.shadow.radius = 3; beam.shadow.camera.near = 0.6; } // 길섶의 덤불과 눈사람 그림자가 길게 눕는다
 const shaft = theme.dark && lightShaft(); if (shaft) scene.add(shaft);
 
 const AHEAD = new THREE.Vector3(0, 0, -1), aimBeam = () => { if (!beam) return; const fx = -Math.sin(sim.yaw), fz = -Math.cos(sim.yaw); beam.position.set(sim.x + fx * 1.15 * SIZE, sim.y + 0.62 * SIZE, sim.z + fz * 1.15 * SIZE); beam.target.position.set(sim.x + fx * 9, sim.y - 0.6, sim.z + fz * 9);
@@ -122,8 +122,8 @@ if ((theme.rain || theme.dew || theme.snow || theme.heap) && theme.thru) { // �
   dome.add(sky, soil); scene.environment = pm.fromScene(dome, 0.02, 0.1, 400).texture; pm.dispose(); scene.add(sky);
 }
 await new Promise(r => { setTimeout(r); }); // 그림 요청은 이 틈에 나간다. 없으면 세상을 다 만들 때까지 밀린다
-const world = await buildWorld(scene, camera, sunDir, theme, low, phone, hd, params.get('trim') !== '0'), sim = createSim(specOf(save)), audio = createAudio();
-const ready = new Set(scene.children), tickMovers = buildMovers(scene, world.crops), tickPaddies = buildPaddies(scene, phone, theme);
+const world = await buildWorld(scene, camera, sunDir, theme, low, lite, hd, params.get('trim') !== '0'), sim = createSim(specOf(save)), audio = createAudio();
+const ready = new Set(scene.children), tickMovers = buildMovers(scene, world.crops), tickPaddies = buildPaddies(scene, lite, theme);
 if (theme.snow) for (const o of scene.children) if (!ready.has(o)) snowCover(o); // 나중에 놓은 표지판, 채소, 논둑에도 눈이 쌓인다
 const toy = !!theme.soft && !low; // 1코스: 차를 손때 묻은 장난감처럼 칠한다
 const still = theme.thru && stillShadows(renderer, sun, sunDir), lean = () => [truck.root, ...truck.cargo].forEach(o => { leanShadows(o); if (still) sortCasters(o); }); // 1코스: 움직이지 않는 그림자는 저장해 두고 쓴다
@@ -134,10 +134,10 @@ function fitTruck() {
   for (const o of [truck.root, ...truck.cargo]) o.removeFromParent();
   truck = buildPickup(scene, lookOf(save), SIZE, false, toy); look = now; traces?.fit(truck.prints); lean();
 }
-const post = low ? null : createPost(renderer, scene, camera, sunDir, theme.sun, { touch: phone, sat: theme.sat, ray: theme.ray, soft: theme.soft });
+const post = low ? null : createPost(renderer, scene, camera, sunDir, theme.sun, { touch: lite, sat: theme.sat, ray: theme.ray, soft: theme.soft });
 
 const storm = theme.bolt && createStorm(scene, sky, hemi, audio);
-const traces = world.tracks && createTraces(renderer, scene, world.tracks, world.leaves, new THREE.Color(theme.sun), low || phone, truck.prints); // 1코스: 바퀴 자국, 먼지, 물보라, 낙엽
+const traces = world.tracks && createTraces(renderer, scene, world.tracks, world.leaves, new THREE.Color(theme.sun), lite, truck.prints); // 1코스: 바퀴 자국, 먼지, 물보라, 낙엽
 
 // 입자: 증기, 흙먼지, 진흙, 물방울을 한 풀에서
 const N = 420, pt = { pos: new Float32Array(N * 3), col: new Float32Array(N * 4), size: new Float32Array(N) };
@@ -256,7 +256,7 @@ function rest(on) { paused = on; $('rest').hidden = !on; keys.clear(); letGo(); 
 function leave() { started = false; document.body.classList.remove('playing'); restart(); camera.clearViewOffset(); camera.near = 0.2; audio.quiet(); }
 const openMenu = m => { leave(); menu.open(m); audio.start(); };
 const goTo = i => { if (i === stageNo) return start(); document.body.classList.add('leaving'); location.search = `?stage=${i + 1}&go`; };
-const menu = createMenu({ save, stageNo, hdr, phone, start: goTo, home: leave, bought: () => audio.arrive() });
+const menu = createMenu({ save, stageNo, hdr, phone: lite, start: goTo, home: leave, bought: () => audio.arrive() });
 const minimap = createMinimap($('minimap'));
 $('open-map').onclick = $('menu').onclick = $('card-map').onclick = () => openMenu('map');
 $('again').onclick = $('retry').onclick = restart; $('pause').onclick = () => rest(true); $('resume').onclick = () => rest(false); $('how').onclick = () => guide(true); $('guide-ok').onclick = () => guide(false); $('next').onclick = () => goTo(stageNo + 1);
@@ -401,7 +401,7 @@ function draw() {
 }
 if (import.meta.env.DEV) $('debug').hidden = false; // 개발 서버에서는 프레임 표시를 켜 둔다. F1로 끄고 켠다
 // 느린 기기에서는 해상도를 단계적으로 낮춘다
-const adapt = createAdapt(() => renderer.getPixelRatio(), r => { renderer.setPixelRatio(r); resize(); }, phone ? low ? { ...PHONE, min: 0.75 } : PHONE : undefined, () => { if (phone && !low) localStorage.setItem('kkulsong-light', '1'); }); // 해상도를 끝까지 낮춰도 느린 휴대폰은 다음 코스부터 가벼운 화질로 연다
+const adapt = createAdapt(() => renderer.getPixelRatio(), r => { renderer.setPixelRatio(r); resize(); }, phone ? low ? { ...PHONE, min: 0.75 } : PHONE : lite ? LAPTOP : undefined, () => { if (!menu.mode) stepDown(tier, localStorage); }); // 해상도를 끝까지 낮춰도 느리면 다음 코스부터 한 단계 낮은 화질로 연다
 function frame(now) {
   requestAnimationFrame(frame); const raw = (now - last) / 1000; last = now;
   frames++; fpsT += raw; // 해상도를 바꾸면 캔버스가 비워진다. 그린 뒤에 바꾸면 초록 배경이 비치므로 꼭 그리기 전에 바꾼다

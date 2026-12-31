@@ -3,7 +3,7 @@ import { CARGO_R, CARGO_NAME, STAGES } from './stages.js';
 import assert from 'node:assert';
 import { downhillHint, waterSpotHint, lowWaterHint, stageHint, plotHint } from './hints.js';
 import { createSim, autopilot, TUNE } from './sim.js';
-import { createAdapt, PHONE, weakGpu } from './adapt.js';
+import { createAdapt, PHONE, pickTier, stepDown, tierOf } from './adapt.js';
 import { newSave, load, nextStage, pickCar, buyOption, specOf, reward, record, lockedBy, isOpen, starsOf, carFor, STAGE_RATE, CARS } from './garage.js';
 import { height, moverAt, surfaceAt, pathX, pathYaw, setStage, inCanal, STAGE, WATER_Y, passGrade, downhillAt, partsAt, jumpAt, leveeOff, bridgeSway, fogAt, bypassX, bypassDist, dropAt, pools } from './track.js';
 const DT = 1 / 120;
@@ -160,7 +160,14 @@ for (let i = 0; i < 200; i++) capped(30, false);
 assert.equal(ratio, 2);
 ratio = 2; const hand = createAdapt(() => ratio, r => { ratio = r; }, PHONE); for (let i = 0; i < 6; i++) hand(30); assert.equal(ratio, 2, '휴대폰: 막 열었을 때는 기다린다'); hand(60); for (let i = 0; i < 3; i++) hand(52); assert.equal(ratio, 1.7, '휴대폰: 60프레임이 깨지면 바로 조금 낮춘다');
 let light = 0; ratio = 1.1; const aged = createAdapt(() => ratio, r => { ratio = r; }, PHONE, () => { light++; }); for (let i = 0; i < 9; i++) aged(55); assert.equal(light, 0, '50을 넘으면 느린 폰으로 보지 않는다'); for (let i = 0; i < 9; i++) aged(35); assert(light > 0, '끝까지 낮춰도 느리면 느린 폰이다');
-for (const [name, weak] of [['Mali-G76', 1], ['Mali-G57 MC2', 1], ['Mali-T880', 1], ['Adreno (TM) 540', 1], ['Adreno (TM) 830', 0], ['Adreno (TM) 660', 0], ['Mali-G78', 0], ['Mali-G615 MC2', 0], ['Mali-G715', 0], ['Apple GPU', 0], ['ANGLE (Samsung Xclipse 940)', 0], ['', 0]]) assert.equal(!!weakGpu(name), !!weak, name);
+for (const [fps, down] of [[24, 1], [30, 0]]) { light = 0; ratio = 2; const flat = createAdapt(() => ratio, r => { ratio = r; }, undefined, () => { light++; }); for (let i = 0; i < 200; i++) flat(fps); assert.deepEqual([light, ratio], [down, 2], '해상도를 낮춰도 그대로면 되돌리고 화질을 낮춘다. 절전 30fps는 그대로 둔다'); }
+const ANGLE = n => `ANGLE (${n} Direct3D11 vs_5_0 ps_5_0, D3D11)`;
+for (const [name, tier, phone] of [['Mali-G76', 'low', 1], ['Mali-G57 MC2', 'low', 1], ['Mali-T880', 'low', 1], ['Adreno (TM) 540', 'low', 1], ['Adreno (TM) 830', 'mid', 1], ['Mali-G78', 'mid', 1], ['Mali-G715', 'mid', 1], ['Apple GPU', 'mid', 1], ['ANGLE (Samsung Xclipse 940)', 'mid', 1], ['', 'mid', 1],
+  [ANGLE('NVIDIA, NVIDIA GeForce RTX 3070 Ti (0x00002482)'), 'high'], [ANGLE('Intel, Intel(R) UHD Graphics 630 (0x00003E92)'), 'low'], [ANGLE('Intel, Intel(R) HD Graphics 520 (0x00001916)'), 'low'], [ANGLE('Intel, Intel(R) Iris(R) Plus Graphics (0x00008A52)'), 'low'], [ANGLE('Intel, Intel(R) Iris(R) Xe Graphics (0x00009A49)'), 'mid'], [ANGLE('Intel, Intel(R) Arc(TM) Graphics (0x00007D55)'), 'mid'], [ANGLE('Intel, Intel(R) Arc(TM) 140V GPU (16GB) (0x000064A0)'), 'mid'], [ANGLE('Intel, Intel(R) Arc(TM) A770 Graphics (0x000056A0)'), 'high'], [ANGLE('Intel, Intel(R) Arc(TM) B580 Graphics (0x0000E20B)'), 'high'],
+  [ANGLE('AMD, AMD Radeon(TM) Graphics (0x00001638)'), 'mid'], [ANGLE('AMD, AMD Radeon 780M Graphics (0x000015BF)'), 'mid'], [ANGLE('AMD, AMD Radeon(TM) Vega 8 Graphics (0x000015D8)'), 'mid'], [ANGLE('AMD, AMD Radeon RX 7600 (0x00007480)'), 'high'], ['ANGLE (Apple, ANGLE Metal Renderer: Apple M2, Unspecified Version)', 'mid'], ['ANGLE (Apple, ANGLE Metal Renderer: Apple M3 Max, Unspecified Version)', 'high'], ['ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero)))', 'low'], ['', 'high']]) assert.equal(tierOf(name, !!phone), tier, name);
+{ const box = {}, store = { getItem: k => box[k] ?? null, setItem: (k, v) => { box[k] = v; } }, pick = (q, phone, name, now) => pickTier(q, phone, () => name, store, now);
+  assert.equal(pick(null, false, 'NVIDIA', 1), 'high'); stepDown('high', store, 1); assert.equal(pick(null, false, 'NVIDIA', 2), 'mid', '느렸던 PC는 한 단계 낮춘다'); assert.equal(pick('high', false, 'NVIDIA', 2), 'high', '직접 고르면 따른다'); assert.equal(pick('high', true, 'Mali-G76', 2), 'mid');
+  assert.equal(pick(null, false, 'Intel UHD', 2), 'low', '기억이 더 높은 화질로 올리지는 않는다'); stepDown('mid', store, 1); assert.equal(pick(null, true, '', 2), 'low'); assert.equal(pick(null, false, 'NVIDIA', 7e8), 'high', '일주일 뒤에는 다시 살핀다'); box['kkulsong-light'] = '1'; assert.equal(pick(null, true, '', 2), 'mid'); }
 ratio = 2; const bound = createAdapt(() => ratio, r => { ratio = r; });
 for (let i = 0; i < 200; i++) bound(60 / (ratio * ratio), false);
 assert(ratio < 1.3);
