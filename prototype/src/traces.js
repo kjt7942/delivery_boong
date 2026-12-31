@@ -106,10 +106,11 @@ function sprayer(scene, N, sunColor) {
 // 바퀴에 밟히면 납작해지고, 빠르게 지나가면 바람에 떠올라 뒤집히며 내려앉는다
 const M = new THREE.Matrix4(), Q = new THREE.Quaternion(), Q2 = new THREE.Quaternion(), A = new THREE.Vector3(), B = new THREE.Vector3(), UP = new THREE.Vector3(0, 1, 0), C = new THREE.Color();
 const slope = (x, z, out) => out.set(height(x - 0.2, z) - height(x + 0.2, z), 0.4, height(x, z - 0.2) - height(x, z + 0.2)).normalize();
-export function leafLitter(scene, geos, mat, list, wet) { // wet: 비에 젖은 잎은 바닥에 붙어 날리지 않는다
+export function leafLitter(scene, geos, mat, list, wet, lands, far) { // lands, far: 구간으로 나눠 먼 잎을 가벼운 모양으로 그린다(world.js)
+  // wet: 비에 젖은 잎은 바닥에 붙어 날리지 않는다
   const leaves = list.map((m, i) => { const p = new THREE.Vector3(), q = new THREE.Quaternion(), s = new THREE.Vector3(); m.matrix.decompose(p, q, s); return { home: { p: p.clone(), q: q.clone(), s: s.x }, p, q, s: s.x, flat: 0, press: 0, air: false, v: new THREE.Vector3(), spin: new THREE.Vector3(), color: m.color, wait: 0 }; });
-  const meshes = geos.map((g, k) => { const own = leaves.filter((_, i) => i % geos.length === k), m = new THREE.InstancedMesh(g, mat, own.length); own.forEach((l, i) => { l.mesh = m; l.i = i; m.setColorAt(i, l.color); }); m.receiveShadow = m.castShadow = true; m.frustumCulled = false; m.layers.set(1); m.instanceMatrix.setUsage(THREE.DynamicDrawUsage); scene.add(m); return m; });
-  const put = l => { M.compose(l.p, l.q, B.set(l.s, l.s * (1 - 0.86 * l.flat), l.s)); l.mesh.setMatrixAt(l.i, M); l.mesh.instanceMatrix.needsUpdate = true; }; leaves.forEach(put);
+  const L = 16, part = l => lands ? Math.floor(l.p.z / L) : 0, sort = k => leaves.filter((_, i) => i % geos.length === k); geos.forEach((g, k) => new Set(sort(k).map(part)).forEach(z => { const own = sort(k).filter(l => part(l) === z), m = new THREE.InstancedMesh(g, mat, own.length); own.forEach((l, i) => { l.mesh = m; l.i = i; m.setColorAt(i, l.color); }); m.receiveShadow = m.castShadow = true; m.frustumCulled = false; m.layers.set(1); m.instanceMatrix.setUsage(THREE.DynamicDrawUsage); scene.add(m); if (lands) lands.push({ m, a: z * L, b: (z + 1) * L, reach: 120, geos: [g, ...far[k]], at: [6, 26, 56, Infinity] }); }));
+  const put = l => { M.compose(l.p, l.q, B.set(l.s, l.s * (1 - 0.86 * l.flat), l.s)); l.mesh.setMatrixAt(l.i, M); l.mesh.instanceMatrix.needsUpdate = true; }; leaves.forEach(put); if (lands) for (const m of new Set(leaves.map(l => l.mesh))) { m.computeBoundingSphere(); m.boundingSphere.radius += 6; m.frustumCulled = true; } // 6: 바람에 날려 가는 거리
   const near = leaves.filter(l => Math.abs(l.p.x - pathX(-l.p.z)) < 5.5), stain = (l, k) => { l.mesh.setColorAt(l.i, C.copy(l.color).multiplyScalar(k)); l.mesh.instanceColor.needsUpdate = true; };
   return {
     reset() { for (const l of near) { l.p.copy(l.home.p); l.q.copy(l.home.q); l.flat = l.press = l.wait = 0; l.air = false; stain(l, 1); put(l); } },

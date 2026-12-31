@@ -1,13 +1,15 @@
 // 거울 반사 물: 주변 풍경을 실제로 비추고, 물가로 갈수록 투명해진다
 import * as THREE from 'three';
 import { DEPTH } from './winter.js';
+import { MIRROR } from './crowd.js';
 import { Reflector } from 'three/addons/objects/Reflector.js';
 import { base, ground, pathX, STAGE } from './track.js';
 import { RINGS } from './rain.js';
 import { SPRING } from './spa.js';
 import { BANK, bankGlsl } from './fogbank.js';
+import { clearWater } from './hdwater.js';
 
-export function createWater(scene, camera, uTime, sunDir, theme, low, touch, tread) { // tread: 언 물 위에 바퀴 자국을 찍는 것
+export function createWater(scene, camera, uTime, sunDir, theme, low, touch, clear, tread) { // clear: ?look=water 시험판의 맑은 물. // tread: 언 물 위에 바퀴 자국을 찍는 것
   const N = 256, data = new Uint8Array(N * N * 4), waves = [];
   let s = 11; const rnd = () => (s = (s * 16807) % 2147483647) / 2147483647;
   for (let i = 0; i < 18; i++) waves.push([Math.round(rnd() * 20 - 10), Math.round(rnd() * 20 - 10), rnd() * 6.28]); // 정수 주파수라 이음매가 없다
@@ -107,7 +109,8 @@ export function createWater(scene, camera, uTime, sunDir, theme, low, touch, tre
             #include <tonemapping_fragment>
             #include <colorspace_fragment>
           }` } });
-      const get = m.getReflectionCamera; m.getReflectionCamera = c => { const r = get.call(m, c); r.layers.set(0); return r; };
+      if (clear) m.material.fragmentShader = clearWater(m.material.fragmentShader);
+      const get = m.getReflectionCamera; m.getReflectionCamera = c => { const r = get.call(m, c); r.layers.set(0); r.layers.enable(MIRROR); return r; };
       // 멀리 있는 물은 비춘 그림을 그대로 두고, 휴대폰은 두 프레임에 한 번만 다시 비춘다
       const reflect = m.onBeforeRender; let drawn = 0;
       m.onBeforeRender = (...a) => { if (a[2] !== camera) return; if (drawn++ && (!m.userData.near || (touch && drawn % 2))) return; reflect.apply(m, a); }; // 풀, 돌 같은 작은 것은 비추지 않는다

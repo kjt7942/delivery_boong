@@ -120,7 +120,8 @@ class FinishPass extends Pass {
     this.mat = new THREE.ShaderMaterial({
       uniforms: { tC: { value: null }, px: { value: new THREE.Vector2() }, sat: { value: sat } }, vertexShader: VERT, depthTest: false, depthWrite: false,
       fragmentShader: `uniform sampler2D tC; uniform vec2 px; uniform float sat; varying vec2 vUv;
-        vec3 T(vec2 o){ return sqrt(toneMapping(max(texture2D(tC,vUv+o*px).rgb,vec3(0.)))); }
+        // 아주 밝은 곳만 눌러 볕 받은 흰 차의 로고와 형태를 살린다. 어두운 곳과 중간 색은 그대로다
+        vec3 T(vec2 o){ vec3 c=max(texture2D(tC,vUv+o*px).rgb,vec3(0.)); float l=max(c.r,max(c.g,c.b)), e=max(l-.8,0.); c*=(l-e+e/(1.+e*.7))/max(l,1e-4); return sqrt(toneMapping(c)); }
         void main(){
           vec3 c=T(vec2(0.)), n=T(vec2(0.,1.)), s=T(vec2(0.,-1.)), e=T(vec2(1.,0.)), w=T(vec2(-1.,0.));
           vec3 lo=min(c,min(min(n,s),min(e,w))), hi=max(c,max(max(n,s),max(e,w)));
@@ -143,6 +144,6 @@ export function createPost(renderer, scene, camera, sunDir, sunColor, { touch = 
   const target = new THREE.WebGLRenderTarget(size.x, size.y, { type: THREE.HalfFloatType, depthBuffer: false });
   const composer = new EffectComposer(renderer, target), light = new LightPass(scene, camera, sunDir, sunColor, touch, ray, soft), lens = new LensPass(camera, light, soft);
   composer.addPass(light); composer.addPass(lens);
-  composer.addPass(new UnrealBloomPass(new THREE.Vector2(size.x / 2, size.y / 2), 0.2, 0.6, 0.95)); composer.addPass(new FinishPass(sat));
+  composer.addPass(new UnrealBloomPass(new THREE.Vector2(size.x / 2, size.y / 2), 0.09, 0.6, 0.95)); composer.addPass(new FinishPass(sat));
   return { render: () => composer.render(), passes: composer.passes, lens: lens.mat.uniforms, light, resize: (w, h) => { composer.setPixelRatio(renderer.getPixelRatio()); composer.setSize(w, h); } };
 }

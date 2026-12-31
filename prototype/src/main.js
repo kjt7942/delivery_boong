@@ -18,7 +18,7 @@ import { createPost } from './post.js';
 import { lightShaft } from './shaft.js';
 import { drawOrder } from './pack.js';
 import { createAudio } from './audio.js';
-import { createAdapt, PHONE } from './adapt.js';
+import { createAdapt, gpuName, PHONE, weakGpu } from './adapt.js';
 import { CARS, load, nextStage, store, specOf, lookOf, reward, record, starsOf } from './garage.js';
 import { stageHint, downhillHint, rushHint, waterSpotHint, lowWaterHint } from './hints.js';
 import { createMenu, $, el, won, stars } from './menu.js';
@@ -26,13 +26,16 @@ import { createMinimap } from './minimap.js';
 import { BOLT, createStorm } from './storm.js';
 import { fogBank } from './fogbank.js';
 import { preload, uploadTextures } from './tex.js';
+import { preloadHd } from './hdground.js';
 import { GEARS, REACH, STOP, WHEEL, coast, notch, stickInput, wheelInput } from './stick.js';
 
 const params = new URLSearchParams(location.search), BASE = import.meta.env.BASE_URL;
 const save = load(localStorage);
 if (import.meta.env.DEV) { save.free = true; save.cars = Object.keys(CARS); save.money = Math.max(save.money, 99999); } // 개발 서버에서만 모든 차와 코스를 연다. 배포판에는 들어가지 않는다
 const stageNo = clamp((parseInt(params.get('stage')) || nextStage(save, STAGES.length) + 1) - 1, 0, STAGES.length - 1); setStage(stageNo); preload(stageNo);
-const theme = THEMES[STAGE.mood ?? STAGE.theme] ?? THEMES.dawn, low = params.get('q') === 'low', auto = params.has('auto'), phone = matchMedia('(pointer: coarse)').matches;
+const theme = THEMES[STAGE.mood ?? STAGE.theme] ?? THEMES.dawn, auto = params.has('auto'), phone = matchMedia('(pointer: coarse)').matches, q = params.get('q');
+const low = q === 'low' || (phone && q !== 'high' && (localStorage.getItem('kkulsong-light') === '1' || weakGpu(gpuName()))); // 느린 휴대폰은 가벼운 화질로 연다. ?q=high면 늘 보통 화질
+const hd = stageNo === 0 && !low ? new Set((params.get('look') ?? '').split(/[ ,]+/)) : null; if (hd && !hd.has('plain')) { hd.add('ground'); preloadHd(); } // 1코스: 스캔한 흙길과 돌(ground)이 기본이고 ?look=plain이면 예전 흙길. water는 맑은 물과 햇빛 그물 시험판
 
 // 빛이 닿지 않는 화소(전조등 밖, 완전히 그늘진 곳)는 그 빛의 반사를 셈하지 않는다. 더해질 값이 0이라 그림은 같다
 THREE.ShaderChunk.lights_fragment_begin = THREE.ShaderChunk.lights_fragment_begin.replaceAll('RE_Direct( directLight,', 'if ( directLight.color != vec3( 0. ) ) RE_Direct( directLight,');
@@ -119,7 +122,7 @@ if ((theme.rain || theme.dew || theme.snow || theme.heap) && theme.thru) { // �
   dome.add(sky, soil); scene.environment = pm.fromScene(dome, 0.02, 0.1, 400).texture; pm.dispose(); scene.add(sky);
 }
 await new Promise(r => { setTimeout(r); }); // 그림 요청은 이 틈에 나간다. 없으면 세상을 다 만들 때까지 밀린다
-const world = await buildWorld(scene, camera, sunDir, theme, low, phone), sim = createSim(specOf(save)), audio = createAudio();
+const world = await buildWorld(scene, camera, sunDir, theme, low, phone, hd, stageNo === 0 && params.get('trim') !== '0'), sim = createSim(specOf(save)), audio = createAudio();
 const ready = new Set(scene.children), tickMovers = buildMovers(scene, world.crops), tickPaddies = buildPaddies(scene, phone, theme);
 if (theme.snow) for (const o of scene.children) if (!ready.has(o)) snowCover(o); // 나중에 놓은 표지판, 채소, 논둑에도 눈이 쌓인다
 const toy = !!theme.soft && !low; // 1코스: 차를 손때 묻은 장난감처럼 칠한다
@@ -398,7 +401,7 @@ function draw() {
 }
 if (import.meta.env.DEV) $('debug').hidden = false; // 개발 서버에서는 프레임 표시를 켜 둔다. F1로 끄고 켠다
 // 느린 기기에서는 해상도를 단계적으로 낮춘다
-const adapt = createAdapt(() => renderer.getPixelRatio(), r => { renderer.setPixelRatio(r); resize(); }, phone && !low ? PHONE : undefined);
+const adapt = createAdapt(() => renderer.getPixelRatio(), r => { renderer.setPixelRatio(r); resize(); }, phone ? low ? { ...PHONE, min: 0.75 } : PHONE : undefined, () => { if (phone && !low) localStorage.setItem('kkulsong-light', '1'); }); // 해상도를 끝까지 낮춰도 느린 휴대폰은 다음 코스부터 가벼운 화질로 연다
 function frame(now) {
   requestAnimationFrame(frame); const raw = (now - last) / 1000; last = now;
   frames++; fpsT += raw; // 해상도를 바꾸면 캔버스가 비워진다. 그린 뒤에 바꾸면 초록 배경이 비치므로 꼭 그리기 전에 바꾼다
