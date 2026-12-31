@@ -33,10 +33,11 @@ import { GEARS, REACH, STOP, WHEEL, coast, notch, stickInput, wheelInput } from 
 const params = new URLSearchParams(location.search), BASE = import.meta.env.BASE_URL;
 const save = load(localStorage);
 if (import.meta.env.DEV) { save.free = true; save.cars = Object.keys(CARS); save.money = Math.max(save.money, 99999); } // 개발 서버에서만 모든 차와 코스를 연다. 배포판에는 들어가지 않는다
-const stageNo = clamp((parseInt(params.get('stage')) || nextStage(save, STAGES.length) + 1) - 1, 0, STAGES.length - 1); setStage(stageNo); preload(stageNo);
+const stageNo = clamp((parseInt(params.get('stage')) || nextStage(save, STAGES.length) + 1) - 1, 0, STAGES.length - 1); setStage(stageNo);
 const theme = THEMES[STAGE.mood ?? STAGE.theme] ?? THEMES.dawn, auto = params.has('auto'), phone = matchMedia('(pointer: coarse)').matches, q = params.get('q');
 const tier = pickTier(q, phone, gpuName, localStorage), low = tier === 'low', lite = tier !== 'high'; // 화질 세 단계(adapt.js). ?q=high, mid, low로 직접 고른다. phone은 조작 방식, lite는 화질이다
-const hd = stageNo === 0 && !low ? new Set((params.get('look') ?? '').split(/[ ,]+/)) : null; if (hd && !hd.has('plain')) { hd.add('ground'); preloadHd(); } // 1코스: 스캔한 흙길과 돌(ground)이 기본이고 ?look=plain이면 예전 흙길. water는 맑은 물과 햇빛 그물 시험판
+const dirt = !['rain', 'dew', 'snow', 'autumn'].some(k => theme[k]); // 마른 흙길 코스. 젖은 길, 눈길, 낙엽길은 땅의 결이 달라 예전 흙길을 쓴다
+const hd = dirt && !low ? new Set((params.get('look') ?? '').split(/[ ,]+/)) : null; if (hd && !hd.has('plain')) { hd.add('ground'); preloadHd(); } preload(stageNo, hd?.has('ground')); if (stageNo) hd?.delete('water'); // 스캔한 흙길과 돌(ground)이 기본이고 ?look=plain이면 예전 흙길. water는 맑은 물과 햇빛 그물 시험판(1코스만)
 
 // 빛이 닿지 않는 화소(전조등 밖, 완전히 그늘진 곳)는 그 빛의 반사를 셈하지 않는다. 더해질 값이 0이라 그림은 같다
 THREE.ShaderChunk.lights_fragment_begin = THREE.ShaderChunk.lights_fragment_begin.replaceAll('RE_Direct( directLight,', 'if ( directLight.color != vec3( 0. ) ) RE_Direct( directLight,');
@@ -124,7 +125,7 @@ if ((theme.rain || theme.dew || theme.snow || theme.heap) && theme.thru) { // �
 }
 await new Promise(r => { setTimeout(r); }); // 그림 요청은 이 틈에 나간다. 없으면 세상을 다 만들 때까지 밀린다
 const world = await buildWorld(scene, camera, sunDir, theme, low, lite, hd, params.get('trim') !== '0'), sim = createSim(specOf(save)), audio = createAudio();
-const ready = new Set(scene.children), tickMovers = buildMovers(scene, world.crops), tickPaddies = buildPaddies(scene, lite, theme);
+const ready = new Set(scene.children), tickMovers = buildMovers(scene, world.crops, world.distant), tickPaddies = buildPaddies(scene, lite, theme);
 if (theme.snow) for (const o of scene.children) if (!ready.has(o)) snowCover(o); // 나중에 놓은 표지판, 채소, 논둑에도 눈이 쌓인다
 const toy = !!theme.soft && !low; // 1코스: 차를 손때 묻은 장난감처럼 칠한다
 const still = theme.thru && stillShadows(renderer, sun, sunDir), lean = () => [truck.root, ...truck.cargo].forEach(o => { leanShadows(o); if (still) sortCasters(o); }); // 1코스: 움직이지 않는 그림자는 저장해 두고 쓴다

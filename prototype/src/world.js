@@ -50,9 +50,11 @@ const mat4 = (x, y, z, rx, ry, rz, sx, sy = sx, sz = sx) =>
 const culls = [], lands = [], GRASS = { value: 48 }; // 풀이 보이는 거리. 끝에서는 작아지며 사라진다
 let FAR_LOD = 30; // 1칸은 약 4cm. 이만큼(120cm) 멀면 초점이 충분히 풀려 가벼운 모양으로 바꾼다. PC는 buildWorld에서 늘린다
 const CHUNK = 48; // 코스 방향(z) 구간 길이. 구간별 메시라 화면·그림자·반사 밖은 그리지 않는다
-export function instanced(scene, geo, mat, mats, { cast = true, receive = true, tint, lod, small = false, mirror = !small, crisp = FAR_LOD, far = small ? Math.max(72, GRASS.value) : 170, steps, solid } = {}) {
+// 정해진 자리(z)에서 움직이는 큰 것: 멀리서는 면을 줄인다. 같은 모양은 한 번만 줄인다
+const slimmed = new WeakMap(), distant = (root, z) => { if (TRIM) root.traverse(m => { const g = m.geometry; if (!m.isMesh || !(g.index?.count > 9000)) return; if (!slimmed.has(g)) slimmed.set(g, [g, thin(g, 0.3), thin(g, 0.1)]); lands.push({ m, b: z, geos: slimmed.get(g), at: [26, 60, Infinity] }); }); };
+export function instanced(scene, geo, mat, mats, { cast = true, receive = true, tint, lod, small = false, mirror = !small, crisp = FAR_LOD, far = small ? Math.max(72, GRASS.value) : 170, steps, solid, grade } = {}) {
   if (TRIM && solid && mats.length > 3) steps = [0.4, 0.18, 0.07].map(k => thin(geo, Math.max(k, 60 / (geo.index.count / 3)))); // solid: 속이 찬 것(열매, 돌, 줄기)은 면만 줄여도 모양이 남는다
-  if (TRIM && steps) return mats.length && crowd(scene, (FINE ? [geo, ...steps] : LIGHT ? [geo, steps[1], steps[1], steps[2]] : [geo, geo, steps[1], steps[2]]).map(g => g && tight(g)), mat, mats, { cast, receive, tint, mirror, far }); // steps: 멀수록 가벼운 모양 셋
+  if (TRIM && steps) return mats.length && crowd(scene, (FINE ? [geo, ...steps] : LIGHT ? [geo, steps[1], steps[1], steps[2]] : [geo, geo, steps[1], steps[2]]).map(g => g && tight(g)), mat, mats, { cast, receive, tint, mirror, far, grade }); // steps: 멀수록 가벼운 모양 셋
   const chunks = new Map(), c = new THREE.Color(); geo = tight(geo);
   // 삼각형이 적은 묶음은 나눠 봐야 드로콜만 늘어서 통째로 둔다
   const size = (geo.index?.count ?? geo.attributes.position.count) / 3 * mats.length > 20000 ? (small ? CHUNK / 2 : CHUNK) : Infinity;
@@ -165,7 +167,7 @@ export async function buildWorld(scene, camera, sun, theme, low, touch, hd, trim
   leanShadows(scene, culls.map(c => c.lod).filter(Boolean));
   const sky = air(scene, theme), rain = theme.rain ? (RAIN ? downpour(scene) : rainfall(scene)) : theme.dark ? snowglow(scene) : theme.snow ? snowfall(scene, theme.blizzard) : null, drift = WET && !RAIN ? afloat(scene) : AUTUMN && falling(scene); if (lamps) { const tick = sky.tick; sky.tick = t => { tick(t); lamps(t, camera.position.z); }; }
   const pack = packer(camera), cull = z => { let seen = 0; for (const c of culls) { c.m.visible = c.a - z < 20 && z - c.b < c.far; const soft = z - c.b > FAR_LOD; if (c.lod) c.m.geometry = z - c.b > c.crisp ? c.lod : c.geo; if (c.cast) c.m.castShadow = !soft; seen = (seen * 31 + (c.m.visible ? 1 : 0) + (soft ? 2 : 0) + (z - c.b > c.crisp ? 4 : 0)) | 0; } pack(culls); for (const l of lands) { const d = z - l.b; if (l.reach) l.m.visible = l.a - z < 20 && d < l.reach; l.m.geometry = l.geos[l.at.findIndex(q => d < q)]; } return TRIM ? seen * 31 + herd(camera, sun) | 0 : seen; }; // 지나온 곳과 너무 먼 곳은 그리지 않는다
-  return { crops: crops.on && crops, water, cull, house: home, tracks, leaves: litterBox, farmTick(t, z) { bridgeTick(t); hazardTick(t, z); }, air: rain ? { tick: (t, gust, z) => { sky.tick(t); rain.value = gust; rain.tick?.(t, z); } } : drift ? { tick: (t, _, z) => { sky.tick(t); drift(t, z); } } : sky };
+  return { crops: crops.on && crops, distant, water, cull, house: home, tracks, leaves: litterBox, farmTick(t, z) { bridgeTick(t); hazardTick(t, z); }, air: rain ? { tick: (t, gust, z) => { sky.tick(t); rain.value = gust; rain.tick?.(t, z); } } : drift ? { tick: (t, _, z) => { sky.tick(t); drift(t, z); } } : sky };
 }
 
 // 널다리: 상판 널, 받침 들보, 대나무 말뚝과 새끼줄
@@ -215,13 +217,13 @@ function bridges(scene) {
   }
   if (THRU) { // 비바람에 바랜 널, 대나무 말뚝, 꼬인 새끼줄
     const twine = ropeMat(), wood = deckWood(), log = boardMat(0x6b5238), post = new THREE.CylinderGeometry(1, 1, 1, 12), white = new Float32Array(post.attributes.position.count * 3).fill(1); post.setAttribute('color', new THREE.BufferAttribute(white, 3));
-    for (let v = 0; v < 3; v++) instanced(scene, bridgeBoard(v + 1, FINE), wood, boards.filter((_, i) => i % 3 === v), { lod: FINE && bridgeBoard(v + 1, false), tint: (k, i) => k.setHSL(0.08 + 0.03 * noise(i * 1.3, v), 0.16, 0.66 + 0.30 * noise(i * 0.9 + v, 3)) });
-    instanced(scene, bamboo(FINE), new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.5 }), poles, { tint: (k, i) => k.setHSL(0.11 + 0.05 * noise(i * 0.8, 1), 0.3, 0.72 + 0.2 * noise(i * 1.7, 4)) });
-    instanced(scene, ropeKnot(FINE), twine, knots); instanced(scene, post, log, beams);
+    for (let v = 0; v < 3; v++) instanced(scene, bridgeBoard(v + 1, FINE), wood, boards.filter((_, i) => i % 3 === v), { solid: true, lod: FINE && bridgeBoard(v + 1, false), tint: (k, i) => k.setHSL(0.08 + 0.03 * noise(i * 1.3, v), 0.16, 0.66 + 0.30 * noise(i * 0.9 + v, 3)) });
+    instanced(scene, bamboo(FINE), new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.5 }), poles, { solid: true, tint: (k, i) => k.setHSL(0.11 + 0.05 * noise(i * 0.8, 1), 0.3, 0.72 + 0.2 * noise(i * 1.7, 4)) });
+    instanced(scene, ropeKnot(FINE), twine, knots, { solid: true }); instanced(scene, post, log, beams);
     if (lines.length) { const m = new THREE.Mesh(mergeGeometries(lines), twine); m.castShadow = m.receiveShadow = true; m.userData.still = true; scene.add(m); }
     if (slung.length) {
       const bend = sh => { sh.uniforms.uSwing = uSwing; sh.vertexShader = 'attribute vec3 swing; uniform float uSwing;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n { float a = .12*swing.z*uSwing, c = cos(a), s = sin(a); transformed.xy = swing.xy + mat2(c, s, -s, c)*(transformed.xy - swing.xy); }'); };
-      const cord = twine.clone(); cord.onBeforeCompile = bend; const m = new THREE.Mesh(mergeGeometries(slung), cord); m.castShadow = m.receiveShadow = true; m.customDepthMaterial = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking }); m.customDepthMaterial.onBeforeCompile = bend; scene.add(m);
+      const cord = twine.clone(); cord.onBeforeCompile = bend; const m = new THREE.Mesh(mergeGeometries(slung), cord); m.castShadow = m.receiveShadow = true; m.customDepthMaterial = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking }); m.customDepthMaterial.onBeforeCompile = bend; scene.add(m); if (TRIM) { const pale = new THREE.Mesh(thin(m.geometry, 0.3), cord); m.layers.set(1); pale.layers.set(MIRROR); scene.add(pale); }
       instanced(scene, timber(1, 2, 2, 3, FINE), farmWood(), pillars);
     }
     if (!moving.length) return () => {};
@@ -308,7 +310,7 @@ function farmHazards(scene) {
     }
     if (o.kind === 'duck') {
       if (THRU) {
-        const family = [0, 1, 2, 3].map(i => { const d = duck(i > 0, FINE); scene.add(d.g); d.g.scale.setScalar(i ? 0.6 : 1); return d; }), yaw = pathYaw(o.s), sy = Math.sin(yaw), cy = Math.cos(yaw);
+        const family = [0, 1, 2, 3].map(i => { const d = duck(i > 0, FINE); scene.add(d.g); distant(d.g, -o.s); d.g.scale.setScalar(i ? 0.6 : 1); return d; }), yaw = pathYaw(o.s), sy = Math.sin(yaw), cy = Math.cos(yaw);
         return t => partsAt(o, t).forEach((p, i) => { // 새끼는 보폭이 짧아 발을 더 자주 놀린다
           const { g, walk } = family[i], gap = i ? 0.2 : 0.34, y = ground(p.x, p.z); g.visible = p.k > 0.02; if (!g.visible) return;
           g.position.set(p.x, y - 0.012, p.z); g.rotation.set(0, yaw, Math.atan2(ground(p.x + cy * gap, p.z - sy * gap) - ground(p.x - cy * gap, p.z + sy * gap), gap * 2)); walk(t * (i ? 15 : 10) + i * 1.7);
@@ -374,7 +376,8 @@ function litter(scene, k0 = 1) {
     for (let i = 0; i < 110; i++) { const at = 1 + r() * (GOAL_S - 4), d = (r() + r() - 1) * 2.3, x = pathX(at) + d, z = -at, k = 0.2 + r() * 0.26, e = [r() * 0.3 - 0.15, r() * 6.3, r() * 0.3 - 0.15]; if (surfaceAt(x, z) !== 'water' && height(x, z) > WATER_Y + 0.05) fallen.push(lay(mat4(x, height(x, z) + 0.03, z, ...e, k))); }
     const file = KAKI ? 'crop' : AUTUMN ? 'autumn' : 'veg'; atlas[file] ??= { map: tex(`${file}.webp`, true), normalMap: tex(`${file}_n.webp`) };
     const skin = plantMat({ ...atlas[file], sway: 0, light: thruLight('', 1), uTime, uFar: GRASS, fade: true, wet: WET }); if (SNOW) skin.userData.snow = 'smoothstep(.55,1.,sUp)*.46'; // 잎 무늬가 비치게 살짝만 덮인다
-    litterBox = leafLitter(scene, AUTUMN ? fallenLeaves(FINE, STAGE.theme === 'oak', MAPLE, KAKI) : deadLeaves(FINE), skin, fallen.map((matrix, i) => ({ matrix, color: leafTint(i) })), WET, TRIM && !AUTUMN && lands, TRIM && !AUTUMN && farDead());
+    const carpet = cells => fallenLeaves(FINE, STAGE.theme === 'oak', MAPLE, KAKI, cells), sets = AUTUMN && TRIM && [[8, 5], [6, 4], [3, 2]].map(carpet), far = sets && sets[0].map((_, k) => sets.map(g => g[k]));
+    litterBox = leafLitter(scene, AUTUMN ? carpet() : deadLeaves(FINE), skin, fallen.map((matrix, i) => ({ matrix, color: leafTint(i) })), WET, TRIM && lands, TRIM && (AUTUMN ? far : farDead()));
   }
   else instanced(scene, leaf, leafy(mat, 0, new THREE.Vector3(0, 1, 0)), leaves, { small: true, tint: (k, i) => k.setHSL(0.05 + 0.07 * noise(i * 1.7, 4), 0.6, 0.24 + 0.2 * noise(i * 0.8, 9)) });
   const twig = mergeGeometries([new THREE.CylinderGeometry(0.03, 0.05, 1.6, 6).rotateZ(1.5), new THREE.CylinderGeometry(0.015, 0.03, 0.7, 5).rotateZ(0.8).translate(0.35, 0.16, 0.05), new THREE.CylinderGeometry(0.012, 0.025, 0.5, 5).rotateX(1.1).translate(-0.3, 0.05, 0.2)]);
@@ -516,7 +519,8 @@ function pumpkinPatch(scene) {
       a += range(-0.3, 0.3); x += Math.cos(a) * L; z += Math.sin(a) * L; if (Math.abs(pathDist(x, -z)) < 3.4) break; }
     if (pts.length > 4) { const key = Math.floor(q.z / CHUNK); if (!groups.has(key)) groups.set(key, []); groups.get(key).push({ pts: new THREE.CatmullRomCurve3(pts).getPoints(FINE ? 60 : 26), nodes }); }
     nodes.forEach((p, k) => { if ((i + k) % 3 === 1) blooms.push(mat4(p.x, p.y, p.z, range(-0.2, 0.2), rnd() * 6.3, range(-0.2, 0.2), range(0.75, 1.15))); else pads[(i + k) % 5 === 0 ? 0 : 1].push(mat4(p.x, p.y, p.z, 0, rnd() * 6.3, 0, range(0.7, 1.25))); }); });
-  for (const lines of groups.values()) { const m = new THREE.Mesh(gourdVine(lines, FINE), plantMat({ sway: 0, light: thruLight('', 1), uTime, uFar: GRASS, wet: WET })); m.castShadow = m.receiveShadow = true; m.userData.still = true; scene.add(m); }
+  for (const [key, lines] of groups) { const m = new THREE.Mesh(gourdVine(lines, FINE), plantMat({ sway: 0, light: thruLight('', 1), uTime, uFar: GRASS, wet: WET })); m.castShadow = m.receiveShadow = true; m.userData.still = true; scene.add(m);
+    if (TRIM && FINE) { const light = gourdVine(lines, false), pale = new THREE.Mesh(thin(light, 0.4), m.material), b = (key + 1) * CHUNK; m.layers.set(1); pale.layers.set(MIRROR); scene.add(pale); lands.push({ m, b, geos: [m.geometry, light], at: [24, Infinity] }); } } // pale: 물에 비칠 때만 쓰는 가벼운 덩굴
   for (const q of scatter(210, 5, 22, -12, GOAL_S + 22, 12.5)) { const h = range(1.6, 5.2), R = range(1.1, 2.6); if (q.d < R + 2.7) continue; const v = PAD_TALL.reduce((b, t, i) => i && Math.abs(t - h / R) < Math.abs(PAD_TALL[b] - h / R) ? i : b, 1); pads[v].push(mat4(q.x, q.y, q.z, 0, rnd() * 6.3, 0, R)); if (rnd() < 0.18) blooms.push(mat4(q.x + 0.5, ground(q.x + 0.5, q.z + 0.4), q.z + 0.4, 0, rnd() * 6.3, 0, range(1, 1.5))); }
   const dry = AUTUMN ? g => wither(g, 0.95 * AUTUMN) : g => g, leafy = Object.assign(dry(gourdLeaves(FINE)), { file: 'gourd' }), light = FINE && dry(gourdLeaves(false)); pads.forEach((list, v) => plant(scene, Object.assign([leafy[v]], { file: 'gourd', lod: light && [light[v]] }), list, 0.012, { tint: (k, i) => k.setHSL(0.17 + 0.06 * noise(i * 1.3, v), 0.28, 0.74 + 0.2 * noise(i * 0.6, 3)) }));
   plant(scene, Object.assign(gourdFlowers(FINE), { file: 'gourd', lod: FINE && gourdFlowers(false) }), blooms, 0.03, { small: true }, i => +(i % 3 === 2));
@@ -612,7 +616,7 @@ function terrain(scene) {
   geo.setAttribute('blend', new THREE.BufferAttribute(blend, 4)); geo.setAttribute('ice', new THREE.BufferAttribute(ice, 1));
   if (lane) { geo.setAttribute('lane', new THREE.BufferAttribute(lane, 2)); tracks = trackMap(!FINE); }
   geo.computeVertexNormals();
-  const mat = new THREE.MeshStandardMaterial({ map: tex('forest_ground_04_Diffuse.webp', true), normalMap: tex('forest_ground_04_nor_gl.webp'), normalScale: new THREE.Vector2(1.5, 1.5), roughness: 0.95 });
+  const mat = new THREE.MeshStandardMaterial({ map: tex(HD ? 'hd_grit.webp' : 'forest_ground_04_Diffuse.webp', true), normalMap: HD ? null : tex('forest_ground_04_nor_gl.webp'), normalScale: new THREE.Vector2(1.5, 1.5), roughness: 0.95 });
   const mudT = tex('forest_ground_06_Diffuse.webp', true), rockT = tex('mossy_rock_Diffuse.webp', true);
   const icy = !STAGE.ice?.length ? 'float icy = 0.;' : `float icy = smoothstep(.25,.6, vIce), crack = smoothstep(.06,.0, abs(texture2D(tRock, vP.xz*.09).g - texture2D(tMud, vP.zx*.07).g + .02));
         diffuseColor.rgb = mix(diffuseColor.rgb, ${SNOW ? 'mix(diffuseColor.rgb*.45 + vec3(.16,.25,.31), vec3(.62,.72,.79), crack*.55 + .5*smoothstep(.35,.75, texture2D(tRock, vP.xz*.11).r*1.7))' : 'vec3(.32,.56,.72) + crack*.22 + .1*texture2D(tRock, vP.xz*.21).r'}, icy*.94); // 빙판: 파랗게 비치고 금이 갔다`;
@@ -658,7 +662,7 @@ function terrain(scene) {
     box.makeEmpty(); for (let i = r * cols; i < (end + 1) * cols; i++) box.expandByPoint(v.fromBufferAttribute(p, i));
     part.boundingSphere = box.getBoundingSphere(new THREE.Sphere());
     const m = new THREE.Mesh(part, mat); m.receiveShadow = true; scene.add(m);
-    if (slim) { m.layers.set(1); const at = k => (k / (rows - 1) - 0.5) * (GOAL_S + 62) - (GOAL_S + 6) / 2; lands.push({ m, b: at(end), geos: [part, loose(2, 2), loose(4, 3)], at: [16, 60, Infinity] }); const pale = new THREE.Mesh(loose(4, 3), mat); pale.receiveShadow = true; pale.layers.set(MIRROR); scene.add(pale); lands.push({ m: pale, a: at(r), b: at(end), reach: 150, geos: [pale.geometry], at: [Infinity] }); }
+    if (TRIM) { m.layers.set(1); const at = k => (k / (rows - 1) - 0.5) * (GOAL_S + 62) - (GOAL_S + 6) / 2; lands.push({ m, b: at(end), geos: slim ? [part, loose(2, 2), loose(4, 3)] : [part], at: slim ? [16, 60, Infinity] : [Infinity] }); /* 눈 땅은 줄이면 먼 언덕의 윤곽이 달라져 물에 비친 것만 줄인다 */ const pale = new THREE.Mesh(loose(4, 3), mat); pale.receiveShadow = true; pale.layers.set(MIRROR); scene.add(pale); lands.push({ m: pale, a: at(r), b: at(end), reach: 150, geos: [pale.geometry], at: [Infinity] }); }
   }
 }
 
@@ -813,8 +817,8 @@ function smallPlants(scene, sun, dense) {
   else if (big.length) instanced(scene, stoneGeometry(9), rock, big.map(b => mat4(b.x, ground(b.x, b.z) + b.r * 0.32, b.z, range(-0.15, 0.15), rnd() * 6.3, range(-0.15, 0.15), b.r * 1.08)), { tint: (k, i) => k.setHSL(0.1, 0.1, 0.85 + 0.15 * noise(i * 0.9, 2)) });
   if (crags.length) { const m = rockMat('.22'); for (let v = 0; v < 3; v++) instanced(scene, cragGeometry(FINE ? 9 : 5, v + 1), m, crags.filter((_, i) => i % 3 === v), { solid: true, small: true, tint: (k, i) => k.setHSL(0.09, 0.04 + 0.1 * noise(i * 0.7, v), 0.78 + 0.34 * noise(i * 0.9, 2 + v)) }); }
   const pebble = (k, i) => k.setHSL(0.09, 0.12, 0.6 + 0.3 * noise(i * 0.9, 2));
-  if (HD?.rocks) { const m = hdRockMat(); HD.rocks.forEach((g, v) => instanced(scene, FINE ? g.near : thin(g.near, 0.33), m, stones.filter((_, i) => i % 6 === v), { small: true, lod: g.far, steps: TRIM && [thin(g.near, 0.33), thin(g.near, 0.12), thin(g.far, 0.25)], tint: (k, i) => k.setHSL(0.09, 0.05 + 0.16 * noise(i * 0.7, v), 0.62 + 0.36 * noise(i * 0.9, 2 + v)) })); }
-  else if (THRU) for (let v = 0, steps = TRIM && farStones(); v < 3; v++) instanced(scene, stoneGeometry(FINE ? 5 : 3, v + 1), rock, stones.filter((_, i) => i % 3 === v), { small: true, steps: steps[v], tint: (k, i) => k.setHSL(AUTUMN ? 0.07 : 0.09, (AUTUMN ? 0.2 : 0.05) + 0.16 * noise(i * 0.7, v), 0.62 + 0.36 * noise(i * 0.9, 2 + v)) });
+  if (HD?.rocks) { const m = hdRockMat(); HD.rocks.forEach((g, v) => instanced(scene, FINE ? g.near : thin(g.near, 0.33), m, stones.filter((_, i) => i % 6 === v), { small: true, lod: g.far, grade: 0.5, steps: TRIM && [thin(g.near, 0.33), thin(g.near, 0.12), thin(g.far, 0.25)], tint: (k, i) => k.setHSL(0.09, 0.05 + 0.16 * noise(i * 0.7, v), 0.62 + 0.36 * noise(i * 0.9, 2 + v)) })); }
+  else if (THRU) for (let v = 0, steps = TRIM && farStones(); v < 3; v++) instanced(scene, stoneGeometry(FINE ? 5 : 3, v + 1), rock, stones.filter((_, i) => i % 3 === v), { small: true, steps: steps[v], grade: 0.5, tint: (k, i) => k.setHSL(AUTUMN ? 0.07 : 0.09, (AUTUMN ? 0.2 : 0.05) + 0.16 * noise(i * 0.7, v), 0.62 + 0.36 * noise(i * 0.9, 2 + v)) });
   else instanced(scene, stone, rock, stones, { small: true, tint: pebble });
 }
 
@@ -886,7 +890,7 @@ function vineyard(scene) {
   } s += n ? range(12, 24) : 5; }
   atlas.grape = grapeSkin(); const all = bays.flat(), of = i => (i < bays[0].length ? 0 : i < bays[0].length + bays[1].length ? 1 : 2);
   plant(scene, Object.assign(shapes, { file: 'grape', lod: FINE && [0, 1, 2].map(v => trellis(false, v)) }), all, 0, { tint: k => k.set(0xffffff) }, of);
-  const skin = grapeMat(thruLight('', 0.36)); hang.forEach((list, v) => instanced(scene, cluster(FINE, v), skin, list, { lod: FINE && cluster(false, v) }));
+  const skin = grapeMat(thruLight('', 0.36)); hang.forEach((list, v) => instanced(scene, cluster(FINE, v), skin, list, { lod: FINE && cluster(false, v), steps: TRIM && (FINE ? [cluster(true, v, [10, 7]), cluster(true, v, [7, 5]), cluster(false, v)] : [null, cluster(false, v), cluster(false, v, [5, 4])]) }));
 }
 // 온천 둘레: 눈이 녹아 젖은 돌이 드러나고, 물 위로 김이 피어오른다. 길이 드나드는 앞뒤는 비워 둔다
 const MELT = '(1.-smoothstep(.22,.55,-vIce+(sN-.5)*.45))*'; // 녹은 정도는 ice 속성에 음수로 담는다
@@ -927,8 +931,8 @@ function chestnutGrove(scene) {
   const parts = fallenNuts(FINE), low = FINE && fallenNuts(false), high = low || parts, burrs = [], nuts = [], put = (list, geo, mat, lod, opts) => instanced(scene, geo, mat, list, { solid: true, small: true, lod, ...opts });
   for (const q of scatter(80, 2.7, 9, -10, GOAL_S + 14, 8)) { const r = range(0.36, 0.5), tip = rnd() < 0.7; burrs.push(mat4(q.x, q.y + r * 0.72, q.z, tip ? range(-0.6, 0.6) : range(1.6, 2.6), rnd() * 6.3, tip ? range(-0.6, 0.6) : 0, r));
     for (let i = 0, n = 1 + Math.floor(rnd() * 3.4); i < n; i++) { const a = rnd() * 6.3, d = range(0.55, 1.3), x = q.x + Math.cos(a) * d, z = q.z + Math.sin(a) * d, k = range(0.17, 0.25); if (Math.abs(pathDist(x, -z)) > 2.3 && surfaceAt(x, z) !== 'water') nuts.push(mat4(x, ground(x, z) + k * 0.5, z, Math.PI / 2 + range(-0.4, 0.4), rnd() * 6.3, rnd() * 6.3, k)); } }
-  put(burrs, parts.burr, parts.dry, low && low.burr); put(burrs, parts.inside, parts.shell, low && low.inside, { cast: false }); put(nuts, parts.nut, parts.shell, low && low.nut);
-  const hang = hung.map(p => mat4(p.x, p.y - 0.42, p.z, Math.PI + range(-0.3, 0.3), rnd() * 6.3, range(-0.3, 0.3), range(0.42, 0.56))); instanced(scene, high.burr, parts.dry, hang, { solid: true, tint: (k, i) => k.set(i % 3 ? 0xd8f070 : 0xffe0a0) }); instanced(scene, high.inside, parts.shell, hang, { solid: true, cast: false }); // 높이 달린 것은 성긴 모형으로 충분하다
+  put(burrs, parts.burr, parts.dry, low && low.burr, { solid: !TRIM, steps: TRIM && parts.tiny }); put(burrs, parts.inside, parts.shell, low && low.inside, { cast: false }); put(nuts, parts.nut, parts.shell, low && low.nut);
+  const hang = hung.map(p => mat4(p.x, p.y - 0.42, p.z, Math.PI + range(-0.3, 0.3), rnd() * 6.3, range(-0.3, 0.3), range(0.42, 0.56))); instanced(scene, high.burr, parts.dry, hang, { solid: !TRIM, steps: TRIM && high.tiny, tint: (k, i) => k.set(i % 3 ? 0xd8f070 : 0xffe0a0) }); instanced(scene, high.inside, parts.shell, hang, { solid: true, cast: false }); // 높이 달린 것은 성긴 모형으로 충분하다
   }
   if (REAP) { // 가을걷이한 들: 묶어 세운 볏단과 쓰러진 단
     const spots = [[], [], []]; for (const q of scatter(64, 5.2, 15, -6, GOAL_S + 16, 11)) { const v = rnd() < 0.42 ? 0 : rnd() < 0.72 ? 1 : 2, h = range(1.9, 2.7); if (Math.abs(pathDist(q.x, q.z * -1)) > 4.8) spots[v].push(mat4(q.x, q.y - 0.06, q.z, 0, rnd() * 6.3, 0, h)); }

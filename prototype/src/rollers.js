@@ -97,7 +97,7 @@ function roller(kind, lift, yaw, fill) {
 // 바닥에 떨어져 있는 밤송이와 알밤 (world.js가 여러 개를 한꺼번에 놓는다)
 export function fallenNuts(fine) {
   nuts ??= chestnutKit(); const k = nuts, nut = k.small(fine ? 26 : 12, fine ? 34 : 16), inside = mergeGeometries([-1, 1].map(s => nut.clone().scale(0.5, 0.56, 0.5).rotateY(s > 0 ? 0 : PI).rotateX(s * 0.16).translate(0, 0.2, s * 0.24)));
-  return { nut, inside, burr: k.burrGeo(fine ? 18 : 8, fine ? 32 : 16, fine ? 900 : 260, fine ? 0.017 : 0.03), shell: k.shell, dry: k.dry };
+  return { nut, inside, burr: k.burrGeo(fine ? 18 : 8, fine ? 32 : 16, fine ? 900 : 260, fine ? 0.017 : 0.03), shell: k.shell, dry: k.dry, tiny: (fine ? [[18, 32, 520, 0.022], [16, 28, 230, 0.032], [12, 22, 100, 0.045]] : [[8, 16, 260, 0.03], [8, 16, 150, 0.04], [8, 16, 80, 0.05]]).map(a => k.burrGeo(...a)) }; // tiny: 멀리서 보는 밤송이. 벌어진 껍질은 그대로 두고 가시만 적고 굵게
 }
 // 세 번째마다 밤송이가 섞여 굴러온다
 export function chestnut() {

@@ -42,7 +42,7 @@ const parts = fine => kit ??= (() => {
 // 한 마리. walk(걸음 각도)로 발을 옮기고 몸을 뒤뚱거린다
 export function duck(baby, fine) {
   const { coat, down, hard, skin, family } = parts(fine), F = family[baby ? 1 : 0], g = new THREE.Group(), body = new THREE.Group(), add = (to, geo, mat, cast = true) => { const m = new THREE.Mesh(geo, mat); m.castShadow = cast; m.receiveShadow = true; to.add(m); return m; }; g.add(body); g.rotation.order = 'YXZ';
-  add(body, F.body, baby ? down : coat); if (F.fluff) add(body, F.fluff, down, false); add(body, F.face, hard);
+  add(body, F.body, baby ? down : coat); if (F.fluff) add(body, F.fluff, down, false).layers.set(1); /* 솜털 올은 물에 비치지 않아도 티가 안 난다 */ add(body, F.face, hard);
   const legs = [-1, 1].map(s => { const m = add(g, F.foot, skin); m.position.set(F.hip[0], F.hip[1], s * F.hip[2]); return m; });
   return { g, walk(a) {
     legs.forEach((m, i) => { const p = a + i * PI, lift = max(0, cos(p)); m.rotation.z = 0.55 * sin(p) - 0.25 * lift; m.position.y = F.hip[1] + 0.055 * lift; });

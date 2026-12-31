@@ -25,12 +25,12 @@ export function trellis(fine, v) {
   return Object.assign(b.build(), { drops });
 }
 // 포도송이: 어깨가 넓고 아래로 가늘어진다. 매단 자리가 원점, 길이 약 1.5
-export function cluster(fine, v) {
+export function cluster(fine, v, seg = fine ? [14, 10] : [7, 5]) { // seg: 알 하나의 면 수. 멀리서는 송이 모양은 그대로 두고 이것만 줄인다
   const r = random(1301 + v * 53), N = fine ? 62 : 36, parts = [], C = (g, f) => { const p = g.attributes.position, c = new Float32Array(p.count * 3); for (let i = 0; i < p.count; i++) c.set(f(V().fromBufferAttribute(p, i)), i * 3); g.setAttribute('color', new THREE.BufferAttribute(c, 3)); g.deleteAttribute('uv'); return g; }, stem = q => [0.22, 0.27, 0.08].map(k => k * (0.8 + 0.2 * sin(q.y * 40)));
   parts.push(C(new THREE.TubeGeometry(new THREE.CatmullRomCurve3([V(0, 0.05, 0), V(0.02, -0.12, 0.01), V(0, -0.35, 0), V(0, -1.2, 0)]), 10, 0.026, 5), stem));
   for (let i = 0; i < N; i++) {
     const t = (i + 0.5) / N, a = i * GOLD + between(r, -0.18, 0.18), R = (0.10 + 0.30 * sqrt(max(0, 1 - t)) * min(1, 0.45 + t * 5)) * between(r, 0.92, 1.08) * (fine ? 1 : 0.95), y = -0.30 - 1.08 * t ** 0.92, size = between(r, 0.108, 0.132) * (fine ? 1 : 1.22), tone = between(r, 0.86, 1.14), gold = r() * 0.7, dir = V(cos(a), -0.35 - 0.6 * t, sin(a)).normalize();
-    const g = new THREE.SphereGeometry(1, fine ? 14 : 7, fine ? 10 : 5); C(g, q => { const base = mix([0.27, 0.47, 0.055], [0.45, 0.58, 0.085], gold), tip = max(0, q.y - 0.90) * 10, pale = 0.16 * max(0, -q.y); return base.map((k, j) => (k * (1 + pale) + [0.05, 0.05, 0.03][j] * pale * 4) * tone * (1 - 0.8 * min(1, tip))); });
+    const g = new THREE.SphereGeometry(1, ...seg); C(g, q => { const base = mix([0.27, 0.47, 0.055], [0.45, 0.58, 0.085], gold), tip = max(0, q.y - 0.90) * 10, pale = 0.16 * max(0, -q.y); return base.map((k, j) => (k * (1 + pale) + [0.05, 0.05, 0.03][j] * pale * 4) * tone * (1 - 0.8 * min(1, tip))); });
     g.scale(size, size * 1.17, size).applyQuaternion(new THREE.Quaternion().setFromUnitVectors(V(0, 1, 0), dir)).translate(cos(a) * R, y, sin(a) * R);
     const p = g.attributes.position, c = g.attributes.color; for (let k = 0; k < p.count; k++) { const d = Math.hypot(p.getX(k), p.getZ(k)), s = 0.34 + 0.66 * min(1, max(0, (d - R * 0.72) / (size * 1.1))); c.setXYZ(k, c.getX(k) * s, c.getY(k) * s, c.getZ(k) * s); } parts.push(g); // 알 사이 깊은 곳은 어둡다
   }

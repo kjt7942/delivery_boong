@@ -7,10 +7,10 @@ const BACK = 20, MOVE = 0.8, TURN = 0.04, HOLD = 6, WINDOW = 30; // 카메라가
 const crowds = [];
 
 // geos: [코앞, 0단계, 1단계, 2단계]. null인 단계는 그리지 않는다
-export function crowd(scene, geos, mat, mats, { cast, receive, tint, mirror, far }) {
-  const n = mats.length, base = new Float32Array(n * 16), ball = new Float32Array(n * 4), B = new THREE.Sphere(), c = new THREE.Color(), hue = tint && new Float32Array(n * 3);
+export function crowd(scene, geos, mat, mats, { cast, receive, tint, mirror, far, grade }) { // grade: 이보다 작은 것은 작은 만큼 더 가까이서부터 가벼운 모양을 쓴다
+  const n = mats.length, base = new Float32Array(n * 16), ball = new Float32Array(n * 4), B = new THREE.Sphere(), c = new THREE.Color(), hue = tint && new Float32Array(n * 3), tiny = new Float32Array(n).fill(1);
   if (!geos[0].boundingSphere) geos[0].computeBoundingSphere();
-  mats.forEach((m, i) => { m.toArray(base, i * 16); B.copy(geos[0].boundingSphere).applyMatrix4(m); ball.set([B.center.x, B.center.y, B.center.z, B.radius * 1.15 + 0.1], i * 4); if (tint) tint(c, i).toArray(hue, i * 3); });
+  mats.forEach((m, i) => { m.toArray(base, i * 16); B.copy(geos[0].boundingSphere).applyMatrix4(m); ball.set([B.center.x, B.center.y, B.center.z, B.radius * 1.15 + 0.1], i * 4); if (grade) tiny[i] = Math.min(3, Math.max(1, grade / B.radius)); if (tint) tint(c, i).toArray(hue, i * 3); });
   const make = (g, ghost) => {
     if (!g) return null;
     const m = new THREE.InstancedMesh(g, mat, n); m.count = 0; m.frustumCulled = false; m.receiveShadow = receive; m.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
@@ -18,7 +18,7 @@ export function crowd(scene, geos, mat, mats, { cast, receive, tint, mirror, far
     m.layers.set(ghost ? SHADOW : 1); if (ghost) { m.castShadow = cast; m.userData.still = true; if (mirror) m.layers.enable(MIRROR); if (!cast) m.layers.disable(SHADOW); }
     scene.add(m); return m;
   };
-  crowds.push({ n, base, ball, hue, far, mirror, near: geos.map(g => make(g)), ghost: mirror ? [make(geos[2], true)] : cast ? geos.map(g => make(g, true)) : [], // 물에 비치는 큰 것은 모양 하나로 그림자까지 맡는다
+  crowds.push({ n, base, ball, hue, tiny, far, mirror, near: geos.map(g => make(g)), ghost: mirror ? [make(geos[2], true)] : cast ? geos.map(g => make(g, true)) : [], // 물에 비치는 큰 것은 모양 하나로 그림자까지 맡는다
     step: new Uint8Array(n), at: new THREE.Vector3(1e9, 0, 0), turn: new THREE.Quaternion() });
 }
 
@@ -41,7 +41,7 @@ export function herd(camera, sun) {
       for (let i = 0, b = 0; i < c.n; i++, b += 4) {
         const x = c.ball[b], y = c.ball[b + 1], z = c.ball[b + 2], w = WINDOW + HOLD + 3 + c.ball[b + 3];
         if (c.mirror ? z - Z > BACK + HOLD || Z - z > c.far : Math.abs(side.x * x + side.y * y + side.z * z - a) > w || Math.abs(rise.x * x + rise.y * y + rise.z * z - h) > w) continue;
-        const m = c.ghost[c.mirror ? 0 : stepOf(Math.hypot(x - X, z - Z), 0, SHADE)]; if (m) put(c, m, i);
+        const m = c.ghost[c.mirror ? 0 : stepOf(Math.hypot(x - X, z - Z) * c.tiny[i], 0, SHADE)]; if (m) put(c, m, i);
       }
       for (const m of c.ghost) if (m) send(m);
     }
@@ -55,7 +55,7 @@ export function herd(camera, sun) {
       if (ahead < -BACK || ahead > c.far) continue;
       const d = Math.hypot(x - X, y - Y, z - Z), room = r + MOVE * 2 + TURN * 2 * d; let seen = true;
       for (let k = 0; k < 4 && seen; k++) { const p = P[k], q = p.normal; seen = q.x * x + q.y * y + q.z * z + p.constant > -room; }
-      const k = c.step[i] = stepOf(d, c.step[i]); if (seen && c.near[k]) put(c, c.near[k], i);
+      const k = c.step[i] = stepOf(d * c.tiny[i], c.step[i]); if (seen && c.near[k]) put(c, c.near[k], i);
     }
     for (const m of c.near) if (m) send(m);
   });

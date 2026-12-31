@@ -10,9 +10,9 @@ export function wither(geos, k) {
   return geos;
 }
 // 떨어진 잎: 밤잎 넷과 단풍잎 둘, 참나무 숲(oak)에서는 떡갈잎만. 마르며 저마다 다르게 말린다
-export function fallenLeaves(fine, oak, maple, kaki) { // kaki: 감잎(crop.webp)
+export function fallenLeaves(fine, oak, maple, kaki, cells = fine ? [14, 8] : [6, 4]) { // kaki: 감잎(crop.webp), cells: 잎 한 장을 나누는 칸 수. 모양은 같다
   return Array.from({ length: 6 }, (_, k) => {
-    const r = random(701 + k * 37), red = !oak && !kaki && k > (maple ? 0 : 3), b = new Builder(), n = fine ? 14 : 6, m = fine ? 8 : 4, side = between(r, 0.1, 0.55), long = between(r, 0.1, 0.45) * (k % 3 ? 1 : -0.7), roll = between(r, -0.4, 0.4), p = r() * 6, [x0, y0, tw, th, w, h] = kaki ? [644, (k % 2) * 512, 380, 510, 0.74, 1.0] : oak ? [OAKS[[0, 2, 0, 1, 2, 0][k]], 684, 300, 339, 0.88, 1.0] : red ? [720, 0, 304, 303, 0.92, 0.92] : [KINDS[k % 3], 0, 240, 679, 0.53, 1.5];
+    const r = random(701 + k * 37), red = !oak && !kaki && k > (maple ? 0 : 3), b = new Builder(), [n, m] = cells, side = between(r, 0.1, 0.55), long = between(r, 0.1, 0.45) * (k % 3 ? 1 : -0.7), roll = between(r, -0.4, 0.4), p = r() * 6, [x0, y0, tw, th, w, h] = kaki ? [644, (k % 2) * 512, 380, 510, 0.74, 1.0] : oak ? [OAKS[[0, 2, 0, 1, 2, 0][k]], 684, 300, 339, 0.88, 1.0] : red ? [720, 0, 304, 303, 0.92, 0.92] : [KINDS[k % 3], 0, 240, 679, 0.53, 1.5];
     b.grid(Array.from({ length: n + 1 }, (_, i) => Array.from({ length: m + 1 }, (_, j) => { const y = i / n * 2 - 1, u = j / m * 2 - 1, d = u - roll * y;
       return b.vert(V(u * w * (1 - 0.12 * side * d * d), 0.02 + (side * d * d * 0.5 + long * (y * y - (long < 0 ? 1 : 0)) * 0.55 + 0.05 * abs(u) * sin(y * 8 + p)) * (red ? 0.8 : 1), y * -h), V(0, 1, 0), px(x0 + (u * 0.5 + 0.5) * tw), 1 - px(y0 + th * (0.5 - y * 0.5)), maple && red ? RED[k % 3] : WHITE, [1, 0.55, 0.3, 0.7]); })));
     const g = b.build(); g.computeVertexNormals(); return g;
