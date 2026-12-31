@@ -260,15 +260,15 @@ function leaves(x, y, z, r, sy, count, size, green = false) {
     const a = i * 2.4 + y * 11, h = (i + 0.5) / count * 1.75 - 0.75, w = Math.sqrt(1 - h * h);
     const scale = size * (0.75 + 0.46 * noise(i * 4.3, y));
     const tilt = new THREE.Euler(-h * 0.85 + 0.34 * Math.sin(i), a, Math.cos(i) * 0.6, 'YXZ');
-    const points = [[0, 0, 0], [-0.42, 0.15, 0.46], [0, 0, 0.55], [0.42, 0.15, 0.46], [0, -0.13, 1]];
-    for (const j of [0, 1, 2, 2, 1, 4, 0, 2, 3, 3, 2, 4]) {
+    const points = [[0, 0, 0], [-0.42, 0.15, 0.46], [0.42, 0.15, 0.46], [0, -0.13, 1]]; // 잎 한 장은 가운데가 접힌 삼각형 두 개
+    for (const j of [0, 1, 3, 0, 3, 2]) {
       v.fromArray(points[j]).multiplyScalar(scale);
       v.applyEuler(tilt);
       vertices.push(x + r * w * Math.sin(a) + v.x, y + r * sy * h + v.y, z + r * w * Math.cos(a) + v.z);
     }
   }
   const g = new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute(vertices, 3));
-  return paint(g, (px, py, pz, ny, i) => C(green ? 0x60942b : 0xe5edbf).multiplyScalar((i % 12 < 6 ? 0.78 : 1.1) * (0.68 + 0.5 * noise(px * 9, pz * 9))));
+  return paint(g, (px, py, pz, ny, i) => C(green ? 0x60942b : 0xe5edbf).multiplyScalar((i % 6 < 3 ? 0.78 : 1.1) * (0.68 + 0.5 * noise(px * 9, pz * 9))));
 }
 
 export function buildCropGeometries(small, fine) {

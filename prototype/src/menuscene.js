@@ -5,7 +5,7 @@ import { gourd, gourdStem } from './gourds.js';
 import { jarSkin, planks, slab, bridgeBoard, boardMat, bamboo, ropeMat, rope, ropeKnot } from './crafts.js';
 import { fieldFigures } from './mapfigures.js';
 import { weatherCutouts, frost, reflection } from './mapcraft.js';
-import { mapBatches } from './mapdetail.js';
+import { mapBatches, thinAll } from './mapdetail.js';
 import * as THREE from 'three';
 import { tex } from './tex.js';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
@@ -143,7 +143,6 @@ export function createMenuScene(hdr, save, phone) {
     many(barn, baleG, straw, bales); many(barn, new RoundedBoxGeometry(0.05, 0.84, 0.94, 2, 0.02), std(0x8a5a2c), ropes); many(barn, tomatoG, leaf, toms); many(barn, cabbage, leaf, cabs);
     for (let x = x0 + 0.5; x < x1; x += 0.95) { const u = ((x - win(0)) / BAY % 1 + 1) % 1; bulbs.push(mat4(x, 5.05 - Math.sin(u * Math.PI) * 0.62, Z + 1.3)); }
     many(barn, new THREE.SphereGeometry(0.085, 12, 10), new THREE.MeshStandardMaterial({ color: 0xffe2a0, emissive: 0xffb84a, emissiveIntensity: 2.6 }), bulbs);
-    ids.forEach(buildCar);
   }
 
   // ───── 농장 지도 ─────
@@ -979,8 +978,10 @@ export function createMenuScene(hdr, save, phone) {
       flyMesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage); flyMesh.frustumCulled = false; map.add(flyMesh);
     }
   }
+  const ERR = new URLSearchParams(location.search).get('trim') === '0' ? 0 : phone ? 0.03 : 0.02; // 화면 한 점 안팎이다. ?trim=0이면 깎지 않는다
+  if (fineMap && ERR) thinAll(map, ERR);
   let rider, ride = -1, riderId, facingLeft = false; const pt = new THREE.Vector3(), tan = new THREE.Vector3(); let spinA = 0;
-  const buildRider = () => { if (rider) for (const o of [rider.root, ...rider.cargo]) o.removeFromParent(); rider = buildPickup(map, lookOf(save)); riderId = JSON.stringify(lookOf(save)); };
+  const buildRider = () => { if (rider) for (const o of [rider.root, ...rider.cargo]) o.removeFromParent(); rider = buildPickup(map, lookOf(save)); if (fineMap) thinAll(rider.root, ERR); riderId = JSON.stringify(lookOf(save)); };
 
   const sky = new THREE.Mesh(new THREE.SphereGeometry(230, 28, 18), new THREE.ShaderMaterial({
     side: THREE.BackSide, depthWrite: false,
@@ -1006,8 +1007,14 @@ export function createMenuScene(hdr, save, phone) {
   return {
     scene, sunDir, cars, pins, count: N,
     refresh(id) { buildCar(id); },
+    // 모든 구역을 한 번 그려 형상과 셰이더를 미리 올린다. 처음 보는 구역으로 갈 때 끊기지 않는다
+    warm(draw) {
+      const kept = []; scene.traverse(o => { if (o.isMesh) { kept.push([o, o.visible, o.frustumCulled, o.count]); o.visible = true; o.frustumCulled = false; if (o.isInstancedMesh) o.count = Math.max(1, o.count); } });
+      draw(); for (const [o, visible, culled, count] of kept) { o.visible = visible; o.frustumCulled = culled; if (o.isInstancedMesh) o.count = count; }
+    },
+    get root() { return mode === 'garage' ? barn : map; },
     set(m) {
-      mode = m; first = true; pan = 0; barn.visible = m === 'garage'; map.visible = m === 'map'; if (m === 'map' && riderId !== JSON.stringify(lookOf(save))) buildRider();
+      mode = m; first = true; pan = 0; barn.visible = m === 'garage'; map.visible = m === 'map'; if (m === 'garage' && !cars[ids[0]]) ids.forEach(buildCar); if (m === 'map' && riderId !== JSON.stringify(lookOf(save))) buildRider();
       const g = m === 'garage'; sunDir.set(...(g ? [-0.45, 0.62, 0.85] : fineMap ? mapSun.toArray() : [-0.52, 0.75, 0.44])).normalize();
       sky.material.uniforms.uMap.value = g ? 0 : 1;
       sun.color.set(g ? 0xffdfae : fineMap ? 0xffdaa1 : 0xfff1d2); sun.intensity = g ? 2.7 : fineMap ? 4.45 : 3.15;

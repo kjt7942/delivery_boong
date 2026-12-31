@@ -12,11 +12,11 @@ export const stars = n => [1, 2, 3].map(i => icon('star', i <= n ? 'on' : ''));
 const nameOf = s => s.name ?? s.title;
 
 // start(코스 번호): 출발, home(): 첫 화면으로, bought(): 샀을 때 소리
-export function createMenu({ save, stageNo, hdr, phone, start, home, bought }) {
+export function createMenu({ save, stageNo, hdr, phone, start, home, bought, prepare }) {
   const ids = Object.keys(CARS);
   const tops = { climb: 1.13, top: 1.8, eco: 4.6 };
   const stat = s => ({ climb: s.climb, top: s.top, eco: 1 / s.steamUse });
-  let stage3d, mode = '', car = ids.indexOf(save.car), course = stageNo;
+  const seen = new Set(); let stage3d, mode = '', car = ids.indexOf(save.car), course = stageNo;
 
   function drawGarage() {
     const id = ids[car], c = CARS[id], own = save.cars.includes(id), on = save.car === id, lack = c.price - save.money;
@@ -69,7 +69,9 @@ export function createMenu({ save, stageNo, hdr, phone, start, home, bought }) {
     $('prev-course').disabled = course === 0; $('next-course').disabled = course === STAGES.length - 1;
   }
   function draw() { for (const c of document.querySelectorAll('.coin')) c.textContent = won(save.money); drawGarage(); drawMap(); }
-  function open(m) {
+  // 처음 여는 메뉴는 가림막 뒤에서 만들고 준비를 끝낸 뒤 보여 준다
+  const open = m => { if (seen.has(m)) return show(m); seen.add(m); return prepare(() => show(m), () => stage3d); };
+  function show(m) {
     stage3d ??= createMenuScene(hdr, save, phone);
     mode = m; car = ids.indexOf(save.car); document.body.classList.add('menu'); $('garage').hidden = m !== 'garage'; $('map').hidden = m !== 'map';
     $('pins').replaceChildren(...STAGES.map((s, i) => el('button', { className: 'pin', ariaLabel: t`${i + 1}코스 ${nameOf(s)}`, onclick: () => choose(i) }, el('b', {}, el('span', { textContent: i + 1 })), el('span', { className: 'stars' }, ...stars(save.best[i]?.stars ?? 0)))));
@@ -85,7 +87,19 @@ export function createMenu({ save, stageNo, hdr, phone, start, home, bought }) {
   const choose = i => { course = i; stage3d.center(); drawMap(); };
   const step = d => { if (mode === 'garage') { car = (car + d + ids.length) % ids.length; stage3d.face(); drawGarage(); } else choose(Math.min(STAGES.length - 1, Math.max(0, course + d))); };
 
-  $('prev-car').onclick = $('prev-course').onclick = () => step(-1); $('next-car').onclick = $('next-course').onclick = () => step(1);
+  $('prev-car').onclick = () => step(-1); $('next-car').onclick = () => step(1);
+  // 농장 지도: 좌우 키나 화살표 버튼을 누르고 있으면 0.35초 뒤부터 0.11초마다 한 코스씩 넘어간다
+  let timer = 0, ran = false;
+  const letGo = () => { clearTimeout(timer); timer = 0; };
+  const hold = d => { letGo(); ran = false; const go = () => { if (mode !== 'map') return letGo(); ran = true; step(d); timer = setTimeout(go, 110); }; timer = setTimeout(go, 350); };
+  for (const [id, d] of [['prev-course', -1], ['next-course', 1]]) {
+    $(id).onpointerdown = e => { if (e.button === 0) hold(d); };
+    $(id).onclick = e => { if (!ran || !e.detail) step(d); ran = false; }; // 누르고 있다 뗀 것은 한 번 더 넘기지 않는다
+    $(id).oncontextmenu = e => e.preventDefault(); // 휴대폰에서 길게 눌러도 메뉴가 뜨지 않게
+  }
+  for (const t of ['pointerup', 'pointercancel', 'blur']) addEventListener(t, letGo);
+  addEventListener('keyup', e => { if (['ArrowLeft', 'ArrowRight', 'KeyA', 'KeyD'].includes(e.code)) letGo(); });
+  const press = d => { step(d); if (mode === 'map') hold(d); };
   $('to-map').onclick = () => open('map'); $('to-garage').onclick = () => open('garage');
   for (const b of document.querySelectorAll('.home')) b.onclick = () => { close(); home(); };
   $('start-course').onclick = () => start(course);
@@ -97,7 +111,7 @@ export function createMenu({ save, stageNo, hdr, phone, start, home, bought }) {
     for (const t of ['pointerup', 'pointercancel']) d.addEventListener(t, () => { x = null; });
   }
   const key = e => {
-    if (e.code === 'ArrowLeft' || e.code === 'KeyA') step(-1); else if (e.code === 'ArrowRight' || e.code === 'KeyD') step(1);
+    if (e.code === 'ArrowLeft' || e.code === 'KeyA') press(-1); else if (e.code === 'ArrowRight' || e.code === 'KeyD') press(1);
     else if (e.code === 'Escape') { close(); home(); }
     else if (e.code === 'Enter' && document.activeElement?.tagName !== 'BUTTON') (mode === 'map' ? $('start-course') : $('car-go')).click();
   };
@@ -105,7 +119,7 @@ export function createMenu({ save, stageNo, hdr, phone, start, home, bought }) {
   const pad = () => { const wide = innerWidth > innerHeight; if (mode === 'garage') return wide ? [($('parts').offsetWidth + 18 - $('car-info').offsetWidth * 0.55) / innerWidth, 0.02] : [0, 0.4]; return [0, ($('ticket').offsetHeight + 10) / innerHeight * (wide ? (innerHeight < 520 ? 0 : 0.75) : 0.2)]; };
   let v;
   return {
-    open, close, key, get mode() { return mode; }, get scene() { return stage3d.scene; }, get sunDir() { return stage3d.sunDir; },
+    open, close, key, get mode() { return mode; }, get scene() { return stage3d.scene; }, get root() { return stage3d.root; }, get sunDir() { return stage3d.sunDir; },
     tick(dt, time, camera) {
       stage3d.tick(dt, time, mode === 'garage' ? car : course, camera, pad());
       if (mode !== 'map') return;

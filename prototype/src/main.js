@@ -26,6 +26,7 @@ import { createMinimap } from './minimap.js';
 import { BOLT, createStorm } from './storm.js';
 import { fogBank } from './fogbank.js';
 import { preload, uploadTextures } from './tex.js';
+import { thinReady } from './mapdetail.js';
 import { preloadHd } from './hdground.js';
 import { GEARS, REACH, STOP, WHEEL, coast, notch, stickInput, wheelInput } from './stick.js';
 
@@ -181,7 +182,7 @@ const keys = new Set(), touch = { steer: 0, go: 0, brake: false, low: false };
 addEventListener('keydown', e => {
   if (['Space', 'ArrowUp', 'ArrowDown', 'F1'].includes(e.code) && (e.code !== 'Space' || (started && !paused && sim.phase === 'drive'))) e.preventDefault();
   if (guiding()) { if (['Enter', 'Escape', 'Space'].includes(e.code)) { e.preventDefault(); if (!e.repeat) $('guide-ok').click(); } return; }
-  if (e.repeat) return; keys.add(e.code);
+  if (e.repeat || busy) return; keys.add(e.code);
   if (e.code === 'KeyM') mute();
   if (menu.mode) return menu.key(e);
   if (e.code === 'KeyR') sim.recover();
@@ -254,9 +255,18 @@ function restart() { sim.reset(); traces?.reset(); rest(false); flights.length =
 function rest(on) { paused = on; $('rest').hidden = !on; keys.clear(); letGo(); if (on) $('resume').focus(); if (started) audio.pause(on); }
 // 달리던 판을 접고 첫 화면이나 메뉴로
 function leave() { started = false; document.body.classList.remove('playing'); restart(); camera.clearViewOffset(); camera.near = 0.2; audio.quiet(); }
+let busy = false; const breath = () => new Promise(r => { setTimeout(r, 50); });
+async function prepare(show, stage) {
+  busy = true; keys.clear(); document.body.classList.add('leaving', 'now');
+  try {
+    await breath(); await thinReady; show(); menu.tick(0, time, camera); const { scene: sc, root } = menu; // 가림막이 그려질 틈을 준 뒤 만든다
+    if (renderer.extensions.has('KHR_parallel_shader_compile')) { renderer.setRenderTarget(post ? post.light.target : null); const shaders = renderer.compileAsync(root, camera, sc); renderer.setRenderTarget(null); await shaders; }
+    await Promise.race([uploadTextures(renderer), new Promise(r => { setTimeout(r, 3000); })]); beat = 0; stage().warm(draw); beat = 0; draw();
+  } finally { busy = false; frames = fpsT = last = 0; document.body.classList.remove('leaving', 'now'); }
+}
 const openMenu = m => { leave(); menu.open(m); audio.start(); };
 const goTo = i => { if (i === stageNo) return start(); document.body.classList.add('leaving'); location.search = `?stage=${i + 1}&go`; };
-const menu = createMenu({ save, stageNo, hdr, phone: lite, start: goTo, home: leave, bought: () => audio.arrive() });
+const menu = createMenu({ save, stageNo, hdr, phone: lite, start: goTo, home: leave, bought: () => audio.arrive(), prepare });
 const minimap = createMinimap($('minimap'));
 $('open-map').onclick = $('menu').onclick = $('card-map').onclick = () => openMenu('map');
 $('again').onclick = $('retry').onclick = restart; $('pause').onclick = () => rest(true); $('resume').onclick = () => rest(false); $('how').onclick = () => guide(true); $('guide-ok').onclick = () => guide(false); $('next').onclick = () => goTo(stageNo + 1);
@@ -389,9 +399,11 @@ function tick(dt) {
   const g = SW * 2 / SH * 8; if (still) still.aim(sim.x, sim.y, sim.z - (SW - 13), seen); else sun.target.position.set(Math.round(sim.x / g) * g, sim.y, Math.round((sim.z - (SW - 13)) / g) * g); sun.position.copy(sun.target.position).addScaledVector(sunDir, 65);
 }
 const dir = new THREE.Vector3();
+let beat = 0; // 농장 지도의 그림자는 거의 움직이지 않아서, 휴대폰과 내장그래픽에서는 세 장면에 한 번만 다시 그린다
 function draw() {
   renderer.info.reset();
-  const m = menu.mode, sc = m ? menu.scene : scene; renderer.toneMappingExposure = m ? 1.02 : theme.exposure;
+  const m = menu.mode; renderer.shadowMap.autoUpdate = !(lite && m === 'map'); if (!renderer.shadowMap.autoUpdate && beat++ % 3 === 0) renderer.shadowMap.needsUpdate = true;
+  const sc = m ? menu.scene : scene; renderer.toneMappingExposure = m ? 1.02 : theme.exposure;
   if (post) {
     post.light.scene = sc; post.light.sunDir = m ? menu.sunDir : sunDir; const soft = !m && theme.soft; // 1코스: 150cm(38칸)부터 초점이 풀린다. 흐려질 곳은 접촉 그림자를 세지 않는다
     const at = soft ? Math.max(2, tmp.copy(truck.root.position).sub(camera.position).dot(camera.getWorldDirection(dir))) : 0; // 초점은 늘 차에 맞춘다
@@ -403,7 +415,7 @@ if (import.meta.env.DEV) $('debug').hidden = false; // 개발 서버에서는 �
 // 느린 기기에서는 해상도를 단계적으로 낮춘다
 const adapt = createAdapt(() => renderer.getPixelRatio(), r => { renderer.setPixelRatio(r); resize(); }, phone ? low ? { ...PHONE, min: 0.75 } : PHONE : lite ? LAPTOP : undefined, () => { if (!menu.mode) stepDown(tier, localStorage); }); // 해상도를 끝까지 낮춰도 느리면 다음 코스부터 한 단계 낮은 화질로 연다
 function frame(now) {
-  requestAnimationFrame(frame); const raw = (now - last) / 1000; last = now;
+  requestAnimationFrame(frame); if (busy) return; const raw = last && (now - last) / 1000; /* 준비를 마친 첫 장면은 0초로 센다 */ last = now;
   frames++; fpsT += raw; // 해상도를 바꾸면 캔버스가 비워진다. 그린 뒤에 바꾸면 초록 배경이 비치므로 꼭 그리기 전에 바꾼다
   if (fpsT > 0.5) { game.fps = frames / fpsT; adapt(game.fps, document.hidden); if (!$('debug').hidden) $('debug').textContent = `${game.fps.toFixed(0)} fps\n${renderer.info.render.calls} calls\n${(renderer.info.render.triangles / 1000).toFixed(0)}k tris (그림자 포함)\ns ${(-sim.z).toFixed(1)}  v ${sim.speed.toFixed(1)}  ${sim.surface}`; frames = fpsT = 0; }
   if (!paused) { tick(Math.min(raw, 0.05)); draw(); }

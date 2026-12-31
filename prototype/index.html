@@ -50,6 +50,7 @@
   /* 불러오는 화면 */
   #load { position: fixed; inset: 0; z-index: 9; display: grid; place-content: center; justify-items: center; gap: 18px; background: #2f5a2b; color: var(--cream); font-size: 20px; transition: opacity .5s, visibility 0s .5s; }
   #load img { width: 132px; height: 132px; animation: hop .9s infinite cubic-bezier(.4,0,.6,1) alternate; }
+  .now #load { transition: none; }
   .ready:not(.leaving) #load { opacity: 0; visibility: hidden; pointer-events: none; }
   @keyframes hop { from { transform: translateY(6px); } to { transform: translateY(-12px); } }
 
